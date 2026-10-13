@@ -19,13 +19,32 @@ public interface SoftwareInspectionTaskJpaRepository
         com.iflytek.skillhub.domain.software.SoftwareInspectionTaskRepository {
 
     @Override
+    @Query(value = "SELECT COUNT(*) FROM software_inspection_task WHERE status = 'PENDING'", nativeQuery = true)
+    long countPending();
+
+    @Override
+    @Query(value = "SELECT COALESCE(SUM(soft_memory_limit_bytes), 0) FROM software_inspection_task "
+            + "WHERE status = 'LEASED' AND lease_owner = :workerId AND lease_expires_at > :now", nativeQuery = true)
+    long sumActiveMemory(@Param("workerId") String workerId, @Param("now") Instant now);
+
+    @Override
+    @Query(value = "SELECT * FROM software_inspection_task WHERE id = :id FOR UPDATE", nativeQuery = true)
+    java.util.Optional<com.iflytek.skillhub.domain.software.SoftwareInspectionTask> findByIdForUpdate(
+            @Param("id") Long id);
+
+    @Override
+    @Query(value = "SELECT COUNT(*) FROM software_inspection_task WHERE status = 'LEASED' "
+            + "AND lease_owner = :workerId AND lease_expires_at > :now", nativeQuery = true)
+    long countActiveLeases(@Param("workerId") String workerId, @Param("now") Instant now);
+
+    @Override
     @Query(value = """
             SELECT * FROM software_inspection_task
             WHERE (status = 'PENDING'
                    AND (next_attempt_not_before IS NULL
                         OR next_attempt_not_before <= :now)
                    AND attempt_count < max_attempts)
-               OR (status = 'LEASED' AND lease_expires_at < :now)
+               OR (status = 'LEASED' AND lease_expires_at < :now AND attempt_count < max_attempts)
             ORDER BY id
             LIMIT :limit
             FOR UPDATE SKIP LOCKED

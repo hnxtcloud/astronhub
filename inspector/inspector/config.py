@@ -23,6 +23,8 @@ class WorkerConfig:
     heartbeat_interval_seconds: float
     download_timeout_seconds: int
     work_dir: str
+    max_concurrent_tasks: int = 1
+    memory_limit_bytes: int = 512 * 1024 * 1024
 
     @staticmethod
     def from_env() -> "WorkerConfig":
@@ -40,5 +42,7 @@ class WorkerConfig:
             poll_interval_seconds=_env_int("INSPECTOR_POLL_INTERVAL_SECONDS", 10),
             heartbeat_interval_seconds=_env_int("INSPECTOR_HEARTBEAT_INTERVAL_SECONDS", 30),
             download_timeout_seconds=_env_int("INSPECTOR_DOWNLOAD_TIMEOUT_SECONDS", 600),
+            max_concurrent_tasks=max(1, min(16, _env_int("INSPECTOR_MAX_CONCURRENT_TASKS", 1))),
+            memory_limit_bytes=_env_int("INSPECTOR_MEMORY_LIMIT_BYTES", 512 * 1024 * 1024),
             work_dir=os.environ.get("INSPECTOR_WORK_DIR", "/tmp/inspector"),
         )
