@@ -1,0 +1,49 @@
+# 软件中心实施验收记录
+
+状态：进行中。此文件记录实际结果，不代替规格或未完成的评审。
+
+## 环境与边界
+
+- 集成分支：`codex/software-center-integration`；原始工作目录中未完成的 merge/index 未修改。
+- 2026-10-13，Windows 16 GiB 开发机；Java 21，PostgreSQL 16，Redis 7，WSL Docker；Linux inspector 1 CPU/1 GiB、只读根文件系统。
+- 以下首轮结果基于 `8b91582e`；评审修复后的受影响检查仍需复测。
+- 大文件样本由 `scripts/software-center-fixture.py` 生成，准确大小 5,368,709,120 字节（5 GiB）。ZIP 通过基础检查后要求人工元数据，`METADATA_FAILED / parser.manualMetadataRequired` 为该格式预期结果。
+
+## 已完成的首轮检查
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 前端全量 Vitest | 230 个文件、941 项用例通过 |
+| 后端构建 | 全模块 package 成功 |
+| PostgreSQL | V1–V73（当时 V71 尚未使用）迁移及 Hibernate validate 成功；后续 V71/V74 修复需验证 |
+| 基础 HTTP smoke | 15 通过、0 失败 |
+| Inspector 镜像 | 构建成功；msitools 0.101+repack-1、rpm 4.18.0+dfsg-1+deb12u1、dpkg 1.21.22 |
+| Scanner 镜像 | 基于当前上游的 cisco-ai-skill-scanner 2.1.0 构建成功 |
+| 5 GiB 隔离解析 | 357.487 秒；最大 RSS 21,880 KiB；预期人工元数据结果 |
+| 实际权限 | 匿名目录 401；local 普通用户目录 200；普通用户管理接口 403 |
+| Local 小文件链路 | 上传、真实 inspector、人工确认、发布、HEAD、206、416、SHA-256、完成重试通过；清理断言暴露下架 400 状态码问题，已交评审修复 |
+
+## Local 5 GiB 并发验收
+
+命令：`python scripts/software-center-acceptance.py --file .scratch/software-boundary-5g.zip --format zip --coexist --uploads 2 --downloads 20 --inspection-timeout 1800 --label local-boundary`
+
+- 先发布一份 5 GiB 样本，再维持 20 路下载并执行两路 5 GiB 上传及真实解析。
+- 首份上传到可发布耗时 712.166 秒；随后并发阶段 3,030.719 秒。
+- 50 次完整下载全部完成 SHA-256 比对（合计 250 GiB）；最长一次 1,912.826 秒。
+- 三份包均在第一次解析尝试完成基础检查、人工确认与发布。
+- 采样峰值后端 RSS 958,136,320 字节（约 914 MiB），最低 C: 余量 19,692,064,768 字节（约 18.3 GiB）；JVM 堆上限 512 MiB。
+- 这是同机回环、并行构建/测试和内存紧张条件下的功能与资源观测，不能据此承诺生产吞吐或网络性能。采样存在两段间隔，峰值是观测值。
+- 原始结果：`.scratch/acceptance-local-boundary.log`；资源采样：`.scratch/acceptance-local-resources.jsonl`；原始大文件不提交到 Git。
+
+## 首轮全量后端回归与待复测项
+
+依赖模块全部通过；app 共 1,090 项，7 失败、10 环境错误、1 跳过，不能标记整套通过。
+
+- 1 项迁移连续性失败：V71 缺失。修复代理将补有实际作用的上传对象唯一约束。
+- 6 项解析集成测试失败：worker 注册准备与 ZIP 必须执行基础检查的旧预期需要同步，并保留生产校验。
+- 10 项 PostgreSQL Testcontainers 用例未找到 Docker。已建立仅测试用途的 WSL Docker 连接，待补跑。
+- standards/spec 两轴评审中的全部发现由同一个实现代理修复；闭环前不关闭实施票 11/12。
+
+## 待完成
+
+评审修复合并与复核、最终 API 类型生成、S3/MinIO 并发验收、双实例动态配置与故障检查、容器化 staging 回归、最终受影响测试与测试资源清理。
