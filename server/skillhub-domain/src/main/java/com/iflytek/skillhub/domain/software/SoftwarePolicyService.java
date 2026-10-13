@@ -21,6 +21,12 @@ public class SoftwarePolicyService {
     private final SoftwarePolicyRevisionRepository revisionRepository;
     private final SoftwarePolicyStateRepository stateRepository;
     private final SoftwarePolicyDeploymentLimits deploymentLimits;
+    private List<SoftwarePolicyCapabilityValidator> capabilityValidators = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCapabilityValidators(List<SoftwarePolicyCapabilityValidator> validators) {
+        capabilityValidators = List.copyOf(validators);
+    }
 
     public SoftwarePolicyService(SoftwarePolicyRevisionRepository revisionRepository,
                                  SoftwarePolicyStateRepository stateRepository,
@@ -88,7 +94,15 @@ public class SoftwarePolicyService {
     /** Validates a candidate configuration without persisting anything. */
     @Transactional(readOnly = true)
     public List<SoftwarePolicyConfig.Violation> validate(SoftwarePolicyConfig candidate) {
-        return SoftwarePolicyValidator.validate(candidate, deploymentLimits);
+        List<SoftwarePolicyConfig.Violation> violations = new java.util.ArrayList<>(
+                SoftwarePolicyValidator.validate(candidate, deploymentLimits));
+        SoftwarePolicySnapshot current = findActive();
+        if (current != null) {
+            for (var validator : capabilityValidators) {
+                violations.addAll(validator.validateExpansion(current.config(), candidate));
+            }
+        }
+        return violations;
     }
 
     /**
@@ -97,9 +111,16 @@ public class SoftwarePolicyService {
      * never rolled back by this operation.
      */
     @Transactional
-    public SoftwarePolicySnapshot rollback(long fromRevision, String changedBy, String changeReason) {
+    public SoftwarePolicySnapshot rollback(long fromRevision, Long expectedRevision, String changedBy, String changeReason) {
         requireReason(changeReason);
         SoftwarePolicyState state = requireState();
+        if (expectedRevision == null) {
+            throw new DomainBadRequestException("error.software.settings.expectedRevisionRequired");
+        }
+        long activeRevision = currentRevision(state);
+        if (expectedRevision != activeRevision) {
+            throw new DomainConflictException("error.software.settings.revisionConflict", expectedRevision, activeRevision);
+        }
         SoftwarePolicyRevision historical = revisionRepository.findByRevision(fromRevision)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.settings.revisionNotFound",
                         fromRevision));
@@ -159,8 +180,7 @@ public class SoftwarePolicyService {
     }
 
     private void requireValid(SoftwarePolicyConfig config) {
-        List<SoftwarePolicyConfig.Violation> violations =
-                SoftwarePolicyValidator.validate(config, deploymentLimits);
+        List<SoftwarePolicyConfig.Violation> violations = validate(config);
         if (!violations.isEmpty()) {
             throw new DomainBadRequestException("error.software.settings.invalid",
                     violations.get(0).field());

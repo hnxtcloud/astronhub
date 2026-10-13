@@ -12,8 +12,7 @@ public interface SoftwarePolicyStateJpaRepository
         extends JpaRepository<SoftwarePolicyState, Long>, SoftwarePolicyStateRepository {
 
     @Override
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("SELECT s FROM SoftwarePolicyState s WHERE s.id = 1")
+    @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM software_policy_state WHERE id = 1 FOR UPDATE", nativeQuery = true)
     Optional<SoftwarePolicyState> findLockedSingleton();
 
     @Override
