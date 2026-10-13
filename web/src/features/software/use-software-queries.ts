@@ -4,6 +4,7 @@ import type {
   SoftwareAppAdminSummary,
   SoftwareInspectionSummary,
   SoftwarePolicyConfigDto,
+  SoftwarePackageMetadata,
   SoftwareUploadSessionCreateRequest,
 } from '@/api/types'
 
@@ -131,6 +132,9 @@ export function useSetPackageStatus() {
 // ---- chunked upload ----
 
 export interface ChunkedUploadCallbacks {
+  resumeSessionId?: number
+  signal?: AbortSignal
+  onSession?: (sessionId: number) => void
   onProgress?: (uploadedBytes: number, totalBytes: number) => void
 }
 
@@ -144,25 +148,34 @@ export async function runChunkedUpload(
   file: File,
   callbacks?: ChunkedUploadCallbacks,
 ): Promise<{ packageRevisionId: number | null; sha256: string }> {
-  const session = await softwareApi.createUploadSession(request)
-  try {
-    for (let chunkNo = 1; chunkNo <= session.totalChunks; chunkNo++) {
-      const start = (chunkNo - 1) * session.chunkSizeBytes
-      const end = Math.min(start + session.chunkSizeBytes, file.size)
+  const resumed = callbacks?.resumeSessionId != null
+    ? await softwareApi.uploadProgress(callbacks.resumeSessionId) : null
+  const created = resumed ? null : await softwareApi.createUploadSession(request)
+  const session = resumed ? { id: resumed.sessionId, totalChunks: resumed.totalChunks, chunkSizeBytes: resumed.chunkSizeBytes } : created!
+  callbacks?.onSession?.(session.id)
+  const uploaded = new Set<number>()
+  // Re-read and hash every acknowledged slice before sending new bytes. Filename,
+  // timestamps and size alone cannot establish that the user selected the same file.
+  for (const chunk of resumed?.chunks ?? []) {
+    const start = ((chunk.chunkNo ?? 0) - 1) * session.chunkSizeBytes
+    const bytes = await file.slice(start, start + (chunk.byteSize ?? 0)).arrayBuffer()
+    if (chunk.chunkNo == null || bytes.byteLength !== chunk.byteSize || await sha256Hex(bytes) !== chunk.sha256) {
+      throw new Error('softwareAdmin.resumeMismatch')
+    }
+    uploaded.add(chunk.chunkNo)
+  }
+  for (let chunkNo = 1; chunkNo <= session.totalChunks; chunkNo++) {
+    callbacks?.signal?.throwIfAborted()
+    const start = (chunkNo - 1) * session.chunkSizeBytes
+    const end = Math.min(start + session.chunkSizeBytes, file.size)
+    if (!uploaded.has(chunkNo)) {
       const bytes = await file.slice(start, end).arrayBuffer()
       await softwareApi.putChunk(session.id, chunkNo, bytes, await sha256Hex(bytes))
-      callbacks?.onProgress?.(end, file.size)
     }
-    const completion = await softwareApi.completeUpload(session.id)
-    return { packageRevisionId: completion.packageRevisionId, sha256: completion.sha256 }
-  } catch (error) {
-    try {
-      await softwareApi.cancelUpload(session.id)
-    } catch {
-      // the cleanup task reclaims abandoned sessions; surface the first error
-    }
-    throw error
+    callbacks?.onProgress?.(end, file.size)
   }
+  const completion = await softwareApi.completeUpload(session.id)
+  return { packageRevisionId: completion.packageRevisionId, sha256: completion.sha256 }
 }
 
 export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
@@ -243,18 +256,19 @@ export function useValidateSoftwareSettings() {
   })
 }
 
-export function useSoftwareSettingsHistory() {
+export function useSoftwareSettingsHistory(enabled = true) {
   return useQuery({
     queryKey: [...SOFTWARE_KEY, 'settings', 'history'],
     queryFn: () => softwareApi.settingsHistory(),
+    enabled,
   })
 }
 
 export function useRollbackSoftwareSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ fromRevision, changeReason }: { fromRevision: number; changeReason: string }) =>
-      softwareApi.rollbackSettings(fromRevision, changeReason),
+    mutationFn: ({ fromRevision, expectedRevision, changeReason }: { fromRevision: number; expectedRevision: number; changeReason: string }) =>
+      softwareApi.rollbackSettings(fromRevision, changeReason, expectedRevision),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'settings'] })
     },
@@ -262,3 +276,11 @@ export function useRollbackSoftwareSettings() {
 }
 
 export type { SoftwareAppAdminSummary, SoftwareInspectionSummary }
+
+export function usePackageMetadataPreview(packageId: number) {
+  return useQuery({ queryKey: [...SOFTWARE_KEY, 'metadata', packageId], queryFn: () => softwareApi.metadataPreview(packageId) })
+}
+export function useConfirmPackageMetadata() {
+  const invalidate = useInvalidateInspections()
+  return useMutation({ mutationFn: ({ packageId, metadata }: { packageId: number; metadata: SoftwarePackageMetadata }) => softwareApi.confirmPackageMetadata(packageId, metadata), onSuccess: invalidate })
+}

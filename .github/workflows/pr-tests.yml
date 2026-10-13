@@ -117,3 +117,19 @@ jobs:
             --output docs/skillhub/.vitepress/dist/weekly
           python3 weekly/scripts/validate_site.py \
             docs/skillhub/.vitepress/dist/weekly
+
+  software-inspector-tests:
+    name: Software Inspector Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run static inspector behavior tests
+        working-directory: inspector
+        run: python -m unittest discover -s tests -v
+      - name: Build offline-capable runtime image
+        run: docker build -t skillhub-inspector:test inspector

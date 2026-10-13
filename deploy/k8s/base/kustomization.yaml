@@ -10,6 +10,7 @@ resources:
   - backend-deployment.yaml
   - frontend-deployment.yaml
   - scanner-deployment.yaml
+  - software-inspector-deployment.yaml
   - ingress.yaml
 
 images:

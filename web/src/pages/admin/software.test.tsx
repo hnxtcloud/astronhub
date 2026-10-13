@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
 import { cleanup, render, fireEvent } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -72,7 +73,7 @@ vi.mock('@/shared/ui/table', () => ({
 }))
 
 vi.mock('@/shared/ui/dialog', () => ({
-  Dialog: ({ children }: { children: ReactNode }) => children,
+  Dialog: ({ children, open }: { children: ReactNode; open?: boolean }) => open === false ? null : children,
   DialogContent: ({ children }: { children: ReactNode }) => children,
   DialogDescription: ({ children }: { children: ReactNode }) => children,
   DialogFooter: ({ children }: { children: ReactNode }) => children,
@@ -92,6 +93,8 @@ const hooks = vi.hoisted(() => ({
   useSoftwareReleases: vi.fn(),
   useCreateSoftwareRelease: vi.fn(),
   useSetPackageStatus: vi.fn(),
+  usePackageMetadataPreview: vi.fn(),
+  useConfirmPackageMetadata: vi.fn(),
   runChunkedUpload: vi.fn(),
 }))
 
@@ -103,6 +106,8 @@ vi.mock('@/features/software/use-software-queries', () => ({
   useSoftwareReleases: hooks.useSoftwareReleases,
   useCreateSoftwareRelease: hooks.useCreateSoftwareRelease,
   useSetPackageStatus: hooks.useSetPackageStatus,
+  usePackageMetadataPreview: hooks.usePackageMetadataPreview,
+  useConfirmPackageMetadata: hooks.useConfirmPackageMetadata,
   runChunkedUpload: hooks.runChunkedUpload,
 }))
 
@@ -140,6 +145,8 @@ const draftPackage = {
 }
 
 function mockDefaults() {
+  hooks.usePackageMetadataPreview.mockReturnValue({ data: { ProductVersion: '2.4.1', Architecture: 'AMD64' } })
+  hooks.useConfirmPackageMetadata.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useAdminSoftwareApps.mockReturnValue({
     data: { items: [draftApp], total: 1, page: 0, size: 20 },
     isLoading: false,
@@ -256,6 +263,19 @@ describe('AdminSoftwarePage', () => {
     )
   })
 
+  it('prefills extracted versions and lets an administrator confirm target metadata', () => {
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.confirmPackage' }))
+    expect((view.getByLabelText('softwareAdmin.displayVersion') as HTMLInputElement).value).toBe('2.4.1')
+    expect((view.getByLabelText('softwareAdmin.originalFullVersion') as HTMLInputElement).value).toBe('2.4.1')
+    fireEvent.change(view.getByLabelText('softwareAdmin.applicabilityNote'), { target: { value: 'Windows 11' } })
+    const buttons = view.getAllByRole('button', { name: 'softwareAdmin.confirmPackage' })
+    fireEvent.click(buttons[buttons.length - 1])
+    expect(hooks.useConfirmPackageMetadata().mutate).toHaveBeenCalledWith(expect.objectContaining({ packageId: 11,
+      metadata: expect.objectContaining({ displayVersion: '2.4.1', targetOs: 'WINDOWS', targetArch: 'X86_64', applicabilityNote: 'Windows 11' }) }), expect.anything())
+  })
+
   it('uploads a package via the chunked transfer with the session request', async () => {
     hooks.runChunkedUpload.mockResolvedValue({ packageRevisionId: 11, sha256: 'abc' })
 
@@ -268,20 +288,17 @@ describe('AdminSoftwarePage', () => {
     Object.defineProperty(fileInput, 'files', { value: [file] })
     fireEvent.change(fileInput)
 
-    fireEvent.change(view.getByLabelText('softwareAdmin.originalFullVersion'), {
-      target: { value: '1.0.0.42' },
-    })
     fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.upload' }))
 
     await vi.waitFor(() => {
       expect(hooks.runChunkedUpload).toHaveBeenCalledWith(
         expect.objectContaining({
-          releaseId: 3,
+          applicationId: 1,
           fileName: 'demo-1.0.0.msi',
-          format: 'zip',
-          targetOs: 'windows',
-          targetArch: 'x86_64',
-          originalFullVersion: '1.0.0.42',
+          format: 'msi',
+          targetOs: '',
+          targetArch: '',
+          originalFullVersion: '',
           byteSize: 1,
         }),
         file,

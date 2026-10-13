@@ -84,7 +84,10 @@ public class SoftwarePackageService {
                     revision.getStatus(), revision.getStatus());
         }
         if (!revision.isConfirmed()) {
-            inspectionTaskRepository.findByPackageRevisionId(packageId).ifPresent(task -> {
+            var task = inspectionTaskRepository.findByPackageRevisionId(packageId)
+                    .orElseThrow(() -> new DomainConflictException(
+                            "error.software.package.inspectionIncomplete", packageId));
+            {
                 switch (task.getStatus()) {
                     case BASIC_FAILED ->
                             throw new DomainConflictException("error.software.package.inspectionFailed", packageId);
@@ -101,12 +104,39 @@ public class SoftwarePackageService {
                         // extraction complete; confirmation may proceed
                     }
                 }
-            });
+            }
         }
         if (rawVersionFieldsJson != null) {
             revision.fillInRawVersionFields(rawVersionFieldsJson);
         }
+        if (releaseRepository.findById(revision.getReleaseId()).map(r -> r.getDisplayVersion().startsWith("__pending_metadata__")).orElse(false)
+                || revision.getTargetOs() == SoftwareTargetOs.UNKNOWN
+                || revision.getTargetArch() == SoftwareTargetArch.UNKNOWN
+                || revision.getOriginalFullVersion().startsWith("__pending_metadata__")) {
+            throw new DomainBadRequestException("error.software.package.metadataRequired");
+        }
         revision.confirm(actorId);
+        return packageRepository.save(revision);
+    }
+
+    @Transactional
+    public SoftwarePackageRevision updateDraftMetadata(Long packageId, Long releaseId,
+            SoftwareTargetOs targetOs, SoftwareTargetArch targetArch, String targetDistro,
+            String originalFullVersion, String applicabilityNote) {
+        SoftwarePackageRevision revision = requirePackage(packageId);
+        SoftwareRelease release = releaseRepository.findById(releaseId).orElseThrow(() ->
+                new DomainNotFoundException("error.software.release.notFound", releaseId));
+        if (!release.getApplicationId().equals(revision.getApplicationId())
+                || release.getDisplayVersion().startsWith("__pending_metadata__")
+                || targetOs == SoftwareTargetOs.UNKNOWN || targetArch == SoftwareTargetArch.UNKNOWN
+                || originalFullVersion == null || originalFullVersion.isBlank()
+                || originalFullVersion.startsWith("__pending_metadata__")
+                || applicabilityNote == null || applicabilityNote.isBlank()) {
+            throw new DomainBadRequestException("error.software.package.metadataRequired");
+        }
+        revision.updateDraftIdentity(releaseId, nextRevisionNo(releaseId, targetOs, targetArch,
+                targetDistro, originalFullVersion), targetOs, targetArch, targetDistro,
+                originalFullVersion, applicabilityNote);
         return packageRepository.save(revision);
     }
 

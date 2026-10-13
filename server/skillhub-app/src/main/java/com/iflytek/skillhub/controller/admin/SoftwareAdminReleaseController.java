@@ -101,6 +101,21 @@ public class SoftwareAdminReleaseController extends BaseApiController {
         return ok("response.success.updated", toPackage(revision));
     }
 
+    @GetMapping("/packages/{id}/metadata-preview")
+    @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
+    public ApiResponse<java.util.Map<String, String>> metadataPreview(@PathVariable Long id) {
+        return ok("response.success.read", adminAppService.metadataPreview(id));
+    }
+
+    @PostMapping("/packages/{id}/confirm-metadata")
+    @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
+    public ApiResponse<SoftwarePackageResponse> confirmMetadata(@PathVariable Long id,
+            @Valid @RequestBody com.iflytek.skillhub.dto.software.SoftwarePackageMetadataRequest request,
+            @AuthenticationPrincipal PlatformPrincipal principal, HttpServletRequest httpRequest) {
+        return ok("response.success.updated", toPackage(adminAppService.confirmPackageMetadata(
+                id, request, principal.userId(), AuditRequestContext.from(httpRequest))));
+    }
+
     @PutMapping("/packages/{id}/note")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> updatePackageNote(

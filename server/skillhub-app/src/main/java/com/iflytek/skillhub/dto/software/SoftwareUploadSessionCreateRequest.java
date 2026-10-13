@@ -13,6 +13,13 @@ public record SoftwareUploadSessionCreateRequest(
         String targetDistro,
         String applicabilityNote,
         String originalFullVersion,
-        long byteSize
+        long byteSize,
+        Long applicationId
 ) {
+    public SoftwareUploadSessionCreateRequest(Long releaseId, String fileName, String format,
+            String targetOs, String targetArch, String targetDistro, String applicabilityNote,
+            String originalFullVersion, long byteSize) {
+        this(releaseId, fileName, format, targetOs, targetArch, targetDistro, applicabilityNote,
+                originalFullVersion, byteSize, null);
+    }
 }

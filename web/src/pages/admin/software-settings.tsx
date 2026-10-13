@@ -1,4 +1,7 @@
+import { SoftwareInspectorHealth } from '@/features/software/management-controls'
 import { useState } from 'react'
+import { useAuth } from '@/features/auth/use-auth'
+import { ApiError } from '@/shared/lib/api-error'
 import { useTranslation } from 'react-i18next'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
 import { toast } from '@/shared/lib/toast'
@@ -31,29 +34,42 @@ import {
 } from '@/features/software/use-software-queries'
 import type { SoftwarePolicyConfigDto } from '@/api/types'
 
+type PolicyDraft = { [K in keyof SoftwarePolicyConfigDto]: number | string }
+
 type PolicyField = {
   key: keyof SoftwarePolicyConfigDto
   unitKey: string
+  scale?: number
 }
 
 /** Field order matches the spec's policy table; units come from i18n. */
 const POLICY_FIELDS: PolicyField[] = [
-  { key: 'maxPackageBytes', unitKey: 'bytes' },
-  { key: 'totalQuotaBytes', unitKey: 'bytes' },
+  { key: 'maxPackageBytes', unitKey: 'GiB', scale: 1073741824 },
+  { key: 'totalQuotaBytes', unitKey: 'GiB', scale: 1073741824 },
   { key: 'maxActiveUploadsPerAdmin', unitKey: 'count' },
-  { key: 'chunkSizeBytes', unitKey: 'bytes' },
+  { key: 'chunkSizeBytes', unitKey: 'MiB', scale: 1048576 },
   { key: 'uploadIdleTimeoutMinutes', unitKey: 'minutes' },
   { key: 'failedTempRetentionHours', unitKey: 'hours' },
   { key: 'cleanupScanIntervalMinutes', unitKey: 'minutes' },
   { key: 'maxConcurrentInspectionsPerWorker', unitKey: 'count' },
   { key: 'inspectionTotalTimeoutSeconds', unitKey: 'seconds' },
   { key: 'inspectionSubprocessTimeoutSeconds', unitKey: 'seconds' },
-  { key: 'inspectionSoftMemoryLimitBytes', unitKey: 'bytes' },
-  { key: 'inspectionMaxExtractedBytes', unitKey: 'bytes' },
+  { key: 'inspectionSoftMemoryLimitBytes', unitKey: 'MiB', scale: 1048576 },
+  { key: 'inspectionMaxExtractedBytes', unitKey: 'GiB', scale: 1073741824 },
   { key: 'inspectionMaxExtractedEntries', unitKey: 'count' },
   { key: 'maxAutoInspectionAttempts', unitKey: 'count' },
   { key: 'downloadSessionIdleTimeoutMinutes', unitKey: 'minutes' },
 ]
+
+const DEFAULTS: SoftwarePolicyConfigDto = {
+  maxPackageBytes: 5368709120, totalQuotaBytes: 536870912000, maxActiveUploadsPerAdmin: 2,
+  chunkSizeBytes: 8388608, uploadIdleTimeoutMinutes: 1440, failedTempRetentionHours: 168,
+  cleanupScanIntervalMinutes: 5, maxConcurrentInspectionsPerWorker: 1,
+  inspectionTotalTimeoutSeconds: 900, inspectionSubprocessTimeoutSeconds: 60,
+  inspectionSoftMemoryLimitBytes: 536870912, inspectionMaxExtractedBytes: 21474836480,
+  inspectionMaxExtractedEntries: 10000, maxAutoInspectionAttempts: 3,
+  downloadSessionIdleTimeoutMinutes: 1440,
+}
 
 /**
  * Dynamic policy settings. Saves are guarded by the expected revision
@@ -62,13 +78,16 @@ const POLICY_FIELDS: PolicyField[] = [
  */
 export function SoftwareSettingsPage() {
   const { t, i18n } = useTranslation()
+  const { hasRole } = useAuth()
+  const canEdit = hasRole('SUPER_ADMIN')
   const settings = useSoftwareSettings()
-  const history = useSoftwareSettingsHistory()
+  const history = useSoftwareSettingsHistory(canEdit)
   const validate = useValidateSoftwareSettings()
   const update = useUpdateSoftwareSettings()
   const rollback = useRollbackSoftwareSettings()
 
-  const [draft, setDraft] = useState<SoftwarePolicyConfigDto | null>(null)
+  const [draft, setDraft] = useState<PolicyDraft | null>(null)
+  const [draftRevision, setDraftRevision] = useState<number | null>(null)
   const [changeReason, setChangeReason] = useState('')
   const [violations, setViolations] = useState<{ field: string; messageCode: string }[]>([])
   const [rollbackTarget, setRollbackTarget] = useState<number | null>(null)
@@ -78,28 +97,34 @@ export function SoftwareSettingsPage() {
   // a rollback resets the draft by setting it back to null.
   if (settings.data && draft == null) {
     setDraft(settings.data.config)
+    setDraftRevision(settings.data.revision)
   }
 
   const setField = (key: keyof SoftwarePolicyConfigDto, value: string) => {
     setDraft((current) =>
-      current ? { ...current, [key]: value === '' ? ('' as never) : Number(value) } : current,
+      current ? { ...current, [key]: value === '' ? '' : Number(value) * (POLICY_FIELDS.find(field => field.key === key)?.scale ?? 1) } : current,
     )
   }
 
+  const validNumbers = draft != null && POLICY_FIELDS.every(({ key }) => String(draft[key]).trim() !== '' && Number.isSafeInteger(Number(draft[key])) && Number(draft[key]) > 0)
+  const configValue = () => Object.fromEntries(POLICY_FIELDS.map(({ key }) => [key, Number(draft?.[key])])) as SoftwarePolicyConfigDto
+
   const handleValidate = () => {
-    if (!draft) return
-    validate.mutate(draft, {
-      onSuccess: (result) => setViolations(result.violations),
+    if (!canEdit || !validNumbers) return
+    validate.mutate(configValue(), {
+      onSuccess: (result) => setViolations(result.violations.flatMap(v => v.field && v.messageCode ? [{ field: v.field, messageCode: v.messageCode }] : [])),
       onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
     })
   }
 
   const handleSave = () => {
-    if (!settings.data || !draft || changeReason.trim() === '') return
+    if (!canEdit || !settings.data || !validNumbers || changeReason.trim() === '') return
     update.mutate(
-      { expectedRevision: settings.data.revision, changeReason: changeReason.trim(), config: draft },
+      { expectedRevision: draftRevision ?? settings.data.revision, changeReason: changeReason.trim(), config: configValue() },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
+          setDraft(saved.config)
+          setDraftRevision(saved.revision)
           toast.success(t('softwareSettings.saveSuccess'))
           setChangeReason('')
           setViolations([])
@@ -111,9 +136,9 @@ export function SoftwareSettingsPage() {
   }
 
   const handleRollback = () => {
-    if (rollbackTarget == null || rollbackReason.trim() === '') return
+    if (!canEdit || rollbackTarget == null || draftRevision == null || rollbackReason.trim() === '') return
     rollback.mutate(
-      { fromRevision: rollbackTarget, changeReason: rollbackReason.trim() },
+      { fromRevision: rollbackTarget, expectedRevision: draftRevision, changeReason: rollbackReason.trim() },
       {
         onSuccess: () => {
           toast.success(t('softwareSettings.rollbackSuccess'))
@@ -127,11 +152,27 @@ export function SoftwareSettingsPage() {
     )
   }
 
+  if (settings.isError) return <p role="alert" className="p-8 text-destructive">{settings.error instanceof Error ? settings.error.message : t('apiError.serverError')}</p>
+
   if (settings.isLoading || !settings.data || !draft) {
     return <p className="p-8 text-muted-foreground">{t('common.loading')}</p>
   }
 
-  const conflict = update.isError
+  const fieldRange = (key: keyof SoftwarePolicyConfigDto): [number, number] => {
+    const limits = settings.data.deploymentLimits
+    const positive = (value: unknown) => typeof value === 'number' && value > 0 ? value : Number.MAX_SAFE_INTEGER
+    const maxima: Partial<Record<keyof SoftwarePolicyConfigDto, number>> = {
+      maxActiveUploadsPerAdmin: 100, maxConcurrentInspectionsPerWorker: 16,
+      inspectionMaxExtractedEntries: 1000000, maxAutoInspectionAttempts: 10,
+      maxPackageBytes: positive(draft.totalQuotaBytes),
+      chunkSizeBytes: Math.min(positive(limits.proxyMaxBodyBytes), positive(draft.maxPackageBytes)),
+      inspectionSoftMemoryLimitBytes: positive(limits.workerAvailableMemoryBytes),
+      inspectionSubprocessTimeoutSeconds: positive(draft.inspectionTotalTimeoutSeconds),
+    }
+    return [key === 'chunkSizeBytes' ? 5242880 : 1, maxima[key] ?? Number.MAX_SAFE_INTEGER]
+  }
+
+  const conflict = (update.error instanceof ApiError && update.error.status === 409) || (rollback.error instanceof ApiError && rollback.error.status === 409)
 
   return (
     <div className="space-y-6">
@@ -144,12 +185,17 @@ export function SoftwareSettingsPage() {
         </p>
       </div>
 
+      {!canEdit ? <p className="text-sm text-muted-foreground">{t('softwareSettings.readOnly')}</p> : null}
+      {canEdit && draftRevision !== settings.data.revision ? <Button variant="outline" onClick={() => {
+        setDraft(settings.data!.config); setDraftRevision(settings.data!.revision); setViolations([])
+      }}>{t('softwareSettings.refreshDraft')}</Button> : null}
       {conflict ? (
         <Card className="border-destructive p-3 text-sm text-destructive">
           {t('softwareSettings.revisionConflict')}
         </Card>
       ) : null}
 
+      <SoftwareInspectorHealth />
       <Card className="space-y-4 p-4">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {POLICY_FIELDS.map((field) => (
@@ -160,13 +206,18 @@ export function SoftwareSettingsPage() {
               <Input
                 id={`software-policy-${field.key}`}
                 type="number"
-                min={0}
-                value={String(draft[field.key] ?? '')}
+                min={fieldRange(field.key)[0] / (field.scale ?? 1)}
+                max={fieldRange(field.key)[1] / (field.scale ?? 1)}
+                step={field.scale ? "any" : 1}
+                readOnly={!canEdit}
+                value={draft[field.key] === '' ? '' : Number(draft[field.key]) / (field.scale ?? 1)}
                 onChange={(event) => setField(field.key, event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                {t(`softwareSettings.units.${field.unitKey}`)}
+                {field.scale ? field.unitKey : t(`softwareSettings.units.${field.unitKey}`)} · {t('softwareSettings.defaultValue', { value: DEFAULTS[field.key] / (field.scale ?? 1) })}
               </p>
+              <p className="text-xs text-muted-foreground">{t('softwareSettings.allowedRange', { min: fieldRange(field.key)[0] / (field.scale ?? 1), max: fieldRange(field.key)[1] / (field.scale ?? 1) })} {t('softwareSettings.serverValidated')}</p>
+              <p className="text-xs text-muted-foreground">{t(field.key === 'totalQuotaBytes' ? 'softwareSettings.immediateQuota' : field.key === 'cleanupScanIntervalMinutes' ? 'softwareSettings.nextCleanup' : 'softwareSettings.newTasks')}</p>
               {violations
                 .filter((violation) => violation.field === field.key)
                 .map((violation) => (
@@ -178,7 +229,7 @@ export function SoftwareSettingsPage() {
           ))}
         </div>
 
-        <div className="space-y-2">
+        {canEdit ? <div className="space-y-2">
           <Label htmlFor="software-policy-reason">{t('softwareSettings.changeReason')}</Label>
           <Input
             id="software-policy-reason"
@@ -186,19 +237,19 @@ export function SoftwareSettingsPage() {
             onChange={(event) => setChangeReason(event.target.value)}
             placeholder={t('softwareSettings.changeReasonPlaceholder')}
           />
-        </div>
+        </div> : null}
 
-        <div className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={handleValidate} disabled={validate.isPending}>
+        {canEdit ? <div className="flex flex-wrap gap-3">
+          <Button variant="outline" onClick={handleValidate} disabled={validate.isPending || !validNumbers}>
             {t('softwareSettings.validate')}
           </Button>
-          <Button onClick={handleSave} disabled={update.isPending || changeReason.trim() === ''}>
+          <Button onClick={handleSave} disabled={update.isPending || !validNumbers || changeReason.trim() === ''}>
             {t('softwareSettings.save')}
           </Button>
-        </div>
+        </div> : null}
       </Card>
 
-      <Card>
+      {canEdit ? <Card>
         <h2 className="p-4 pb-2 text-lg font-semibold">{t('softwareSettings.history')}</h2>
         <Table>
           <TableHeader>
@@ -240,7 +291,7 @@ export function SoftwareSettingsPage() {
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Card> : null}
 
       <Dialog open={rollbackTarget != null} onOpenChange={(open) => { if (!open) setRollbackTarget(null) }}>
         <DialogContent>

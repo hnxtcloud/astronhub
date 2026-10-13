@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
 import { cleanup, render, fireEvent } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -69,6 +70,9 @@ vi.mock('@/shared/ui/dialog', () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => children,
 }))
 
+const auth = vi.hoisted(() => ({ hasRole: vi.fn(() => true) }))
+vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => auth }))
+
 const hooks = vi.hoisted(() => ({
   useSoftwareSettings: vi.fn(),
   useSoftwareSettingsHistory: vi.fn(),
@@ -118,6 +122,7 @@ const settingsResponse = {
 describe('SoftwareSettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    auth.hasRole.mockReturnValue(true)
     hooks.useSoftwareSettings.mockReturnValue({ data: settingsResponse, isLoading: false })
     hooks.useSoftwareSettingsHistory.mockReturnValue({
       data: [
@@ -161,6 +166,33 @@ describe('SoftwareSettingsPage', () => {
       { expectedRevision: 2, changeReason: 'raise quota', config },
       expect.anything(),
     )
+  })
+
+  it('keeps the revision the administrator edited when background data changes', () => {
+    const update = vi.fn()
+    hooks.useUpdateSoftwareSettings.mockReturnValue({ mutate: update, isPending: false })
+    const view = render(<SoftwareSettingsPage />)
+    fireEvent.change(view.getByLabelText('softwareSettings.changeReason'), { target: { value: 'my edit' } })
+    hooks.useSoftwareSettings.mockReturnValue({ data: { ...settingsResponse, revision: 3 }, isLoading: false })
+    view.rerender(<SoftwareSettingsPage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareSettings.save' }))
+    expect(update).toHaveBeenCalledWith({ expectedRevision: 2, changeReason: 'my edit', config }, expect.anything())
+  })
+
+  it('shows effective settings without mutation controls for software administrators', () => {
+    auth.hasRole.mockReturnValue(false)
+    const view = render(<SoftwareSettingsPage />)
+    expect(view.queryByRole('button', { name: 'softwareSettings.save' })).toBeNull()
+    expect(view.queryByRole('button', { name: 'softwareSettings.rollback' })).toBeNull()
+    expect(view.getByLabelText('softwareSettings.fields.maxPackageBytes').hasAttribute('readOnly')).toBe(true)
+  })
+
+  it('does not submit empty numerical fields as zero', () => {
+    const view = render(<SoftwareSettingsPage />)
+    fireEvent.change(view.getByLabelText('softwareSettings.fields.maxPackageBytes'), { target: { value: '' } })
+    fireEvent.change(view.getByLabelText('softwareSettings.changeReason'), { target: { value: 'edit' } })
+    fireEvent.click(view.getByRole('button', { name: 'softwareSettings.save' }))
+    expect(hooks.useUpdateSoftwareSettings().mutate).not.toHaveBeenCalled()
   })
 
   it('shows field violations returned by validation', () => {
@@ -209,7 +241,7 @@ describe('SoftwareSettingsPage', () => {
     fireEvent.click(rollbackButtons[rollbackButtons.length - 1])
 
     expect(rollback).toHaveBeenCalledWith(
-      { fromRevision: 1, changeReason: 'undo' },
+      { fromRevision: 1, expectedRevision: 2, changeReason: 'undo' },
       expect.anything(),
     )
   })

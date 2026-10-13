@@ -37,6 +37,14 @@ public class SoftwareReleaseService {
                 new SoftwareRelease(applicationId, normalizedVersion, releaseNotes, actorId));
     }
 
+    /** A private grouping per upload avoids races between simultaneous first uploads. */
+    @Transactional
+    public SoftwareRelease createPending(Long applicationId, String actorId) {
+        requireApplication(applicationId);
+        return releaseRepository.save(new SoftwareRelease(applicationId,
+                "__pending_metadata__" + java.util.UUID.randomUUID(), null, actorId));
+    }
+
     @Transactional
     public SoftwareRelease updateNotes(Long releaseId, String releaseNotes) {
         SoftwareRelease release = requireRelease(releaseId);
@@ -59,6 +67,9 @@ public class SoftwareReleaseService {
             throw new DomainBadRequestException("error.software.release.versionRequired");
         }
         String normalized = displayVersion.trim();
+        if (normalized.startsWith("__pending_metadata__")) {
+            throw new DomainBadRequestException("error.software.release.versionReserved");
+        }
         if (normalized.length() > MAX_DISPLAY_VERSION_LENGTH) {
             throw new DomainBadRequestException("error.software.release.versionTooLong",
                     MAX_DISPLAY_VERSION_LENGTH);

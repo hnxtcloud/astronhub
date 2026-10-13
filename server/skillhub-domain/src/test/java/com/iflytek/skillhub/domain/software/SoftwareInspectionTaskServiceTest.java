@@ -27,9 +27,10 @@ class SoftwareInspectionTaskServiceTest {
     private SoftwareInspectionAttemptRepository attemptRepository;
     private SoftwarePolicyService policyService;
     private SoftwarePackageService packageService;
+    private SoftwareInspectorWorkerRepository workerRepository;
     private SoftwareInspectionTaskService service;
 
-    private static final Instant NOW = Instant.parse("2026-09-29T00:00:00Z");
+    private static final Instant NOW = Instant.now();
     private static final SoftwarePolicySnapshot POLICY = new SoftwarePolicySnapshot(
             1, 1, SoftwarePolicyConfig.defaults(), "admin", NOW);
 
@@ -38,24 +39,40 @@ class SoftwareInspectionTaskServiceTest {
         taskRepository = Mockito.mock(SoftwareInspectionTaskRepository.class);
         attemptRepository = Mockito.mock(SoftwareInspectionAttemptRepository.class);
         policyService = Mockito.mock(SoftwarePolicyService.class);
+        workerRepository = Mockito.mock(SoftwareInspectorWorkerRepository.class);
+        when(workerRepository.findById("worker-1")).thenReturn(Optional.of(new SoftwareInspectorWorker(
+                "worker-1", 16, 16L * 1024 * 1024 * 1024, 1, NOW, "{}")));
         packageService = Mockito.mock(SoftwarePackageService.class);
         when(policyService.findActive()).thenReturn(POLICY);
         when(policyService.requireActive()).thenReturn(POLICY);
+        when(policyService.requireActiveForAdmission()).thenReturn(POLICY);
         when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(attemptRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new SoftwareInspectionTaskService(
-                taskRepository, attemptRepository, policyService, packageService);
+                taskRepository, attemptRepository, policyService, packageService, workerRepository);
     }
 
     @Test
-    void createForRevision_skipsManualFormatsAndExistingTasks() {
-        service.createForRevision(revision(10L, SoftwarePackageFormat.ZIP));
-        verify(taskRepository, never()).save(any());
-
+    void createForRevision_skipsExistingTasks() {
         when(taskRepository.findByPackageRevisionId(11L))
                 .thenReturn(Optional.of(new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI)));
         service.createForRevision(revision(11L, SoftwarePackageFormat.MSI));
         verify(taskRepository, never()).save(any());
+    }
+
+    @Test
+    void archiveUploadCreatesRetrievableValidationTask() {
+        java.util.Map<Long, SoftwareInspectionTask> persisted = new java.util.HashMap<>();
+        when(taskRepository.save(any())).thenAnswer(invocation -> {
+            SoftwareInspectionTask saved = invocation.getArgument(0);
+            assignId(saved, 90L);
+            persisted.put(90L, saved);
+            return saved;
+        });
+        when(taskRepository.findById(90L)).thenAnswer(ignored -> Optional.ofNullable(persisted.get(90L)));
+        service.createForRevision(revision(10L, SoftwarePackageFormat.ZIP));
+        assertThat(service.getTask(90L).getStatus()).isEqualTo(SoftwareInspectionTaskStatus.PENDING);
+        assertThat(service.getTask(90L).getFormat()).isEqualTo(SoftwarePackageFormat.ZIP);
     }
 
     @Test
@@ -69,6 +86,79 @@ class SoftwareInspectionTaskServiceTest {
         assertThat(saved.getTotalTimeoutSeconds()).isEqualTo(15 * 60);
         assertThat(saved.getSubprocessTimeoutSeconds()).isEqualTo(60);
         assertThat(saved.getMaxExtractedEntries()).isEqualTo(10_000);
+    }
+
+    @Test
+    void claim_doesNotExceedActiveWorkerPolicyLimit() {
+        when(taskRepository.countActiveLeases("worker-1", NOW))
+                .thenReturn((long) POLICY.config().maxConcurrentInspectionsPerWorker());
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
+        assertThat(service.claim("worker-1", NOW)).isNull();
+    }
+
+    @Test
+    void expiredLeaseCannotSubmitOrExtendEvenBeforeReclamation() {
+        var expired = pendingTask(33L);
+        expired.claim("worker-1", "token", POLICY, Instant.now().minusSeconds(300),
+                Instant.now().minusSeconds(1));
+        when(taskRepository.findByIdForUpdate(33L)).thenReturn(Optional.of(expired));
+        assertThatThrownBy(() -> service.heartbeat(33L, "worker-1", "token"))
+                .isInstanceOf(DomainConflictException.class);
+        assertThatThrownBy(() -> service.submitResult(33L, "worker-1", "token", succeeded("{}")))
+                .isInstanceOf(DomainConflictException.class);
+    }
+
+    @Test
+    void reclaimedLeaseKeepsLostAttemptInPublicHistory() {
+        var task = pendingTask(34L);
+        task.claim("lost-worker", "old-token", POLICY, NOW.minusSeconds(300), NOW.minusSeconds(1));
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(task));
+        when(taskRepository.findById(34L)).thenReturn(Optional.of(task));
+        List<SoftwareInspectionAttempt> history = new java.util.ArrayList<>();
+        when(attemptRepository.save(any())).thenAnswer(invocation -> {
+            SoftwareInspectionAttempt attempt = invocation.getArgument(0);
+            history.add(attempt);
+            return attempt;
+        });
+        when(attemptRepository.findByTaskIdOrderById(34L)).thenAnswer(ignored -> history);
+        service.claim("worker-1", NOW);
+        assertThat(service.attemptsOf(34L)).hasSize(1);
+        assertThat(service.attemptsOf(34L).getFirst().getOutcome()).isEqualTo(SoftwareInspectionOutcome.INFRA_FAILED);
+    }
+
+    @Test
+    void unregisteredWorkerCannotClaimUnenforceablePolicy() {
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
+        assertThat(service.claim("unknown-worker", NOW)).isNull();
+    }
+
+    @Test
+    void workerPresenceExpiresAndRetirementAllowsNormalReregistration() {
+        java.util.Map<String, SoftwareInspectorWorker> reports = new java.util.HashMap<>();
+        when(workerRepository.save(any())).thenAnswer(invocation -> {
+            SoftwareInspectorWorker report = invocation.getArgument(0);
+            reports.put(report.getWorkerId(), report);
+            return report;
+        });
+        when(workerRepository.findById("new-worker"))
+                .thenAnswer(ignored -> Optional.ofNullable(reports.get("new-worker")));
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
+        assertThat(service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 0, "{}", NOW)).isEqualTo(1);
+        assertThat(service.claim("new-worker", NOW)).isNotNull();
+        assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
+        Mockito.doAnswer(invocation -> { reports.remove(invocation.getArgument(0)); return null; })
+                .when(workerRepository).deleteById("new-worker");
+        service.retireWorker("new-worker", NOW.plusSeconds(181));
+        assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
+        service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 1, "{}", NOW.plusSeconds(182));
+        when(taskRepository.findClaimable(1, NOW.plusSeconds(182))).thenReturn(List.of(pendingTask(8L)));
+        assertThat(service.claim("new-worker", NOW.plusSeconds(182))).isNotNull();
+    }
+
+    @Test
+    void liveWorkerCannotBeRetired() {
+        assertThatThrownBy(() -> service.retireWorker("worker-1", NOW))
+                .isInstanceOf(DomainConflictException.class);
     }
 
     @Test
@@ -98,7 +188,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void heartbeat_rejectsStaleTokenOrWrongWorker() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         assertThatThrownBy(() -> service.heartbeat(7L, "worker-1", "wrong"))
                 .isInstanceOf(DomainConflictException.class)
@@ -110,7 +200,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void heartbeat_extendsLeaseForHolder() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         Instant newExpiry = service.heartbeat(7L, "worker-1", "token-1");
 
@@ -120,7 +210,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_rejectsStaleLeaseWithoutRecording() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         assertThatThrownBy(() -> service.submitResult(7L, "worker-1", "expired-token",
                 succeeded("{}")))
@@ -131,7 +221,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_succeededWritesFieldsAndRecordsAttempt() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         var receipt = service.submitResult(7L, "worker-1", "token-1",
                 new SoftwareInspectionTaskService.ResultSubmission(
@@ -151,7 +241,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_succeededRequiresJsonObject() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         assertThatThrownBy(() -> service.submitResult(7L, "worker-1", "token-1", succeeded("[1,2]")))
                 .hasMessageContaining("error.software.inspection.rawFieldsInvalid");
@@ -162,7 +252,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_basicFailedIsTerminalAndRequiresErrorCode() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         assertThatThrownBy(() -> service.submitResult(7L, "worker-1", "token-1",
                 new SoftwareInspectionTaskService.ResultSubmission(
@@ -178,7 +268,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_metadataFailedLandsInManualFillState() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         service.submitResult(7L, "worker-1", "token-1",
                 new SoftwareInspectionTaskService.ResultSubmission(
@@ -190,7 +280,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void submitResult_infraFailedSchedulesBackoffThenExhausts() {
         SoftwareInspectionTask task = claimedTask(7L, "worker-1", "token-1");
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(task));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(task));
 
         service.submitResult(7L, "worker-1", "token-1",
                 new SoftwareInspectionTaskService.ResultSubmission(
@@ -222,13 +312,13 @@ class SoftwareInspectionTaskServiceTest {
     void manualRetry_requiresFailedStateAndOwnBudget() {
         SoftwareInspectionTask succeeded = claimedTask(7L, "worker-1", "t");
         succeeded.applyOutcome(SoftwareInspectionOutcome.SUCCEEDED, NOW, null);
-        when(taskRepository.findById(7L)).thenReturn(Optional.of(succeeded));
+        when(taskRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(succeeded));
         assertThatThrownBy(() -> service.manualRetry(7L))
                 .hasMessageContaining("error.software.inspection.invalidState");
 
         SoftwareInspectionTask failed = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI);
         failed.applyOutcome(SoftwareInspectionOutcome.BASIC_FAILED, NOW, null);
-        when(taskRepository.findById(8L)).thenReturn(Optional.of(failed));
+        when(taskRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(failed));
         int attemptsBeforeRetry = failed.getAttemptCount();
         service.manualRetry(8L);
         assertThat(failed.getStatus()).isEqualTo(SoftwareInspectionTaskStatus.PENDING);

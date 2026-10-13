@@ -45,13 +45,16 @@ public class SoftwareUploadAppService {
     private final SoftwareTransferStorage transferStorage;
     private final Clock clock;
     private final SoftwareUploadReclamationService reclamation;
+    private final com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService;
 
     public SoftwareUploadAppService(SoftwareUploadSessionService sessionService,
                                     SoftwareQuotaService quotaService,
                                     SoftwarePackageService packageService,
                                     SoftwareUploadCompletionService completionService,
                                     SoftwareTransferStorage transferStorage,
-                                    Clock clock, SoftwareUploadReclamationService reclamation) {
+                                    Clock clock,
+                                    SoftwareUploadReclamationService reclamation,
+                                    com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService) {
         this.sessionService = sessionService;
         this.quotaService = quotaService;
         this.packageService = packageService;
@@ -59,20 +62,26 @@ public class SoftwareUploadAppService {
         this.transferStorage = transferStorage;
         this.clock = clock;
         this.reclamation = reclamation;
+        this.releaseService = releaseService;
     }
 
     @Transactional
     public SoftwareUploadSessionResponse createSession(SoftwareUploadSessionCreateRequest request,
                                                        String ownerUserId) {
         SoftwarePackageFormat format = parseFormat(request.format());
-        SoftwareTargetOs targetOs = parseEnum(SoftwareTargetOs.class, request.targetOs(), "targetOs");
-        SoftwareTargetArch targetArch = parseEnum(SoftwareTargetArch.class, request.targetArch(), "targetArch");
+        SoftwareTargetOs targetOs = request.targetOs() == null || request.targetOs().isBlank() ? SoftwareTargetOs.UNKNOWN : parseEnum(SoftwareTargetOs.class, request.targetOs(), "targetOs");
+        SoftwareTargetArch targetArch = request.targetArch() == null || request.targetArch().isBlank() ? SoftwareTargetArch.UNKNOWN : parseEnum(SoftwareTargetArch.class, request.targetArch(), "targetArch");
+        Long releaseId = request.releaseId();
+        if (releaseId == null) {
+            if (request.applicationId() == null) throw new DomainBadRequestException("error.software.app.required");
+            releaseId = releaseService.createPending(request.applicationId(), ownerUserId).getId();
+        }
         String objectKey = "software/packages/" + UUID.randomUUID() + "/" + sanitizeFileName(request.fileName());
         Instant now = Instant.now(clock);
         SoftwareUploadSessionService.CreatedSession created = sessionService.createSession(
-                request.releaseId(), ownerUserId, request.fileName(), format, targetOs, targetArch,
+                releaseId, ownerUserId, request.fileName(), format, targetOs, targetArch,
                 blankToNull(request.targetDistro()), blankToNull(request.applicabilityNote()),
-                request.originalFullVersion(), request.byteSize(), objectKey, now);
+                blankToNull(request.originalFullVersion()) == null ? "__pending_metadata__" : request.originalFullVersion(), request.byteSize(), objectKey, now);
         SoftwareUploadSession session = created.session();
         String storageRef = transferStorage.initiateUpload(objectKey);
         session.assignStorageSessionRef(storageRef);

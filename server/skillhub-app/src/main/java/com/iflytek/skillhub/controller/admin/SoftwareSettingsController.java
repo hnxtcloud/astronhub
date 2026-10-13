@@ -68,7 +68,7 @@ public class SoftwareSettingsController extends BaseApiController {
     @PostMapping("/validate")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareSettingsValidationResponse> validate(
-            @Valid @RequestBody SoftwareSettingsUpdateRequest request) {
+            @Valid @RequestBody com.iflytek.skillhub.dto.software.SoftwareSettingsValidationRequest request) {
         return ok("response.success.read", settingsAppService.validate(request.config()));
     }
 

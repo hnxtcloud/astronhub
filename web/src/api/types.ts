@@ -304,31 +304,46 @@ export interface ComplianceSnapshot {
   digest?: string
 }
 
-export interface SkillDetail {
-  id: number
-  slug: string
-  displayName: string
-  ownerId?: string
-  ownerDisplayName?: string
-  summary?: string
-  visibility: string
-  status: string
-  downloadCount: number
-  starCount: number
-  ratingAvg?: number
-  ratingCount: number
-  hidden: boolean
-  namespace: string
+type GeneratedSkillSuiteSiblingMember = components['schemas']['SkillSuiteSiblingMemberResponse']
+export type SkillSuiteSiblingMember = Required<GeneratedSkillSuiteSiblingMember>
+
+type GeneratedSkillSuiteReference = components['schemas']['SkillSuiteReferenceResponse']
+export type SkillSuiteReference = Omit<
+  RequiredGenerated<
+    GeneratedSkillSuiteReference,
+    'currentSkillEntry' | 'visibleSiblingMembers' | 'restrictedMemberCount' | 'omittedVisibleMemberCount'
+  >,
+  'visibleSiblingMembers'
+> & {
+  visibleSiblingMembers?: SkillSuiteSiblingMember[]
+}
+
+type GeneratedSkillDetail = components['schemas']['SkillDetailResponse']
+export type SkillDetail = Omit<
+  RequiredGenerated<
+    GeneratedSkillDetail,
+    | 'ownerId'
+    | 'ownerDisplayName'
+    | 'summary'
+    | 'subscriptionCount'
+    | 'ratingAvg'
+    | 'labels'
+    | 'headlineVersion'
+    | 'publishedVersion'
+    | 'ownerPreviewVersion'
+    | 'ownerPreviewReviewComment'
+    | 'resolutionMode'
+    | 'entryForSuites'
+    | 'memberOfSuites'
+  >,
+  'labels' | 'headlineVersion' | 'publishedVersion' | 'ownerPreviewVersion' | 'entryForSuites' | 'memberOfSuites'
+> & {
   labels?: LabelItem[]
-  canManageLifecycle: boolean
-  canSubmitPromotion: boolean
-  canInteract: boolean
-  canReport: boolean
   headlineVersion?: SkillLifecycleVersion
   publishedVersion?: SkillLifecycleVersion
   ownerPreviewVersion?: SkillLifecycleVersion
-  ownerPreviewReviewComment?: string
-  resolutionMode?: string
+  entryForSuites?: SkillSuiteReference[]
+  memberOfSuites?: PagedResponse<SkillSuiteReference>
 }
 
 export interface SubmitPromotionRequest {
@@ -436,6 +451,84 @@ export interface PagedResponse<T> {
   size: number
 }
 
+export type ResourceType = 'SKILL' | 'SUITE'
+
+type RequiredGenerated<T, Optional extends keyof T = never> =
+  Required<Omit<T, Optional>> & Pick<T, Optional>
+
+type GeneratedResourceSummary = components['schemas']['ResourceSummaryResponse']
+export type ResourceSummary = Omit<RequiredGenerated<GeneratedResourceSummary, 'summary' | 'labels'>, 'resourceType'> & {
+  resourceType: ResourceType
+}
+
+export interface ResourceSearchParams {
+  q?: string
+  namespace?: string
+  resourceType?: ResourceType
+  labels?: string[]
+  sort?: string
+  page?: number
+  size?: number
+}
+
+type GeneratedSuiteMember = components['schemas']['SkillSuiteMemberResponse']
+export type SkillSuiteMember = RequiredGenerated<
+  GeneratedSuiteMember,
+  'skillId' | 'skillVersionId' | 'displayName' | 'summary' | 'blockingReason'
+>
+
+type GeneratedSuite = components['schemas']['SkillSuiteResponse']
+export type SkillSuite = Omit<
+  RequiredGenerated<
+    GeneratedSuite,
+    'summary' | 'overview' | 'changelog' | 'createdByName' | 'publishedAt' | 'yankedAt'
+  >,
+  'members'
+> & {
+  members: SkillSuiteMember[]
+}
+
+type GeneratedSuiteVersion = components['schemas']['SkillSuiteVersionSummaryResponse']
+export type SkillSuiteVersion = RequiredGenerated<
+  GeneratedSuiteVersion,
+  'changelog' | 'createdByName' | 'publishedAt' | 'yankedAt'
+>
+
+export type SkillSuiteMemberCandidate = RequiredGenerated<
+  components['schemas']['SkillSuiteMemberCandidateResponse']
+>
+
+export type SkillSuiteMemberInput = components['schemas']['SkillSuiteMemberRequest']
+export type SkillSuiteDraftInput = components['schemas']['SkillSuiteCreateRequest']
+
+export type MySkillSuiteSummary = RequiredGenerated<
+  components['schemas']['MySkillSuiteSummaryResponse'],
+  'summary'
+>
+
+export type MySkillSuiteWorkspaceItem = RequiredGenerated<
+  components['schemas']['Item'],
+  'suiteId' | 'summary' | 'suiteVersion' | 'operationId' | 'operationStatus' | 'failureCode'
+>
+export type MySkillSuiteWorkspace = Omit<
+  RequiredGenerated<components['schemas']['MySkillSuiteWorkspaceResponse']>, 'items'
+> & { items: MySkillSuiteWorkspaceItem[] }
+
+export type SkillSuiteBundlePreview = components['schemas']['SkillSuiteBundlePreviewResponse']
+export type SkillSuiteBundlePreviewMember = components['schemas']['PreviewMember']
+export type SkillSuiteBundleRemovedMember = components['schemas']['RemovedMember']
+export type SkillSuiteBundleOperation = components['schemas']['SkillSuiteBundleOperationDetailResponse']
+export type SkillSuiteBundleOperationResult = components['schemas']['SkillSuiteBundleOperationResponse']
+export type SkillSuiteBundleOperationSummary = RequiredGenerated<
+  components['schemas']['SkillSuiteBundleOperationSummaryResponse'],
+  'failureCode' | 'baseVersion'
+>
+type GeneratedSkillSuiteBundleOperationPage = components['schemas']['SkillSuiteBundleOperationPageResponse']
+export type SkillSuiteBundleOperationPage = Omit<
+  RequiredGenerated<GeneratedSkillSuiteBundleOperationPage>,
+  'items'
+> & { items: SkillSuiteBundleOperationSummary[] }
+
 // Publish
 export interface PublishResult {
   skillId: number
@@ -456,9 +549,9 @@ export interface SkillDeleteResult {
 
 export interface ReviewTask {
   id: number
-  skillVersionId: number
+  skillVersionId: number | null
   namespace: string
-  skillSlug: string
+  skillSlug?: string | null
   version: string
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
   submittedBy: string
@@ -468,6 +561,38 @@ export interface ReviewTask {
   reviewComment?: string
   submittedAt: string
   reviewedAt?: string
+  subjectType?: 'SKILL_VERSION' | 'SUITE_VERSION'
+  subjectId?: number | null
+  subjectVersionId?: number | null
+  subjectSlug?: string | null
+}
+
+export interface ReviewProgress extends Pick<components['schemas']['ReviewProgressResponse'],
+  'subjectType' | 'subjectId' | 'subjectVersionId' | 'subjectSlug'> {
+  latestReviewTaskId: number
+  skillId?: number
+  namespace: string
+  skillSlug?: string
+  skillVersion: string
+  latestStatus: 'PENDING' | 'APPROVED' | 'REJECTED'
+  latestReviewComment?: string
+  latestSubmittedAt: string
+  latestReviewedAt?: string
+  attemptCount: number
+}
+
+export interface ReviewProgressStatusCounts {
+  pending: number
+  approved: number
+  rejected: number
+}
+
+export interface ReviewProgressPage {
+  items: ReviewProgress[]
+  total: number
+  page: number
+  size: number
+  statusCounts: ReviewProgressStatusCounts
 }
 
 export interface ReviewSkillDetail {
@@ -626,213 +751,28 @@ export interface SpringPage<T> {
   size: number
 }
 
-export interface SoftwareCategory {
-  id: number
-  code: string
-  name: string
-  sortOrder: number
+/** The backend emits complete records; nullable presentation fields remain explicit. */
+type SoftwareDto<Name extends keyof components['schemas'], Nullable extends keyof components['schemas'][Name] = never> = {
+  [K in keyof components['schemas'][Name]]-?: K extends Nullable ? NonNullable<components['schemas'][Name][K]> | null : NonNullable<components['schemas'][Name][K]>
 }
-
-export interface SoftwareAppSummary {
-  id: number
-  slug: string
-  name: string
-  description: string | null
-  iconObjectKey: string | null
-  categoryCode: string | null
-  categoryName: string | null
-  createdAt: string
-}
-
-export interface SoftwareAppAdminSummary extends SoftwareAppSummary {
-  status: string
-  updatedAt: string
-}
-
-export interface SoftwarePackage {
-  id: number
-  revisionNo: number
-  status: string
-  targetOs: string
-  targetArch: string
-  targetDistro: string | null
-  format: string
-  originalFullVersion: string
-  fileName: string
-  byteSize: number
-  sha256: string
-  applicabilityNote: string | null
-  confirmedBy: string | null
-  confirmedAt: string | null
-  publishedAt: string | null
-}
-
-export interface SoftwareRelease {
-  id: number
-  displayVersion: string
-  releaseNotes: string | null
-  publishedAt: string | null
-  packageCount: number
-  packages: SoftwarePackage[]
-  recommendations: unknown[]
-}
-
-export interface SoftwareAppDetail {
-  id: number
-  slug: string
-  name: string
-  description: string | null
-  iconObjectKey: string | null
-  categoryCode: string | null
-  categoryName: string | null
-  status: string
-  createdAt: string
-  releases: SoftwareRelease[]
-}
-
-export interface SoftwareUploadSessionCreateRequest {
-  releaseId: number
-  fileName: string
-  format: string
-  targetOs: string
-  targetArch: string
-  targetDistro: string | null
-  applicabilityNote: string | null
-  originalFullVersion: string
-  byteSize: number
-}
-
-export interface SoftwareUploadSession {
-  id: number
-  status: string
-  fileName: string
-  format: string
-  targetOs: string
-  targetArch: string
-  targetDistro: string | null
-  expectedByteSize: number
-  chunkSizeBytes: number
-  totalChunks: number
-  uploadedBytes: number
-  policyRevision: number
-  storageSessionRef: string | null
-  createdAt: string
-  expiresAt: string
-}
-
-export interface SoftwareUploadedChunk {
-  chunkNo: number
-  byteSize: number
-  sha256: string
-}
-
-export interface SoftwareUploadProgress {
-  sessionId: number
-  status: string
-  totalChunks: number
-  chunkSizeBytes: number
-  uploadedBytes: number
-  chunks: SoftwareUploadedChunk[]
-  expiresAt: string
-}
-
-export interface SoftwareChunkReceipt {
-  chunkNo: number
-  byteSize: number
-  sha256: string
-  alreadyPresent: boolean
-}
-
-export interface SoftwareUploadComplete {
-  sessionId: number
-  status: string
-  packageRevisionId: number | null
-  revisionNo: number | null
-  fileName: string
-  sha256: string
-  byteSize: number
-}
-
-export interface SoftwareInspectionSummary {
-  taskId: number
-  packageRevisionId: number
-  applicationId: number
-  status: string
-  attemptCount: number
-  maxAttempts: number
-  manualRetryCount: number
-  policyRevision: number
-  format: string
-  fileName: string
-  originalFullVersion: string
-  byteSize: number
-  leaseOwner: string | null
-  leaseExpiresAt: string | null
-  nextAttemptNotBefore: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface SoftwareInspectionAttemptView {
-  attemptNo: number
-  trigger: string
-  outcome: string
-  errorCode: string | null
-  rawVersionFields: Record<string, unknown> | null
-  parserName: string | null
-  parserVersion: string | null
-  startedAt: string | null
-  finishedAt: string | null
-}
-
-export interface SoftwareInspectionDetail {
-  task: SoftwareInspectionSummary
-  attempts: SoftwareInspectionAttemptView[]
-}
-
-export interface SoftwarePolicyConfigDto {
-  maxPackageBytes: number
-  totalQuotaBytes: number
-  maxActiveUploadsPerAdmin: number
-  chunkSizeBytes: number
-  uploadIdleTimeoutMinutes: number
-  failedTempRetentionHours: number
-  cleanupScanIntervalMinutes: number
-  maxConcurrentInspectionsPerWorker: number
-  inspectionTotalTimeoutSeconds: number
-  inspectionSubprocessTimeoutSeconds: number
-  inspectionSoftMemoryLimitBytes: number
-  inspectionMaxExtractedBytes: number
-  inspectionMaxExtractedEntries: number
-  maxAutoInspectionAttempts: number
-  downloadSessionIdleTimeoutMinutes: number
-}
-
-export interface SoftwareSettingsResponse {
-  revision: number
-  schemaVersion: number
-  config: SoftwarePolicyConfigDto
-  deploymentLimits: Record<string, number | boolean>
-  changedBy: string
-  changedAt: string
-}
-
-export interface SoftwareSettingsUpdateRequest {
-  expectedRevision: number
-  changeReason: string
-  config: SoftwarePolicyConfigDto
-}
-
-export interface SoftwareSettingsValidation {
-  valid: boolean
-  violations: { field: string; messageCode: string; messageArgs: unknown[] }[]
-}
-
-export interface SoftwarePolicyRevisionView {
-  revision: number
-  schemaVersion: number
-  config: SoftwarePolicyConfigDto
-  changedBy: string
-  changeReason: string
-  createdAt: string
-}
+export type SoftwareCategory = SoftwareDto<'SoftwareCategoryResponse'>
+export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName'>
+export type SoftwareAppAdminSummary = SoftwareAppSummary & Pick<SoftwareDto<'SoftwareAppAdminSummaryResponse'>, 'status' | 'updatedAt'>
+export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
+export type SoftwareRelease = Omit<SoftwareDto<'SoftwareReleaseResponse', 'releaseNotes' | 'publishedAt'>, 'packages'> & { packages: SoftwarePackage[] }
+export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName'>, 'releases'> & { releases: SoftwareRelease[] }
+export type SoftwareUploadSessionCreateRequest = Omit<SoftwareDto<'SoftwareUploadSessionCreateRequest', 'targetDistro' | 'applicabilityNote'>, 'releaseId'> & { releaseId?: number; applicationId?: number }
+export type SoftwareUploadSession = SoftwareDto<'SoftwareUploadSessionResponse', 'targetDistro'>
+export type SoftwareUploadedChunk = NonNullable<components['schemas']['SoftwareUploadProgressResponse']['chunks']>[number]
+export type SoftwareUploadProgress = SoftwareDto<'SoftwareUploadProgressResponse'>
+export type SoftwareChunkReceipt = SoftwareDto<'SoftwareChunkReceiptResponse'>
+export type SoftwareUploadComplete = SoftwareDto<'SoftwareUploadCompleteResponse', 'packageRevisionId' | 'revisionNo'>
+export type SoftwareInspectionSummary = SoftwareDto<'SoftwareInspectionSummaryResponse', 'leaseOwner' | 'leaseExpiresAt' | 'nextAttemptNotBefore'>
+export type SoftwareInspectionAttemptView = SoftwareDto<'SoftwareInspectionAttemptResponse', 'errorCode' | 'rawVersionFields' | 'parserName' | 'parserVersion' | 'startedAt' | 'finishedAt'>
+export type SoftwareInspectionDetail = { task: SoftwareInspectionSummary; attempts: SoftwareInspectionAttemptView[] }
+export type SoftwarePolicyConfigDto = SoftwareDto<'SoftwarePolicyConfigDto'>
+export type SoftwareSettingsResponse = Omit<SoftwareDto<'SoftwareSettingsResponse'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwareSettingsUpdateRequest = Omit<SoftwareDto<'SoftwareSettingsUpdateRequest'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwareSettingsValidation = SoftwareDto<'SoftwareSettingsValidationResponse'>
+export type SoftwarePolicyRevisionView = Omit<SoftwareDto<'SoftwarePolicyRevisionResponse'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwarePackageMetadata = Pick<SoftwarePackage, 'originalFullVersion' | 'targetOs' | 'targetArch' | 'targetDistro' | 'applicabilityNote'> & { displayVersion: string }

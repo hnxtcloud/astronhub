@@ -1,4 +1,5 @@
-import { KeyboardEvent, useEffect, useMemo, useState } from 'react'
+import { SoftwareDeletionControl } from '@/features/software/management-controls'
+import { KeyboardEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
@@ -38,6 +39,8 @@ import {
   useCreateSoftwareApp,
   useCreateSoftwareRelease,
   useSetPackageStatus,
+  usePackageMetadataPreview,
+  useConfirmPackageMetadata,
   useSetSoftwareAppStatus,
   useSoftwareCategories,
   useSoftwareReleases,
@@ -47,9 +50,9 @@ import type { SoftwareAppAdminSummary, SoftwarePackage, SoftwareRelease } from '
 
 const ALL_STATUS = '__all__'
 
-const PACKAGE_FORMATS = ['msi', 'exe', 'deb', 'rpm', 'zip', 'dmg']
-const TARGET_OSES = ['windows', 'linux', 'macos']
-const TARGET_ARCHES = ['x86_64', 'arm64', 'x86', 'universal']
+
+const TARGET_OSES = ['WINDOWS', 'LINUX']
+const TARGET_ARCHES = ['X86_64', 'ARM64', 'X86', 'NOARCH']
 
 /**
  * Admin catalog management: applications, releases, and package revisions.
@@ -306,7 +309,7 @@ function AppReleaseManager(props: {
   const createRelease = useCreateSoftwareRelease()
   const setPackageStatus = useSetPackageStatus()
   const [createReleaseOpen, setCreateReleaseOpen] = useState(false)
-  const [uploadTarget, setUploadTarget] = useState<SoftwareRelease | null>(null)
+  const [uploadTarget, setUploadTarget] = useState<SoftwareRelease | 'new' | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<SoftwarePackage | null>(null)
 
   const allReleases = releases.data ?? []
@@ -322,7 +325,8 @@ function AppReleaseManager(props: {
         <h2 className="text-lg font-semibold">
           {t('softwareAdmin.releasesOf', { name: props.appName })}
         </h2>
-        <Button size="sm" variant="outline" onClick={() => setCreateReleaseOpen(true)}>
+        <Button onClick={() => setUploadTarget('new')}>{t('softwareAdmin.uploadPackage')}</Button>
+          <Button size="sm" variant="outline" onClick={() => setCreateReleaseOpen(true)}>
           {t('softwareAdmin.createRelease')}
         </Button>
       </div>
@@ -335,7 +339,7 @@ function AppReleaseManager(props: {
         allReleases.map((release) => (
           <div key={release.id} className="space-y-2 rounded-md border p-3">
             <div className="flex items-baseline justify-between">
-              <div className="font-medium">{release.displayVersion}</div>
+              <div className="font-medium">{release.displayVersion.startsWith('__pending_metadata__') ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
               <div className="text-xs text-muted-foreground">
                 {release.publishedAt ? props.formatDate(release.publishedAt) : ''}
               </div>
@@ -372,6 +376,7 @@ function AppReleaseManager(props: {
                       </TableCell>
                       <TableCell className="text-sm">{statusLabel(pkg.status)}</TableCell>
                       <TableCell className="space-x-2 text-right">
+                        <SoftwareDeletionControl packageId={pkg.id} status={pkg.status} />
                         <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>
                           {t('softwareAdmin.uploadPackage')}
                         </Button>
@@ -452,7 +457,8 @@ function AppReleaseManager(props: {
 
       {uploadTarget ? (
         <UploadPackageDialog
-          releaseId={uploadTarget.id}
+          releaseId={uploadTarget === 'new' ? undefined : uploadTarget.id}
+          applicationId={props.appId}
           onClose={() => setUploadTarget(null)}
           onUploaded={afterPackageChange}
         />
@@ -463,15 +469,7 @@ function AppReleaseManager(props: {
           pkg={confirmTarget}
           pending={setPackageStatus.isPending}
           onClose={() => setConfirmTarget(null)}
-          onConfirm={(packageId, rawVersionFields) =>
-            setPackageStatus.mutate(
-              { packageId, action: 'confirm', rawVersionFields },
-              { onSuccess: () => {
-                setConfirmTarget(null)
-                afterPackageChange()
-              } },
-            )
-          }
+          onConfirmed={() => { setConfirmTarget(null); afterPackageChange() }}
         />
       ) : null}
     </Card>
@@ -539,26 +537,35 @@ function CreateReleaseDialog(props: {
 }
 
 function UploadPackageDialog(props: {
-  releaseId: number
+  releaseId?: number
+  applicationId: number
   onClose: () => void
   onUploaded: () => void
 }) {
   const { t } = useTranslation()
   const [file, setFile] = useState<File | null>(null)
-  const [format, setFormat] = useState('zip')
-  const [targetOs, setTargetOs] = useState('windows')
-  const [targetArch, setTargetArch] = useState('x86_64')
-  const [targetDistro, setTargetDistro] = useState('')
-  const [originalFullVersion, setOriginalFullVersion] = useState('')
-  const [applicabilityNote, setApplicabilityNote] = useState('')
+  const format = file?.name.toLowerCase().endsWith('.tar.gz') ? 'tar.gz' : file?.name.toLowerCase().endsWith('.tar.xz') ? 'tar.xz' : file?.name.split('.').pop()?.toLowerCase() ?? 'zip'
+  const targetOs = ''
+  const targetArch = ''
+  const targetDistro = ''
+  const originalFullVersion = ''
+  const applicabilityNote = ''
   const [progress, setProgress] = useState<{ uploaded: number; total: number } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [transferAbort, setTransferAbort] = useState<AbortController | null>(null)
+  const resumeKey = `software-upload-${props.applicationId}-${props.releaseId ?? "new"}`
+  const [resumeId, setResumeId] = useState<number | undefined>(() => {
+    const value = Number(localStorage.getItem(resumeKey))
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  })
 
-  const canSubmit = file != null && originalFullVersion.trim() !== '' && !busy
+  const canSubmit = file != null && !busy
 
   const submit = async () => {
     if (!file) return
+    const abort = new AbortController()
+    setTransferAbort(abort)
     setBusy(true)
     setError('')
     setProgress({ uploaded: 0, total: file.size })
@@ -566,6 +573,7 @@ function UploadPackageDialog(props: {
       await runChunkedUpload(
         {
           releaseId: props.releaseId,
+          applicationId: props.applicationId,
           fileName: file.name,
           format,
           targetOs,
@@ -576,12 +584,16 @@ function UploadPackageDialog(props: {
           byteSize: file.size,
         },
         file,
-        { onProgress: (uploaded, total) => setProgress({ uploaded, total }) },
+        { resumeSessionId: resumeId, signal: abort.signal,
+          onSession: (id) => { setResumeId(id); localStorage.setItem(resumeKey, String(id)) },
+          onProgress: (uploaded, total) => setProgress({ uploaded, total }) },
       )
+      localStorage.removeItem(resumeKey)
+      setResumeId(undefined)
       props.onUploaded()
       props.onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(err instanceof Error ? t(err.message) : String(err))
     } finally {
       setBusy(false)
       setProgress(null)
@@ -600,79 +612,13 @@ function UploadPackageDialog(props: {
           <DialogDescription>{t('softwareAdmin.uploadPackageDescription')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {resumeId ? <p className="text-sm text-muted-foreground">{t('softwareAdmin.resumeHint', { id: resumeId })}</p> : null}
           <div className="space-y-2">
             <Label htmlFor="software-upload-file">{t('softwareAdmin.file')}</Label>
             <Input
               id="software-upload-file"
               type="file"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>{t('softwareAdmin.format')}</Label>
-              <Select value={format} onValueChange={(value) => setFormat(normalizeSelectValue(value) ?? '')}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PACKAGE_FORMATS.map((value) => (
-                    <SelectItem key={value} value={value}>{value}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>{t('softwareAdmin.targetOs')}</Label>
-              <Select value={targetOs} onValueChange={(value) => setTargetOs(normalizeSelectValue(value) ?? '')}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TARGET_OSES.map((value) => (
-                    <SelectItem key={value} value={value}>{value}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>{t('softwareAdmin.targetArch')}</Label>
-              <Select value={targetArch} onValueChange={(value) => setTargetArch(normalizeSelectValue(value) ?? '')}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TARGET_ARCHES.map((value) => (
-                    <SelectItem key={value} value={value}>{value}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="software-upload-distro">{t('softwareAdmin.targetDistro')}</Label>
-              <Input
-                id="software-upload-distro"
-                value={targetDistro}
-                onChange={(event) => setTargetDistro(event.target.value)}
-                placeholder="ubuntu-22.04"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="software-upload-version">{t('softwareAdmin.originalFullVersion')}</Label>
-            <Input
-              id="software-upload-version"
-              value={originalFullVersion}
-              onChange={(event) => setOriginalFullVersion(event.target.value)}
-              placeholder="1.2.3-build456"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="software-upload-note">{t('softwareAdmin.applicabilityNote')}</Label>
-            <Input
-              id="software-upload-note"
-              value={applicabilityNote}
-              onChange={(event) => setApplicabilityNote(event.target.value)}
             />
           </div>
           {busy && progress ? (
@@ -686,11 +632,11 @@ function UploadPackageDialog(props: {
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={props.onClose} disabled={busy}>
+          <Button variant="outline" onClick={() => { transferAbort?.abort(); props.onClose() }}>
             {t('common.cancel')}
           </Button>
           <Button onClick={submit} disabled={!canSubmit}>
-            {t('softwareAdmin.upload')}
+            {t(resumeId ? 'softwareAdmin.resume' : 'softwareAdmin.upload')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -702,72 +648,55 @@ function ConfirmPackageDialog(props: {
   pkg: SoftwarePackage
   pending: boolean
   onClose: () => void
-  onConfirm: (packageId: number, rawVersionFields?: Record<string, unknown>) => void
+  onConfirmed: () => void
 }) {
   const { t } = useTranslation()
-  const [rawFieldsJson, setRawFieldsJson] = useState('')
-  const [jsonError, setJsonError] = useState('')
-
-  const parsedFields = useMemo<{ ok: boolean; fields?: Record<string, unknown> }>(() => {
-    const trimmed = rawFieldsJson.trim()
-    if (trimmed === '') return { ok: true }
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return { ok: false }
-      }
-      return { ok: true, fields: parsed as Record<string, unknown> }
-    } catch {
-      return { ok: false }
-    }
-  }, [rawFieldsJson])
-
-  const submit = () => {
-    if (!parsedFields.ok) {
-      setJsonError(t('softwareAdmin.rawFieldsInvalid'))
-      return
-    }
-    props.onConfirm(props.pkg.id, parsedFields.fields)
+  const preview = usePackageMetadataPreview(props.pkg.id)
+  const confirm = useConfirmPackageMetadata()
+  const [form, setForm] = useState<{ displayVersion: string; originalFullVersion: string; targetOs: string; targetArch: string; targetDistro: string; applicabilityNote: string } | null>(null)
+  const [error, setError] = useState('')
+  if (preview.data && !form) {
+    const raw = preview.data
+    const version = raw.ProductVersion || raw.Version || raw.FileVersion || ''
+    const fullVersion = props.pkg.format.toUpperCase() === 'RPM' && raw.Version
+      ? `${raw.Epoch && raw.Epoch !== '0' ? `${raw.Epoch}:` : ''}${raw.Version}${raw.Release ? `-${raw.Release}` : ''}` : version
+    const architecture = (raw.Architecture || raw.Arch || '').toUpperCase()
+    const arch = ({ AMD64: 'X86_64', AARCH64: 'ARM64', ALL: 'NOARCH', I386: 'X86', I686: 'X86' } as Record<string, string>)[architecture] || architecture
+    setForm({ displayVersion: version,
+      originalFullVersion: fullVersion || (props.pkg.originalFullVersion.startsWith('__pending_metadata__') ? '' : props.pkg.originalFullVersion),
+      targetOs: ['MSI', 'EXE'].includes(props.pkg.format.toUpperCase()) ? 'WINDOWS' : ['DEB', 'RPM'].includes(props.pkg.format.toUpperCase()) ? 'LINUX' : props.pkg.targetOs === 'UNKNOWN' ? '' : props.pkg.targetOs,
+      targetArch: TARGET_ARCHES.includes(arch) ? arch : props.pkg.targetArch === 'UNKNOWN' ? '' : props.pkg.targetArch,
+      targetDistro: props.pkg.targetDistro ?? '', applicabilityNote: props.pkg.applicabilityNote ?? '' })
   }
-
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) props.onClose() }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('softwareAdmin.confirmPackage')}</DialogTitle>
-          <DialogDescription>
-            {t('softwareAdmin.confirmPackageDescription', { file: props.pkg.fileName })}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-2">
-          <Label htmlFor="software-confirm-raw-fields">
-            {t('softwareAdmin.rawVersionFields')}
-          </Label>
-          <Textarea
-            id="software-confirm-raw-fields"
-            value={rawFieldsJson}
-            onChange={(event) => {
-              setRawFieldsJson(event.target.value)
-              setJsonError('')
-            }}
-            rows={5}
-            placeholder='{"ProductVersion": "1.2.3"}'
-            className="font-mono text-xs"
-          />
-          {jsonError ? <p className="text-sm text-destructive">{jsonError}</p> : null}
-          <p className="text-xs text-muted-foreground">{t('softwareAdmin.rawFieldsHint')}</p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={props.onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button onClick={submit} disabled={props.pending || !parsedFields.ok}>
-            {t('softwareAdmin.confirmPackage')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+  const submit = () => {
+    if (!form) return
+    confirm.mutate({ packageId: props.pkg.id, metadata: form }, { onSuccess: props.onConfirmed,
+      onError: (err) => setError(err instanceof Error ? err.message : String(err)) })
+  }
+  return <Dialog open onOpenChange={(open) => { if (!open) props.onClose() }}>
+    <DialogContent>
+      <DialogHeader><DialogTitle>{t('softwareAdmin.confirmPackage')}</DialogTitle>
+        <DialogDescription>{t('softwareAdmin.confirmPackageDescription', { file: props.pkg.fileName })}</DialogDescription></DialogHeader>
+      {preview.isError ? <p role="alert">{t('apiError.serverError')}</p> : !form ? <p>{t('common.loading')}</p> : <div className="space-y-3">
+        {(['displayVersion', 'originalFullVersion', 'targetDistro', 'applicabilityNote'] as const).map(key => <div key={key}>
+          <Label htmlFor={`metadata-${key}`}>{t(`softwareAdmin.${key}`)}</Label>
+          <Input id={`metadata-${key}`} value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })} />
+        </div>)}
+        {(['targetOs', 'targetArch'] as const).map(key => <div key={key}>
+          <Label htmlFor={`metadata-${key}`}>{t(`softwareAdmin.${key}`)}</Label>
+          <select id={`metadata-${key}`} className="h-10 w-full rounded-md border bg-background px-3" value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })}>
+            <option value="">{t('softwareAdmin.selectTarget')}</option>
+            {(key === 'targetOs' ? TARGET_OSES : TARGET_ARCHES).map(value => <option key={value}>{value}</option>)}
+          </select>
+        </div>)}
+        <details><summary>{t('softwareAdmin.rawVersionFields')}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(preview.data, null, 2)}</pre></details>
+      </div>}
+      {error ? <p role="alert" className="text-destructive">{error}</p> : null}
+      <DialogFooter><Button variant="outline" onClick={props.onClose}>{t('common.cancel')}</Button>
+        <Button onClick={submit} disabled={confirm.isPending || !form || !form.displayVersion.trim() || !form.originalFullVersion.trim() || !form.targetOs || !form.targetArch || !form.applicabilityNote.trim()}>{t('softwareAdmin.confirmPackage')}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 export default AdminSoftwarePage

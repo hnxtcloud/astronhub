@@ -104,6 +104,16 @@ class SoftwarePackageServiceTest {
     }
 
     @Test
+    void confirm_withoutInspectionCannotPublishUnvalidatedBytes() {
+        var revision = revision(10L, 1, SoftwareTargetOs.WINDOWS,
+                SoftwareTargetArch.X86_64, null, "1.0.0");
+        when(packageRepository.findById(5L)).thenReturn(Optional.of(revision));
+        var error = assertThrows(DomainConflictException.class,
+                () -> service.confirm(5L, "admin", "{}"));
+        assertThat(error.messageCode()).isEqualTo("error.software.package.inspectionIncomplete");
+    }
+
+    @Test
     void confirmThenPublish_movesDraftToPublished() {
         SoftwarePackageRevision revision = revision(10L, 1, SoftwareTargetOs.WINDOWS,
                 SoftwareTargetArch.X86_64, null, "1.0.0");
@@ -111,6 +121,8 @@ class SoftwarePackageServiceTest {
         when(packageRepository.save(any(SoftwarePackageRevision.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
+        when(inspectionTaskRepository.findByPackageRevisionId(5L))
+                .thenReturn(Optional.of(task(5L, SoftwareInspectionTaskStatus.SUCCEEDED)));
         service.confirm(5L, "admin-1");
         assertThat(revision.isConfirmed()).isTrue();
 
@@ -253,7 +265,8 @@ class SoftwarePackageServiceTest {
         SoftwarePackageRevision empty = revision(10L, 1, SoftwareTargetOs.WINDOWS,
                 SoftwareTargetArch.X86_64, null, "1.0.0");
         when(packageRepository.findById(10L)).thenReturn(Optional.of(empty));
-        when(inspectionTaskRepository.findByPackageRevisionId(10L)).thenReturn(Optional.empty());
+        when(inspectionTaskRepository.findByPackageRevisionId(10L)).thenReturn(
+                Optional.of(task(10L, SoftwareInspectionTaskStatus.METADATA_FAILED)));
         when(packageRepository.save(any(SoftwarePackageRevision.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

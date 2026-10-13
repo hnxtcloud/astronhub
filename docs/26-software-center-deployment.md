@@ -1,6 +1,6 @@
 # Software Center — Deployment & Operations
 
-Status: implementation complete (phases 1–5). This document is the operator-facing
+Status: implementation under validation; acceptance results must be recorded separately. This document is the operator-facing
 deployment guide, operations manual, and an honest acceptance checklist for the
 software center (`/api/v1/software/**`, `/api/v1/admin/software/**`,
 `/api/v1/internal/software/inspector/**`).
@@ -14,7 +14,7 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
 |-----------|----------|-------|
 | Backend | `server/` Spring Boot app | Serves portal/admin APIs, chunked upload, download sessions, persistent inspection tasks, dynamic policy |
 | Inspector worker | `inspector/` Docker image (python:3.12-slim + msitools/rpm) | Claims persistent tasks over the restricted internal API; no DB/admin credentials |
-| Database | PostgreSQL 16 | Flyway `V47__software_center.sql`, `V48__software_center_transfer.sql`, `V49__software_center_inspection.sql` |
+| Database | PostgreSQL 16 | Flyway `V67__software_center.sql`, `V68__software_center_transfer.sql`, `V69__software_center_inspection.sql` |
 | Object storage | Local FS or S3/MinIO | `skillhub.storage.provider=local` (default) or `s3` |
 | Reverse proxy | Nginx / LB | Must not clip upload chunks (see §3) |
 
@@ -23,7 +23,7 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
 ### 2.1 Backend
 
 1. Deploy the backend image with the standard env (DB, Redis, auth). Flyway applies
-   V47–V49 on startup; they create the software-center schema **and seed the
+   V67–V69 on startup; they create the software-center schema **and seed the
    initial state**:
    - policy revision 1 with the confirmed first-version defaults, pointed at by the
      singleton `software_policy_state` row;
@@ -53,14 +53,15 @@ docker build -t skillhub-inspector ./inspector
 docker run --rm \
   -e SKILLHUB_SOFTWARE_INSPECTOR_TOKEN=<same-as-backend> \
   -e SKILLHUB_BASE_URL=http://backend:8080 \
-  --cpus=1 --memory=1g --read-only --tmpfs /tmp:size=2g \
+  --cpus=1 --memory=1g --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --mount type=volume,source=software-inspector-work,target=/tmp/inspector \
   skillhub-inspector
 ```
 
 - Scale: one task per worker is the default policy
   (`maxConcurrentInspectionsPerWorker`); run more containers for more parallelism.
 - The toolchain inside the image: `msiinfo` (MSI), `dpkg-deb` (DEB), `rpm -qp`
-  (RPM), stdlib PE parsing (EXE). ZIP/TAR.GZ/TAR.XZ are never auto-inspected.
+  (RPM), stdlib PE parsing (EXE). ZIP/TAR.GZ/TAR.XZ receive bounded structural validation; version metadata is entered manually.
 - Auto-inspected formats: MSI/EXE/DEB/RPM only.
 
 ### 2.3 Storage selection
@@ -246,7 +247,7 @@ still requires the Linux container/staging for end-to-end metadata extraction.
 1. **Inspector container E2E**: boot the real `skillhub-inspector` image (msitools/
    rpm toolchain) against a staging backend and drive MSI/DEB/RPM/EXE and a broken
    package through the full task lifecycle to `SUCCEEDED`/`BASIC_FAILED`.
-2. **PostgreSQL Flyway path**: apply V47–V49 to a real PostgreSQL instance
+2. **PostgreSQL Flyway path**: apply V67–V69 to a real PostgreSQL instance
    (including the policy/account seeds) and run the E2E against it; local runs used
    H2 in PostgreSQL mode with an equivalent seed.
 3. **Proxy constraint check**: verify Nginx `client_max_body_size` vs
@@ -254,3 +255,18 @@ still requires the Linux container/staging for end-to-end metadata extraction.
    must fail at the proxy, not corrupt a session).
 4. **Staging-scale load**: larger parallel upload/inspection load than the local
    6-worker sample.
+
+## Inspector deployment profiles
+
+Compose enables the worker with `--profile software`. Set the same secret through the
+runtime environment for backend and worker; never paste it into logged commands.
+Staging connects it to `server:8080`. Local host backend development uses
+`SKILLHUB_INSPECTOR_BASE_URL`. Release deployments must pre-load a built inspector image
+for offline operation; no dependency installation takes place at runtime.
+
+The worker has an internal-only bridge and a disk-backed named volume. Reserve **at least
+12 GiB free per active worker** for a 5 GiB package and temporary overhead; increase this
+before raising the package limit. A 2 GiB tmpfs cannot handle the default package limit.
+Named volumes retain directory ownership from the non-root image; do not replace them
+with root-owned host directories. K8s uses disk-backed emptyDir with a 12 GiB size limit
+and a matching ephemeral-storage budget. Monitor disk exhaustion and task backlog.
