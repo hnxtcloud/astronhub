@@ -1,0 +1,123 @@
+"""Live software-center acceptance over HTTP; runs equally against Local or S3 deployments.
+
+Credentials are read from SOFTWARE_SMOKE_USERNAME/PASSWORD, never command arguments.
+Use a redistributable/self-built installer with --file. Downloads are hashed while
+streaming and never stored. --uploads 2 --downloads 20 exercises the approved load.
+"""
+import argparse
+import concurrent.futures
+import hashlib
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import platform
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--base-url', default='http://localhost:8080')
+    parser.add_argument('--file', type=Path, required=True)
+    parser.add_argument('--format', choices=['msi', 'exe', 'deb', 'rpm', 'zip', 'tar.gz', 'tar.xz'], required=True)
+    parser.add_argument('--version', default='acceptance-1')
+    parser.add_argument('--os', choices=['WINDOWS', 'LINUX'], default='LINUX')
+    parser.add_argument('--arch', choices=['X86', 'X86_64', 'ARM64', 'NOARCH'], default='X86_64')
+    parser.add_argument('--uploads', type=int, default=1)
+    parser.add_argument('--downloads', type=int, default=1)
+    parser.add_argument('--inspection-timeout', type=int, default=1000)
+    parser.add_argument('--label', default='local')
+    args = parser.parse_args()
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    base = args.base_url.rstrip('/')
+    def request(path, method='GET', value=None, headers=None):
+        headers = dict(headers or {})
+        if method not in ('GET', 'HEAD'):
+            headers['X-XSRF-TOKEN'] = next((c.value for c in jar if c.name == 'XSRF-TOKEN'), '')
+        data = value
+        if value is not None and not isinstance(value, bytes):
+            data = json.dumps(value).encode()
+            headers['Content-Type'] = 'application/json'
+        return opener.open(urllib.request.Request(base + path, data=data, headers=headers, method=method), timeout=1200)
+    def api(path, method='GET', value=None):
+        with request(path, method, value) as response:
+            value = json.load(response)
+        return value.get('data', value)
+    try:
+        api('/api/v1/auth/me')
+    except urllib.error.HTTPError as error:
+        if error.code != 401: raise
+    api('/api/v1/auth/local/login', 'POST', {'username': os.environ['SOFTWARE_SMOKE_USERNAME'], 'password': os.environ['SOFTWARE_SMOKE_PASSWORD']})
+    api('/api/v1/auth/me')
+    expected = hashlib.sha256()
+    with args.file.open('rb') as source:
+        while block := source.read(8 * 1024 * 1024): expected.update(block)
+    digest = expected.hexdigest()
+    size = args.file.stat().st_size
+    def upload(index):
+        app = api('/api/v1/admin/software/apps', 'POST', {'slug': 'acceptance-' + uuid.uuid4().hex, 'name': 'Acceptance ' + args.label})
+        session = api('/api/v1/admin/software/uploads', 'POST', {'applicationId': app['id'], 'fileName': args.file.name, 'format': args.format, 'byteSize': size})
+        with args.file.open('rb') as source:
+            for number in range(1, session['totalChunks'] + 1):
+                chunk = source.read(session['chunkSizeBytes'])
+                with request(f"/api/v1/admin/software/uploads/{session['id']}/chunks/{number}", 'PUT', chunk, {'Content-Type': 'application/octet-stream', 'X-Chunk-Sha256': hashlib.sha256(chunk).hexdigest()}) as response:
+                    response.read()
+        complete = api(f"/api/v1/admin/software/uploads/{session['id']}/complete", 'POST')
+        assert complete['sha256'] == digest
+        replay = api(f"/api/v1/admin/software/uploads/{session['id']}/complete", 'POST')
+        assert replay['packageRevisionId'] == complete['packageRevisionId']
+        package_id = complete['packageRevisionId']
+        deadline = time.monotonic() + args.inspection_timeout
+        while True:
+            tasks = api('/api/v1/admin/software/inspections?page=0&size=100')['items']
+            task = next((t for t in tasks if t['packageRevisionId'] == package_id), None)
+            if task and task['status'] in ('SUCCEEDED', 'METADATA_FAILED'): break
+            if task and task['status'] in ('BASIC_FAILED', 'EXHAUSTED'): raise AssertionError(task['status'])
+            if time.monotonic() >= deadline: raise TimeoutError('Inspector unavailable or deadline exceeded')
+            time.sleep(2)
+        preview = api(f'/api/v1/admin/software/packages/{package_id}/metadata-preview')
+        api(f'/api/v1/admin/software/packages/{package_id}/confirm-metadata', 'POST', {'displayVersion': args.version, 'originalFullVersion': args.version, 'targetOs': args.os, 'targetArch': args.arch, 'targetDistro': None, 'applicabilityNote': 'Acceptance fixture; not for installation'})
+        api(f'/api/v1/admin/software/packages/{package_id}/publish', 'POST')
+        api(f"/api/v1/admin/software/apps/{app['id']}/publish", 'POST')
+        return {'packageId': package_id, 'appId': app['id'], 'previewFields': sorted(preview)}
+    started = time.monotonic()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.uploads) as pool:
+        packages = list(pool.map(upload, range(args.uploads)))
+    upload_seconds = time.monotonic() - started
+    package_id = packages[0]['packageId']
+    session = api(f'/api/v1/software/packages/{package_id}/download-sessions', 'POST')
+    path = session['downloadUrl']
+    if path.startswith(base): path = path[len(base):]
+    with request(path, 'HEAD') as response:
+        assert int(response.headers['Content-Length']) == size
+        etag = response.headers['ETag']
+    with request(path, headers={'Range': 'bytes=0-15', 'If-Range': etag}) as response:
+        assert response.status == 206
+        with args.file.open('rb') as source: assert response.read() == source.read(16)
+    try:
+        request(path, headers={'Range': f'bytes={size}-'})
+        raise AssertionError('Unsatisfiable range did not return 416')
+    except urllib.error.HTTPError as error:
+        assert error.code == 416
+    def download(_):
+        begun = time.monotonic()
+        result = hashlib.sha256()
+        with request(path) as response:
+            first_byte_seconds = None
+            while chunk := response.read(1024 * 1024):
+                if first_byte_seconds is None: first_byte_seconds = time.monotonic() - begun
+                result.update(chunk)
+        assert result.hexdigest() == digest
+        return {'seconds': time.monotonic() - begun, 'firstChunkSeconds': first_byte_seconds}
+    started = time.monotonic()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.downloads) as pool:
+        downloads = list(pool.map(download, range(args.downloads)))
+    print(json.dumps({'label': args.label, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': time.monotonic() - started, 'transfers': downloads, 'packages': packages}, indent=2))
+
+
+if __name__ == '__main__':
+    main()
