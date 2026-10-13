@@ -2,8 +2,8 @@
 
 Parent: ../map.md
 Type: implementation
-Status: open
-Assignee:
+Status: claimed
+Assignee: /root
 Blocked by: 09, 10
 Spec: ../spec.md
 
@@ -14,3 +14,7 @@ Spec: ../spec.md
 ## Verification seams
 
 沿用用户已定稿规格 §9/§10 的公开管理/门户 API、传输存储 SPI、inspector 任务协议与用户界面行为。断言可观察结果，不新增未经讨论的私有方法测试。
+
+## Progress
+
+Local 5 GiB、20 路下载与两路上传/解析共存验收通过，样本已通过墓碑流程清理。S3、最终修复后的界面/双实例配置与容器部署验收继续进行；详细结果见 [实施验收记录](../implementation-validation.md)。本票保持未解决状态，直到余下验收完成。
