@@ -12,6 +12,7 @@ public record SoftwareSettingsResponse(
         SoftwarePolicyConfigDto config,
         SoftwareDeploymentLimitsDto deploymentLimits,
         String changedBy,
-        Instant changedAt
+        Instant changedAt,
+        SoftwareSettingsImpactResponse impact
 ) {
 }

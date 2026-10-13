@@ -1914,6 +1914,7 @@
     }
   },
   "error": {
+    "software": { "settings": {"nodeCapabilitiesUnknown": "节点能力未知，请等待有效报告后再扩大限制。", "nodeCapacityExceeded": "节点报告过期、能力未知或不支持候选上限。", "invalid": "节点报告过期、能力未知或不支持候选上限。"} },
     "auth": {
       "local": {
         "invalidCredentials": "用户名或密码错误",
@@ -2635,6 +2636,26 @@
     "errorCode": "错误码"
   },
   "softwareSettings": {
+    "minimumRange": "至少 {{min}}，其他约束由服务端校验。",
+    "groupUpload": "上传与容量",
+    "groupCleanup": "临时文件清理",
+    "groupInspection": "安装包解析",
+    "groupDownload": "下载",
+
+    "currentUsage": "当前存储占用",
+    "impactTitle": "当前占用与候选配置影响",
+    "usageImpact": "已用 {{used}} GiB · 预留 {{reserved}} GiB · 候选配额可用 {{available}} GiB",
+    "quotaExceeded": "当前已用加预留超出候选配额 {{excess}} GiB，新的上传需等待容量释放。",
+    "usageUnknown": "容量账本不可用，暂时无法计算影响。",
+    "impactSnapshots": "预览仅反映此刻状态。已存包和已接纳传输继续保留；已有上传、下载和解析任务继续使用各自快照。",
+
+    "serviceNodes": "服务节点",
+    "nodeReportHelp": "节点每 5 秒上报部署声明的上限，15 秒未上报视为过期。扩大限制须满足所有节点共同能力。",
+    "noNodes": "暂无节点报告，能力未知。",
+    "nodeCapacity": "已报告的请求体上限：{{memory}} MiB",
+    "unknownCapacity": "能力未知",
+    "retireNode": "注销离线节点",
+
     "title": "软件策略设置",
     "revision": "修订号",
     "changedBy": "修改人",

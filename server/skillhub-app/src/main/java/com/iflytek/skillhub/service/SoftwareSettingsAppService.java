@@ -14,6 +14,7 @@ import com.iflytek.skillhub.dto.software.SoftwarePolicyRevisionResponse;
 import com.iflytek.skillhub.dto.software.SoftwareSettingsResponse;
 import com.iflytek.skillhub.dto.software.SoftwareSettingsValidationResponse;
 import com.iflytek.skillhub.observability.RequestIdAccessor;
+import com.iflytek.skillhub.repository.SoftwareSettingsImpactQueryRepository;
 import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,15 +35,18 @@ public class SoftwareSettingsAppService {
     private final SoftwarePolicyDeploymentLimits deploymentLimits;
     private final AuditLogService auditLogService;
     private final RequestIdAccessor requestIdAccessor;
+    private final SoftwareSettingsImpactQueryRepository impact;
 
     public SoftwareSettingsAppService(SoftwarePolicyService policyService,
                                       SoftwarePolicyDeploymentLimits deploymentLimits,
                                       AuditLogService auditLogService,
-                                      RequestIdAccessor requestIdAccessor) {
+                                      RequestIdAccessor requestIdAccessor,
+                                      SoftwareSettingsImpactQueryRepository impact) {
         this.policyService = policyService;
         this.deploymentLimits = deploymentLimits;
         this.auditLogService = auditLogService;
         this.requestIdAccessor = requestIdAccessor;
+        this.impact = impact;
     }
 
     /** Reads the authoritative active revision; returns null when unseeded. */
@@ -89,7 +93,8 @@ public class SoftwareSettingsAppService {
                 violations.stream()
                         .map(v -> new SoftwareSettingsValidationResponse.FieldViolation(
                                 v.field(), v.messageCode(), v.messageArgs()))
-                        .toList()
+                        .toList(),
+                impact.preview(candidate.totalQuotaBytes())
         );
     }
 
@@ -131,7 +136,8 @@ public class SoftwareSettingsAppService {
                         deploymentLimits.workerAvailableMemoryBytes()
                 ),
                 snapshot.changedBy(),
-                snapshot.changedAt()
+                snapshot.changedAt(),
+                impact.preview(snapshot.config().totalQuotaBytes())
         );
     }
 

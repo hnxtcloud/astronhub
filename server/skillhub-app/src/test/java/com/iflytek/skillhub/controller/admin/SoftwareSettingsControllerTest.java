@@ -197,7 +197,7 @@ class SoftwareSettingsControllerTest {
                         1, 900L, 60L, 536870912L, 21474836480L, 10_000, 3, 1440L),
                 new SoftwareDeploymentLimitsDto(104857600L, 1073741824L, 536870912L, 536870912L),
                 "admin",
-                Instant.parse("2026-09-29T00:00:00Z")
+                Instant.parse("2026-09-29T00:00:00Z"), null
         );
     }
 
