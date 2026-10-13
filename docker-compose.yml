@@ -1,4 +1,26 @@
 services:
+  software-inspector:
+    profiles: [software]
+    image: ${SKILLHUB_INSPECTOR_IMAGE:-skillhub-inspector:local}
+    build: ./inspector
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 1g
+    pids_limit: 64
+    environment:
+      SKILLHUB_BASE_URL: ${SKILLHUB_INSPECTOR_BASE_URL:-http://host.docker.internal:8080}
+      SKILLHUB_SOFTWARE_INSPECTOR_TOKEN: ${SKILLHUB_SOFTWARE_INSPECTOR_TOKEN:-}
+      INSPECTOR_WORK_DIR: /tmp/inspector
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - software_inspector_work:/tmp/inspector
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks: [inspector_internal]
+
   skill-scanner:
     build: ./scanner
     ports:
@@ -58,5 +80,13 @@ services:
       retries: 5
 
 volumes:
+  software_inspector_work:
   postgres_data:
   minio_data:
+
+# Disk-backed workspace: provision at least 12 GiB free per active worker.
+# Internal bridge prevents worker internet egress; runtime dependencies are in the image.
+
+networks:
+  inspector_internal:
+    internal: true

@@ -2592,7 +2592,14 @@
     "confirmPackageDescription": "Confirm metadata for {{file}}. Confirmed revisions can be published.",
     "rawVersionFields": "Raw version fields (JSON, optional)",
     "rawFieldsHint": "Fill in only when inspection extracted nothing. Existing values are never overwritten.",
-    "rawFieldsInvalid": "Must be a JSON object"
+    "rawFieldsInvalid": "Must be a JSON object",
+    "resume": "Resume upload",
+    "resumeHint": "Upload #{{id}} is saved. Select the same file to verify its bytes and resume.",
+    "resumeMismatch": "The selected file differs from the saved upload. Select the original file.",
+    "deletePackage": "Permanently delete",
+    "deleteReason": "Deletion reason",
+    "deletePending": "Deletion requested. Storage cleanup is pending.",
+    "deleteComplete": "Storage cleanup completed."
   },
   "softwareInspections": {
     "title": "Package inspections",
@@ -2667,6 +2674,14 @@
       "minutes": "minutes",
       "hours": "hours",
       "seconds": "seconds"
-    }
+    },
+    "defaultValue": "Default: {{value}}",
+    "allowedRange": "Range: {{min}}–{{max}}",
+    "newTasks": "Applies to new sessions or inspection attempts. Active work keeps its approved policy.",
+    "immediateQuota": "Applies to new reservations immediately. Existing files and reservations are retained.",
+    "nextCleanup": "Applies to the next cleanup scan. Existing expiry dates are retained.",
+    "readOnly": "Effective limits. Only a super administrator can edit these settings.",
+    "refreshDraft": "Discard edits and load current revision",
+    "serverValidated": "The server also validates deployment capacity and related fields."
   }
 }

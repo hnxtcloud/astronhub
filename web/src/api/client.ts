@@ -1870,13 +1870,14 @@ export const softwareApi = {
     })
   },
   async settingsHistory(): Promise<SoftwarePolicyRevisionView[]> {
-    return fetchJson<SoftwarePolicyRevisionView[]>('/api/v1/admin/software/settings/history')
+    const page = await fetchJson<SpringPage<SoftwarePolicyRevisionView>>('/api/v1/admin/software/settings/history')
+    return page.items
   },
-  async rollbackSettings(fromRevision: number, changeReason: string): Promise<SoftwareSettingsResponse> {
+  async rollbackSettings(fromRevision: number, changeReason: string, expectedRevision: number): Promise<SoftwareSettingsResponse> {
     return fetchJson<SoftwareSettingsResponse>('/api/v1/admin/software/settings/rollback', {
       method: 'POST',
       headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ fromRevision, changeReason }),
+      body: JSON.stringify({ fromRevision, expectedRevision, changeReason }),
     })
   },
 }

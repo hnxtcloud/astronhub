@@ -22,6 +22,9 @@ spec:
             - containerPort: 8080
               name: http
           env:
+            - name: SKILLHUB_SOFTWARE_INSPECTOR_TOKEN
+              valueFrom:
+                secretKeyRef: {name: skillhub-inspector-secret, key: token, optional: true}
             - name: SPRING_PROFILES_ACTIVE
               value: docker
 

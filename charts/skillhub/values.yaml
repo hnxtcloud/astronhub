@@ -497,3 +497,9 @@ scanner:
   podDisruptionBudget:
     enabled: false
     minAvailable: 1
+
+# Pre-load the inspector image for offline installs. Token must be provided in an existing Secret.
+softwareInspector:
+  enabled: false
+  image: ghcr.io/iflytek/skillhub-inspector:latest
+  existingSecret: skillhub-inspector-secret

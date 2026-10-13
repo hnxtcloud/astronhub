@@ -5,6 +5,7 @@ const softwareApi = vi.hoisted(() => ({
   putChunk: vi.fn(),
   completeUpload: vi.fn(),
   cancelUpload: vi.fn(),
+  uploadProgress: vi.fn(),
 }))
 
 vi.mock('@/api/client', () => ({
@@ -90,7 +91,7 @@ describe('runChunkedUpload', () => {
     expect(result).toEqual({ packageRevisionId: 11, sha256: 'x' })
   })
 
-  it('cancels the session and rethrows when a chunk fails', async () => {
+  it('preserves the session for resume when a chunk fails', async () => {
     // chunk 1 succeeds, chunk 2 rejects: the failure aborts mid-transfer
     softwareApi.putChunk
       .mockResolvedValueOnce({ chunkNo: 1, byteSize: 10, sha256: 'x', alreadyPresent: false })
@@ -116,7 +117,16 @@ describe('runChunkedUpload', () => {
 
     expect(softwareApi.putChunk).toHaveBeenCalledTimes(2)
     expect(softwareApi.completeUpload).not.toHaveBeenCalled()
-    expect(softwareApi.cancelUpload).toHaveBeenCalledWith(9)
+    expect(softwareApi.cancelUpload).not.toHaveBeenCalled()
+  })
+
+  it('refuses to resume with different bytes even when name and size match', async () => {
+    softwareApi.uploadProgress.mockResolvedValue({ sessionId: 9, totalChunks: 3, chunkSizeBytes: 10, chunks: [{ chunkNo: 1, byteSize: 10, sha256: 'not-the-selected-file' }] })
+    const file = new File([new Uint8Array(24).fill(5)], 'demo.msi')
+    await expect(runChunkedUpload({ releaseId: 3, fileName: 'demo.msi', format: 'msi', targetOs: 'windows', targetArch: 'x86_64', targetDistro: null, applicabilityNote: null, originalFullVersion: '1', byteSize: 24 }, file, { resumeSessionId: 9 })).rejects.toThrow('softwareAdmin.resumeMismatch')
+    expect(softwareApi.createUploadSession).not.toHaveBeenCalled()
+    expect(softwareApi.putChunk).not.toHaveBeenCalled()
+    expect(softwareApi.completeUpload).not.toHaveBeenCalled()
   })
 
   it('surfaces the original error even when cancellation also fails', async () => {

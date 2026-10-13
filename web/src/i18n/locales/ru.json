@@ -2594,7 +2594,14 @@
     "confirmPackageDescription": "Подтвердите метаданные для {{file}}. После подтверждения пакет можно опубликовать.",
     "rawVersionFields": "Исходные поля версии (JSON, необязательно)",
     "rawFieldsHint": "Заполняйте только если проверка ничего не извлекла. Существующие значения не перезаписываются.",
-    "rawFieldsInvalid": "Должен быть JSON-объектом"
+    "rawFieldsInvalid": "Должен быть JSON-объектом",
+    "resume": "Resume upload",
+    "resumeHint": "Upload #{{id}} is saved. Select the same file to verify its bytes and resume.",
+    "resumeMismatch": "The selected file differs from the saved upload. Select the original file.",
+    "deletePackage": "Permanently delete",
+    "deleteReason": "Deletion reason",
+    "deletePending": "Deletion requested. Storage cleanup is pending.",
+    "deleteComplete": "Storage cleanup completed."
   },
   "softwareInspections": {
     "title": "Проверки пакетов",
@@ -2669,6 +2676,14 @@
       "minutes": "минут",
       "hours": "часов",
       "seconds": "секунд"
-    }
+    },
+    "defaultValue": "Default: {{value}}",
+    "allowedRange": "Range: {{min}}–{{max}}",
+    "newTasks": "Applies to new sessions or inspection attempts. Active work keeps its approved policy.",
+    "immediateQuota": "Applies to new reservations immediately. Existing files and reservations are retained.",
+    "nextCleanup": "Applies to the next cleanup scan. Existing expiry dates are retained.",
+    "readOnly": "Effective limits. Only a super administrator can edit these settings.",
+    "refreshDraft": "Discard edits and load current revision",
+    "serverValidated": "The server also validates deployment capacity and related fields."
   }
 }

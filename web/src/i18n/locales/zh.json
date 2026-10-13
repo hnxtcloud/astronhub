@@ -2591,7 +2591,14 @@
     "confirmPackageDescription": "确认 {{file}} 的元数据，确认后才能发布。",
     "rawVersionFields": "原始版本字段（JSON，可选）",
     "rawFieldsHint": "仅在检查未提取到内容时填写；已有值不会被覆盖。",
-    "rawFieldsInvalid": "必须是 JSON 对象"
+    "rawFieldsInvalid": "必须是 JSON 对象",
+    "resume": "继续上传",
+    "resumeHint": "上传任务 #{{id}} 已保存。请重新选择相同文件，校验后继续。",
+    "resumeMismatch": "所选文件与已上传内容不一致，请选择原文件。",
+    "deletePackage": "永久删除",
+    "deleteReason": "删除原因",
+    "deletePending": "已提交删除，等待存储清理完成。",
+    "deleteComplete": "存储清理已完成。"
   },
   "softwareInspections": {
     "title": "软件包检查",
@@ -2666,6 +2673,14 @@
       "minutes": "分钟",
       "hours": "小时",
       "seconds": "秒"
-    }
+    },
+    "defaultValue": "默认值：{{value}}",
+    "allowedRange": "允许范围：{{min}} 至 {{max}}",
+    "newTasks": "对新会话或新解析尝试生效，正在执行的任务保留原策略。",
+    "immediateQuota": "立即用于新容量预留，不删除已有文件，不取消已预留任务。",
+    "nextCleanup": "对下一次清理扫描生效，不改变已有过期时间。",
+    "readOnly": "当前有效限制，仅超级管理员可修改。",
+    "refreshDraft": "放弃编辑并加载当前修订",
+    "serverValidated": "服务端还会校验部署容量和字段间约束。"
   }
 }

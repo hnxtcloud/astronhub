@@ -554,11 +554,19 @@ function UploadPackageDialog(props: {
   const [progress, setProgress] = useState<{ uploaded: number; total: number } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [transferAbort, setTransferAbort] = useState<AbortController | null>(null)
+  const resumeKey = `software-upload-release-${props.releaseId}`
+  const [resumeId, setResumeId] = useState<number | undefined>(() => {
+    const value = Number(localStorage.getItem(resumeKey))
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  })
 
   const canSubmit = file != null && originalFullVersion.trim() !== '' && !busy
 
   const submit = async () => {
     if (!file) return
+    const abort = new AbortController()
+    setTransferAbort(abort)
     setBusy(true)
     setError('')
     setProgress({ uploaded: 0, total: file.size })
@@ -576,12 +584,16 @@ function UploadPackageDialog(props: {
           byteSize: file.size,
         },
         file,
-        { onProgress: (uploaded, total) => setProgress({ uploaded, total }) },
+        { resumeSessionId: resumeId, signal: abort.signal,
+          onSession: (id) => { setResumeId(id); localStorage.setItem(resumeKey, String(id)) },
+          onProgress: (uploaded, total) => setProgress({ uploaded, total }) },
       )
+      localStorage.removeItem(resumeKey)
+      setResumeId(undefined)
       props.onUploaded()
       props.onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(err instanceof Error ? t(err.message) : String(err))
     } finally {
       setBusy(false)
       setProgress(null)
@@ -600,6 +612,7 @@ function UploadPackageDialog(props: {
           <DialogDescription>{t('softwareAdmin.uploadPackageDescription')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {resumeId ? <p className="text-sm text-muted-foreground">{t('softwareAdmin.resumeHint', { id: resumeId })}</p> : null}
           <div className="space-y-2">
             <Label htmlFor="software-upload-file">{t('softwareAdmin.file')}</Label>
             <Input
@@ -686,11 +699,11 @@ function UploadPackageDialog(props: {
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={props.onClose} disabled={busy}>
+          <Button variant="outline" onClick={() => { transferAbort?.abort(); props.onClose() }}>
             {t('common.cancel')}
           </Button>
           <Button onClick={submit} disabled={!canSubmit}>
-            {t('softwareAdmin.upload')}
+            {t(resumeId ? 'softwareAdmin.resume' : 'softwareAdmin.upload')}
           </Button>
         </DialogFooter>
       </DialogContent>
