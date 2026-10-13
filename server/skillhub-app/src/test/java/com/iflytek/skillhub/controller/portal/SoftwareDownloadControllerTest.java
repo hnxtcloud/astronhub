@@ -181,13 +181,24 @@ class SoftwareDownloadControllerTest {
     }
 
     @Test
+    void staleIfRangeIgnoresUnsatisfiableRange() throws Exception {
+        mockMvc.perform(get("/api/v1/software/downloads/" + SESSION_ID)
+                        .with(authentication(userAuth("user-1")))
+                        .header("Range", "bytes=5000-")
+                        .header("If-Range", "\"stale-etag\""))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Length", "1024"))
+                .andExpect(header().doesNotExist("Content-Range"))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsByteArray())
+                        .isEqualTo(PAYLOAD));
+    }
+
+    @Test
     void headRequest_returnsHeadersWithoutBody() throws Exception {
-        // Spring's HttpHeadResponseWrapper suppresses the body (and recomputes
-        // Content-Length from written bytes, i.e. zero) for HEAD requests; the
-        // protocol-relevant validators still come through.
         mockMvc.perform(head("/api/v1/software/downloads/" + SESSION_ID)
                         .with(authentication(userAuth("user-1"))))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Content-Length", "1024"))
                 .andExpect(header().string("ETag", "\"a" + "a".repeat(63) + "\""))
                 .andExpect(header().string("Accept-Ranges", "bytes"))
                 .andExpect(result ->

@@ -69,18 +69,20 @@ public class SoftwareDownloadController extends BaseApiController {
                 + java.net.URLEncoder.encode(target.revision().getFileName(), StandardCharsets.UTF_8)
                 .replace("+", "%20"));
 
+        // A stale validator makes Range irrelevant, including an unsatisfiable range.
+        boolean ifRangePresent = ifRange != null && !ifRange.isBlank();
+        boolean ifRangeMatches = ifRangePresent && ifRange.trim().equals(etag);
+        if (ifRangePresent && !ifRangeMatches) {
+            serveFullObject(target, response, headOnly);
+            return;
+        }
         SoftwareRangeParser.RangeResult range = SoftwareRangeParser.parse(rangeHeader, target.byteSize());
         if (range instanceof SoftwareRangeParser.RangeResult.Unsatisfiable) {
             response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
             response.setHeader("Content-Range", "bytes */" + target.byteSize());
             return;
         }
-        // If-Range only honors the range when the object is unchanged; a stale
-        // or foreign validator means the client gets the full 200 body.
-        boolean ifRangePresent = ifRange != null && !ifRange.isBlank();
-        boolean ifRangeMatches = ifRangePresent && ifRange.trim().equals(etag);
-        if (!(range instanceof SoftwareRangeParser.RangeResult.Single single)
-                || (ifRangePresent && !ifRangeMatches)) {
+        if (!(range instanceof SoftwareRangeParser.RangeResult.Single single)) {
             serveFullObject(target, response, headOnly);
             return;
         }

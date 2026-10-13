@@ -8,17 +8,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.util.ContentCachingResponseWrapper;
 
 class RequestLoggingFilterTest {
 
@@ -127,20 +124,17 @@ class RequestLoggingFilterTest {
     }
 
     @Test
-    void doFilterInternal_shouldKeepCachingWrapperForRegularApiResponses() throws Exception {
+    void responseBytesReachClientBeforeFilterChainCompletes() throws Exception {
         RequestLoggingFilter filter = new RequestLoggingFilter();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/web/notifications/unread-count");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/software/downloads/session");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        AtomicReference<ServletResponse> responseSeenByChain = new AtomicReference<>();
-        FilterChain chain = (servletRequest, servletResponse) -> {
-            responseSeenByChain.set(servletResponse);
-            servletResponse.getWriter().write("{\"count\":1}");
-        };
-
-        filter.doFilter(request, response, chain);
-
-        assertThat(responseSeenByChain.get()).isInstanceOf(ContentCachingResponseWrapper.class);
-        assertThat(response.getContentAsString()).isEqualTo("{\"count\":1}");
+        filter.doFilter(request, response, (req, res) -> {
+            res.getOutputStream().write(new byte[] {1, 2, 3});
+            res.flushBuffer();
+            assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
+            res.getOutputStream().write(new byte[] {4, 5});
+        });
+        assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3, 4, 5);
     }
 
     private void attachAppender() {
