@@ -44,19 +44,21 @@ public class SoftwareUploadAppService {
     private final SoftwareUploadCompletionService completionService;
     private final SoftwareTransferStorage transferStorage;
     private final Clock clock;
+    private final SoftwareUploadReclamationService reclamation;
 
     public SoftwareUploadAppService(SoftwareUploadSessionService sessionService,
                                     SoftwareQuotaService quotaService,
                                     SoftwarePackageService packageService,
                                     SoftwareUploadCompletionService completionService,
                                     SoftwareTransferStorage transferStorage,
-                                    Clock clock) {
+                                    Clock clock, SoftwareUploadReclamationService reclamation) {
         this.sessionService = sessionService;
         this.quotaService = quotaService;
         this.packageService = packageService;
         this.completionService = completionService;
         this.transferStorage = transferStorage;
         this.clock = clock;
+        this.reclamation = reclamation;
     }
 
     @Transactional
@@ -82,9 +84,16 @@ public class SoftwareUploadAppService {
      * commits storage. Identical retransmits heal missing provider parts; a
      * digest conflict discards the staged bytes untouched and returns 409.
      */
+    @Transactional
     public SoftwareChunkReceiptResponse putChunk(Long sessionId, int chunkNo, long declaredLength,
                                                  InputStream body, String ownerUserId) {
-        SoftwareUploadSession session = sessionService.requireSession(sessionId);
+        return putChunk(sessionId, chunkNo, declaredLength, body, ownerUserId, null);
+    }
+
+    @Transactional
+    public SoftwareChunkReceiptResponse putChunk(Long sessionId, int chunkNo, long declaredLength,
+                                                 InputStream body, String ownerUserId, String declaredSha256) {
+        SoftwareUploadSession session = sessionService.lockSession(sessionId);
         session.requireOwner(ownerUserId);
         session.requireActive();
         long expectedLength = session.expectedChunkLength(chunkNo);
@@ -95,6 +104,9 @@ public class SoftwareUploadAppService {
         SoftwareTransferStorage.StagedChunk staged =
                 transferStorage.stageChunk(session.getStorageSessionRef(), chunkNo, body, declaredLength);
         try {
+            if (declaredSha256 != null && !declaredSha256.trim().equalsIgnoreCase(staged.sha256Hex())) {
+                throw new DomainBadRequestException("error.software.upload.digestMismatch", chunkNo);
+            }
             SoftwareUploadSessionService.ChunkReceipt receipt = sessionService.recordChunk(
                     sessionId, ownerUserId, chunkNo, staged.byteSize(), staged.sha256Hex(),
                     Instant.now(clock));
@@ -121,8 +133,8 @@ public class SoftwareUploadAppService {
     }
 
     /**
-     * Completes the upload: merge/verify bytes on the provider (no DB
-     * transaction), then commit revision + quota + session state atomically.
+     * Completes the upload: serialize provider verification and revision + quota + session state under
+     * the session row lock, excluding cleanup and concurrent finalization.
      * A lost response replays the same result without re-creating anything.
      * A genuine duplicate SHA-256 cleans up the merged bytes, releases the
      * reservation and surfaces as 409.
@@ -139,18 +151,9 @@ public class SoftwareUploadAppService {
             return toCompleteResponse(already.getSession());
         }
 
-        SoftwareTransferStorage.CompleteResult result = transferStorage.completeUpload(
-                session.getStorageSessionRef(), session.getObjectKey(), orderedChunkNos);
-        if (result.byteSize() != session.getExpectedByteSize()) {
-            // Provider state disagrees with the accepted manifest: keep the
-            // reservation and the COMPLETING state for the cleanup task.
-            throw new DomainBadRequestException("error.software.upload.completedLengthMismatch",
-                    result.byteSize(), session.getExpectedByteSize());
-        }
         Long revisionId;
         try {
-            revisionId = completionService.finalizeCompletion(sessionId, result.sha256Hex(),
-                    result.byteSize());
+            revisionId = completionService.completeStored(sessionId, orderedChunkNos);
         } catch (DomainConflictException duplicate) {
             abandonCompletedBytes(session);
             throw duplicate;
@@ -161,6 +164,7 @@ public class SoftwareUploadAppService {
 
     @Transactional
     public SoftwareUploadSessionResponse cancel(Long sessionId, String ownerUserId) {
+        sessionService.lockSession(sessionId);
         SoftwareUploadSession session = sessionService.cancel(sessionId, ownerUserId);
         transferStorage.abortUpload(session.getStorageSessionRef(), session.getObjectKey());
         quotaService.releaseReservation(session.getReservedBytes());
@@ -168,22 +172,12 @@ public class SoftwareUploadAppService {
     }
 
     private void abandonCompletedBytes(SoftwareUploadSession session) {
+        reclamation.rejectCompletion(session.getId(), Instant.now(clock));
         try {
-            transferStorage.deleteObject(session.getObjectKey());
+            reclamation.reclaimCompleting(session.getId(), Instant.now(clock));
         } catch (RuntimeException cleanupFailure) {
-            log.warn("Failed to delete merged object {} after duplicate-SHA conflict; "
-                    + "cleanup task will retry", session.getObjectKey(), cleanupFailure);
+            log.warn("Retaining reservation and durable cleanup for duplicate upload {}", session.getId(), cleanupFailure);
         }
-        try {
-            SoftwareUploadSession current = sessionService.requireSession(session.getId());
-            if (current.getStatus() == SoftwareUploadSessionStatus.COMPLETING) {
-                sessionService.cancelIfStaleCompleting(session.getId());
-            }
-        } catch (RuntimeException cleanupFailure) {
-            log.warn("Failed to cancel session {} after duplicate-SHA conflict; "
-                    + "cleanup task will retry", session.getId(), cleanupFailure);
-        }
-        quotaService.releaseReservation(session.getReservedBytes());
     }
 
     private SoftwareUploadCompleteResponse toCompleteResponse(SoftwareUploadSession session,

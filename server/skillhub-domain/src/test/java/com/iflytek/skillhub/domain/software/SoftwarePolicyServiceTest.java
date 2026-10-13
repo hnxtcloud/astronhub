@@ -34,7 +34,7 @@ class SoftwarePolicyServiceTest {
     @Test
     void update_rejectsStaleExpectedRevisionWithConflict() {
         SoftwarePolicyState state = new SoftwarePolicyState(11L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         // Active revision is already 2; a client holding revision 1 is stale.
         SoftwarePolicyRevision current = revision(2, 11L, SoftwarePolicyConfig.defaults());
         when(revisionRepository.findById(11L)).thenReturn(Optional.of(current));
@@ -48,7 +48,7 @@ class SoftwarePolicyServiceTest {
     @Test
     void update_persistsNewRevisionAndSwitchesPointerAtomically() {
         SoftwarePolicyState state = new SoftwarePolicyState(11L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         when(revisionRepository.findById(11L)).thenReturn(Optional.of(revision(2, 11L,
                 SoftwarePolicyConfig.defaults())));
         when(revisionRepository.save(any(SoftwarePolicyRevision.class)))
@@ -73,7 +73,7 @@ class SoftwarePolicyServiceTest {
     @Test
     void update_requiresChangeReason() {
         SoftwarePolicyState state = new SoftwarePolicyState(11L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         when(revisionRepository.findById(11L)).thenReturn(Optional.of(revision(2, 11L,
                 SoftwarePolicyConfig.defaults())));
 
@@ -85,7 +85,7 @@ class SoftwarePolicyServiceTest {
     @Test
     void update_rejectsInvalidConfigurationWithoutWriting() {
         SoftwarePolicyState state = new SoftwarePolicyState(11L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         when(revisionRepository.findById(11L)).thenReturn(Optional.of(revision(2, 11L,
                 SoftwarePolicyConfig.defaults())));
 
@@ -98,10 +98,18 @@ class SoftwarePolicyServiceTest {
     }
 
     @Test
+    void rollbackRejectsAnEditorWhoseActiveRevisionChanged() {
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(new SoftwarePolicyState(12L)));
+        when(revisionRepository.findById(12L)).thenReturn(Optional.of(revision(3, 12L, SoftwarePolicyConfig.defaults())));
+        assertThrows(DomainConflictException.class,
+                () -> service.rollback(1L, 2L, "admin-1", "restore"));
+    }
+
+    @Test
     void rollback_createsNewRevisionFromHistoricalValues() {
         SoftwarePolicyConfig historicalConfig = SoftwarePolicyConfig.defaults();
         SoftwarePolicyState state = new SoftwarePolicyState(12L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         when(revisionRepository.findByRevision(1L)).thenReturn(Optional.of(revision(1, 11L, historicalConfig)));
         when(revisionRepository.findById(12L)).thenReturn(Optional.of(revision(3, 12L,
                 new SoftwarePolicyConfig(1L * 1024 * 1024 * 1024, 500L * 1024 * 1024 * 1024, 2,
@@ -116,7 +124,7 @@ class SoftwarePolicyServiceTest {
         when(stateRepository.save(any(SoftwarePolicyState.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        SoftwarePolicySnapshot snapshot = service.rollback(1L, "admin-1", "回滚到默认值");
+        SoftwarePolicySnapshot snapshot = service.rollback(1L, 3L, "admin-1", "回滚到默认值");
 
         assertThat(snapshot.revision()).isEqualTo(4L);
         assertThat(snapshot.config()).isEqualTo(historicalConfig);
@@ -125,10 +133,11 @@ class SoftwarePolicyServiceTest {
     @Test
     void rollback_rejectsUnknownRevision() {
         SoftwarePolicyState state = new SoftwarePolicyState(12L);
-        when(stateRepository.findSingleton()).thenReturn(Optional.of(state));
+        when(stateRepository.findLockedSingleton()).thenReturn(Optional.of(state));
         when(revisionRepository.findByRevision(99L)).thenReturn(Optional.empty());
+        when(revisionRepository.findById(12L)).thenReturn(Optional.of(revision(3, 12L, SoftwarePolicyConfig.defaults())));
 
-        assertThrows(DomainNotFoundException.class, () -> service.rollback(99L, "admin-1", "回滚"));
+        assertThrows(DomainNotFoundException.class, () -> service.rollback(99L, 3L, "admin-1", "回滚"));
     }
 
     @Test

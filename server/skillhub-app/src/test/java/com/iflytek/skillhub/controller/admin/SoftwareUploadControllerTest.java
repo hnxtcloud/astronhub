@@ -83,7 +83,7 @@ class SoftwareUploadControllerTest {
 
     @Test
     void putChunk_streamsBytesAndReturnsReceipt() throws Exception {
-        when(uploadAppService.putChunk(eq(7L), eq(1), eq(4L), any(), eq("software-admin")))
+        when(uploadAppService.putChunk(eq(7L), eq(1), eq(4L), any(), eq("software-admin"), org.mockito.ArgumentMatchers.isNull()))
                 .thenReturn(new SoftwareChunkReceiptResponse(1, 4, "a".repeat(64), false));
 
         mockMvc.perform(put("/api/v1/admin/software/uploads/7/chunks/1")
@@ -98,7 +98,7 @@ class SoftwareUploadControllerTest {
 
     @Test
     void putChunk_conflictingBytesSurfaceAs409() throws Exception {
-        when(uploadAppService.putChunk(eq(7L), eq(1), eq(4L), any(), eq("software-admin")))
+        when(uploadAppService.putChunk(eq(7L), eq(1), eq(4L), any(), eq("software-admin"), org.mockito.ArgumentMatchers.isNull()))
                 .thenThrow(new DomainConflictException("error.software.upload.chunkConflict", 1));
 
         mockMvc.perform(put("/api/v1/admin/software/uploads/7/chunks/1")

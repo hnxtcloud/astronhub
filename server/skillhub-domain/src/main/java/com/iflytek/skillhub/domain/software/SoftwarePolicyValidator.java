@@ -21,6 +21,7 @@ public final class SoftwarePolicyValidator {
                                                                 SoftwarePolicyDeploymentLimits limits) {
         List<SoftwarePolicyConfig.Violation> violations = new ArrayList<>();
 
+        requirePositive(violations, "chunkSizeBytes", config.chunkSizeBytes());
         requirePositive(violations, "maxPackageBytes", config.maxPackageBytes());
         requirePositive(violations, "totalQuotaBytes", config.totalQuotaBytes());
         requirePositive(violations, "uploadIdleTimeoutMinutes", config.uploadIdleTimeoutMinutes());
@@ -40,6 +41,13 @@ public final class SoftwarePolicyValidator {
         requireRange(violations, "inspectionMaxExtractedEntries", config.inspectionMaxExtractedEntries(),
                 1, 1_000_000);
         requireRange(violations, "maxAutoInspectionAttempts", config.maxAutoInspectionAttempts(), 1, 10);
+
+        requireMaximum(violations, "uploadIdleTimeoutMinutes", config.uploadIdleTimeoutMinutes(), Integer.MAX_VALUE);
+        requireMaximum(violations, "downloadSessionIdleTimeoutMinutes", config.downloadSessionIdleTimeoutMinutes(), Integer.MAX_VALUE);
+        requireMaximum(violations, "failedTempRetentionHours", config.failedTempRetentionHours(), Integer.MAX_VALUE);
+        requireMaximum(violations, "cleanupScanIntervalMinutes", config.cleanupScanIntervalMinutes(), Integer.MAX_VALUE);
+        requireMaximum(violations, "inspectionTotalTimeoutSeconds", config.inspectionTotalTimeoutSeconds(), Integer.MAX_VALUE);
+        requireMaximum(violations, "inspectionSubprocessTimeoutSeconds", config.inspectionSubprocessTimeoutSeconds(), Integer.MAX_VALUE);
 
         // Package size vs quota.
         if (config.maxPackageBytes() > 0 && config.totalQuotaBytes() > 0
@@ -91,8 +99,15 @@ public final class SoftwarePolicyValidator {
         return violations;
     }
 
+    private static void requireMaximum(List<SoftwarePolicyConfig.Violation> violations,
+                                       String field, long value, long maximum) {
+        if (value > maximum) {
+            violations.add(SoftwarePolicyConfig.Violation.of(field, "error.software.settings.outOfRange", 1, maximum));
+        }
+    }
+
     private static long partCount(long packageBytes, long chunkBytes) {
-        return (packageBytes + chunkBytes - 1) / chunkBytes;
+        return packageBytes / chunkBytes + (packageBytes % chunkBytes == 0 ? 0 : 1);
     }
 
     private static void requirePositive(List<SoftwarePolicyConfig.Violation> violations,

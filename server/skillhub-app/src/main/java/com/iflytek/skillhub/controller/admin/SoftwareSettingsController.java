@@ -79,7 +79,7 @@ public class SoftwareSettingsController extends BaseApiController {
             @AuthenticationPrincipal PlatformPrincipal principal,
             HttpServletRequest httpRequest) {
         return ok("response.success.updated", settingsAppService.rollback(
-                request.fromRevision(), request.changeReason(),
+                request.fromRevision(), request.expectedRevision(), request.changeReason(),
                 principal.userId(), AuditRequestContext.from(httpRequest)));
     }
 

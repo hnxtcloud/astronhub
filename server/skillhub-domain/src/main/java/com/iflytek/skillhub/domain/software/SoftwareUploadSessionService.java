@@ -68,7 +68,7 @@ public class SoftwareUploadSessionService {
         if (fileName == null || fileName.isBlank() || fileName.length() > 255) {
             throw new DomainBadRequestException("error.software.upload.fileNameInvalid");
         }
-        SoftwarePolicySnapshot policy = policyService.requireActive();
+        SoftwarePolicySnapshot policy = policyService.requireActiveForAdmission();
         if (expectedByteSize <= 0) {
             throw new DomainBadRequestException("error.software.upload.byteSizeInvalid");
         }
@@ -164,7 +164,8 @@ public class SoftwareUploadSessionService {
      */
     @Transactional
     public ManifestCheck beginCompletion(Long sessionId, String ownerUserId) {
-        SoftwareUploadSession session = requireSession(sessionId);
+        SoftwarePolicySnapshot policy = policyService.requireActiveForAdmission();
+        SoftwareUploadSession session = lockSession(sessionId);
         session.requireOwner(ownerUserId);
         if (session.getStatus() == SoftwareUploadSessionStatus.COMPLETED
                 && session.getCompletedRevisionId() != null) {
@@ -190,6 +191,9 @@ public class SoftwareUploadSessionService {
                 throw new DomainBadRequestException("error.software.upload.chunkLengthMismatch",
                         chunk.getByteSize(), session.expectedChunkLength(chunk.getChunkNo()));
             }
+        }
+        if (session.getCleanupAfter() == null) {
+            session.setCleanupAfter(Instant.now().plusSeconds(policy.config().failedTempRetentionHours() * 3600));
         }
         session.markCompleting();
         sessionRepository.save(session);
@@ -278,6 +282,11 @@ public class SoftwareUploadSessionService {
         return chunkRepository.findBySessionId(sessionId).stream()
                 .map(SoftwareUploadChunk::getChunkNo)
                 .collect(Collectors.toSet());
+    }
+
+    public SoftwareUploadSession lockSession(Long sessionId) {
+        return sessionRepository.findLockedById(sessionId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.upload.sessionNotFound", sessionId));
     }
 
     public SoftwareUploadSession requireSession(Long sessionId) {

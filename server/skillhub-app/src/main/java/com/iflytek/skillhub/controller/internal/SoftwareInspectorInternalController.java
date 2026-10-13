@@ -34,11 +34,14 @@ public class SoftwareInspectorInternalController {
 
     private final SoftwareInspectionTaskService inspectionTaskService;
     private final SoftwareTransferStorage transferStorage;
+    private final com.iflytek.skillhub.service.SoftwarePackageReadLeaseService readLeases;
 
     public SoftwareInspectorInternalController(SoftwareInspectionTaskService inspectionTaskService,
-                                               SoftwareTransferStorage transferStorage) {
+                                               SoftwareTransferStorage transferStorage,
+                                               com.iflytek.skillhub.service.SoftwarePackageReadLeaseService readLeases) {
         this.inspectionTaskService = inspectionTaskService;
         this.transferStorage = transferStorage;
+        this.readLeases = readLeases;
     }
 
     @PostMapping("/tasks/claim")
@@ -85,7 +88,7 @@ public class SoftwareInspectorInternalController {
         long size = transferStorage.objectSize(task.getObjectKey());
         response.setContentType("application/octet-stream");
         response.setContentLengthLong(size);
-        try (InputStream in = transferStorage.readRange(task.getObjectKey(), 0, size);
+        try (InputStream in = readLeases.open(task.getPackageRevisionId(), 0, size, true);
              java.io.OutputStream out = response.getOutputStream()) {
             in.transferTo(out);
         }

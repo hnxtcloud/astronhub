@@ -25,15 +25,35 @@ public class SoftwareUploadCompletionService {
     private final SoftwareQuotaService quotaService;
     private final SoftwareUploadSessionService sessionService;
     private final SoftwareInspectionTaskService inspectionTaskService;
+    private final com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage;
 
     public SoftwareUploadCompletionService(SoftwarePackageService packageService,
                                            SoftwareQuotaService quotaService,
                                            SoftwareUploadSessionService sessionService,
-                                           SoftwareInspectionTaskService inspectionTaskService) {
+                                           SoftwareInspectionTaskService inspectionTaskService,
+                                           com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage) {
         this.packageService = packageService;
         this.quotaService = quotaService;
         this.sessionService = sessionService;
         this.inspectionTaskService = inspectionTaskService;
+        this.storage = storage;
+    }
+
+    /** The session row excludes concurrent completion and cleanup while provider bytes are verified. */
+    @Transactional
+    public Long completeStored(Long sessionId, java.util.List<Integer> orderedChunks) {
+        SoftwareUploadSession session = sessionService.lockSession(sessionId);
+        if (session.getCompletedRevisionId() != null) { return session.getCompletedRevisionId(); }
+        if (session.getStatus() != com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.COMPLETING) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
+                    "error.software.upload.sessionNotActive", session.getStatus());
+        }
+        var result = storage.completeUpload(session.getStorageSessionRef(), session.getObjectKey(), orderedChunks);
+        if (result.byteSize() != session.getExpectedByteSize()) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
+                    "error.software.upload.completedLengthMismatch", result.byteSize(), session.getExpectedByteSize());
+        }
+        return finalizeCompletion(sessionId, result.sha256Hex(), result.byteSize());
     }
 
     /**
@@ -43,7 +63,12 @@ public class SoftwareUploadCompletionService {
      */
     @Transactional
     public Long finalizeCompletion(Long sessionId, String sha256Hex, long actualByteSize) {
-        SoftwareUploadSession session = sessionService.requireSession(sessionId);
+        SoftwareUploadSession session = sessionService.lockSession(sessionId);
+        if (session.getCompletedRevisionId() != null) { return session.getCompletedRevisionId(); }
+        if (session.getStatus() != com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.COMPLETING) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
+                    "error.software.upload.sessionNotActive", session.getStatus());
+        }
         var existing = packageService.findByApplicationIdAndSha256(
                 session.getApplicationId(), sha256Hex);
         SoftwarePackageRevision revision;

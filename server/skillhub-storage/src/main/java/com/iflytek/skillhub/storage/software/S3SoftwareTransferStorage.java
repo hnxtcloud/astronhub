@@ -179,6 +179,7 @@ public class S3SoftwareTransferStorage implements SoftwareTransferStorage {
     @Override
     public CompleteResult completeUpload(String storageSessionId, String objectKey, List<Integer> orderedChunkNos) {
         try {
+            try {
             List<CompletedPart> parts = recoverParts(storageSessionId, objectKey, orderedChunkNos);
             s3Client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
                     .bucket(properties.getBucket())
@@ -186,6 +187,10 @@ public class S3SoftwareTransferStorage implements SoftwareTransferStorage {
                     .uploadId(storageSessionId)
                     .multipartUpload(CompletedMultipartUpload.builder().parts(parts).build())
                     .build());
+            } catch (software.amazon.awssdk.services.s3.model.NoSuchUploadException completedOrLost) {
+                // A retry after S3 completed must verify the immutable object itself.
+                // Missing or inaccessible objects still fail the HEAD/read below.
+            }
             long size = s3Client.headObject(HeadObjectRequest.builder()
                     .bucket(properties.getBucket()).key(objectKey).build()).contentLength();
             String sha256 = hashWholeObject(objectKey, size);
@@ -203,14 +208,13 @@ public class S3SoftwareTransferStorage implements SoftwareTransferStorage {
                     .key(objectKey)
                     .uploadId(storageSessionId)
                     .build());
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchUploadException absent) {
+            // Completed multipart bytes still belong to this abandoned session.
         } catch (RuntimeException e) {
-            // The multipart abort is best-effort here; S3 lifecycle rules and the
-            // cleanup task still reclaim orphaned parts.
-            log.warn("Failed to abort multipart upload {} (non-fatal): {}",
-                    storageSessionId, e.getMessage());
-        } finally {
-            deleteSessionStaging(storageSessionId);
+            throw new StorageAccessException("abortUpload", objectKey, e);
         }
+        deleteObject(objectKey);
+        deleteSessionStaging(storageSessionId);
     }
 
     @Override

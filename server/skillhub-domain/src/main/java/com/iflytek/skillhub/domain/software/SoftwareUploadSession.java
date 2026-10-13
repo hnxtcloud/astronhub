@@ -90,6 +90,12 @@ public class SoftwareUploadSession {
     @Column(name = "object_key", length = 512)
     private String objectKey;
 
+    @Column(name = "cleanup_after")
+    private Instant cleanupAfter;
+
+    public Instant getCleanupAfter() { return cleanupAfter; }
+    public void setCleanupAfter(Instant deadline) { cleanupAfter = deadline; }
+
     @Column(name = "completed_revision_id")
     private Long completedRevisionId;
 
@@ -271,7 +277,7 @@ public class SoftwareUploadSession {
     }
 
     public int totalChunks() {
-        return (int) ((expectedByteSize + chunkSizeBytes - 1) / chunkSizeBytes);
+        return (int) (expectedByteSize / chunkSizeBytes + (expectedByteSize % chunkSizeBytes == 0 ? 0 : 1));
     }
 
     /** Expected length of the given 1-based chunk; last chunk may be short. */
@@ -341,6 +347,6 @@ public class SoftwareUploadSession {
 
     /** True when the session idled past its snapshot timeout. */
     public boolean isIdleExpired(Instant now) {
-        return status == SoftwareUploadSessionStatus.ACTIVE && now.isAfter(expiresAt);
+        return status == SoftwareUploadSessionStatus.ACTIVE && !now.isBefore(expiresAt);
     }
 }

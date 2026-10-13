@@ -10,6 +10,8 @@ public interface SoftwareUploadSessionRepository {
 
     Optional<SoftwareUploadSession> findById(Long id);
 
+    Optional<SoftwareUploadSession> findLockedById(Long id);
+
     /** Active sessions owned by the user, for the parallel-admission limit. */
     long countByOwnerUserIdAndStatus(String ownerUserId, SoftwareUploadSessionStatus status);
 

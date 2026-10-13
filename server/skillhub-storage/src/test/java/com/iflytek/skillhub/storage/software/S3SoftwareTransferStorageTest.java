@@ -167,6 +167,14 @@ class S3SoftwareTransferStorageTest {
     }
 
     @Test
+    void abortFailureMustRemainVisibleToQuotaAccounting() {
+        when(s3Client.abortMultipartUpload(any(AbortMultipartUploadRequest.class)))
+                .thenThrow(new IllegalStateException("provider unavailable"));
+        assertThatThrownBy(() -> storage.abortUpload("upload-failed", OBJECT_KEY))
+                .isInstanceOf(StorageAccessException.class);
+    }
+
+    @Test
     void readRange_usesInclusiveByteRange() throws Exception {
         byte[] slice = "middle".getBytes(StandardCharsets.UTF_8);
         when(s3Client.getObject(any(GetObjectRequest.class)))
@@ -183,6 +191,18 @@ class S3SoftwareTransferStorageTest {
     void commitChunk_withoutStagedBytes_isSkippedWithoutProviderCall() {
         storage.commitChunk("upload-1", OBJECT_KEY, 1);
         verify(s3Client, never()).uploadPart(any(UploadPartRequest.class), any(RequestBody.class));
+    }
+
+    @Test
+    void completionRetryRecoversBytesAfterProviderAlreadyCompleted() {
+        when(s3Client.listParts(any(ListPartsRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.NoSuchUploadException.builder().build());
+        when(s3Client.headObject(any(HeadObjectRequest.class)))
+                .thenReturn(HeadObjectResponse.builder().contentLength(3L).build());
+        when(s3Client.getObject(any(GetObjectRequest.class)))
+                .thenReturn(responseStream("abc".getBytes(StandardCharsets.UTF_8)));
+        assertThat(storage.completeUpload("lost-response", OBJECT_KEY, List.of(1)).sha256Hex())
+                .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     private static ResponseInputStream<GetObjectResponse> responseStream(byte[] bytes) {

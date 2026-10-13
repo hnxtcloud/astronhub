@@ -20,13 +20,15 @@ public class SoftwareDownloadAppService {
     private final SoftwareDownloadSessionService sessionService;
     private final SoftwareTransferStorage transferStorage;
     private final Clock clock;
+    private final SoftwarePackageReadLeaseService readLeases;
 
     public SoftwareDownloadAppService(SoftwareDownloadSessionService sessionService,
                                       SoftwareTransferStorage transferStorage,
-                                      Clock clock) {
+                                      Clock clock, SoftwarePackageReadLeaseService readLeases) {
         this.sessionService = sessionService;
         this.transferStorage = transferStorage;
         this.clock = clock;
+        this.readLeases = readLeases;
     }
 
     public SoftwareDownloadSessionResponse createSession(Long packageRevisionId, String userId) {
@@ -51,7 +53,7 @@ public class SoftwareDownloadAppService {
 
     /** Bounded read of {@code length} bytes at {@code offset}; caller closes the stream. */
     public java.io.InputStream openRange(DownloadTarget target, long offset, long length) {
-        return transferStorage.readRange(target.revision().getObjectKey(), offset, length);
+        return readLeases.open(target.revision().getId(), offset, length, false);
     }
 
     public record DownloadTarget(SoftwareDownloadSession session,

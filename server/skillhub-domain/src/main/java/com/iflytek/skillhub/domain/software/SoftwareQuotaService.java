@@ -23,7 +23,9 @@ public class SoftwareQuotaService {
     @Transactional
     public void reserve(long expectedBytes, long totalQuotaBytes) {
         SoftwareStorageAccount account = requireAccount();
-        if (account.getUsedBytes() + account.getReservedBytes() + expectedBytes > totalQuotaBytes) {
+        if (account.getUsedBytes() > totalQuotaBytes
+                || account.getReservedBytes() > totalQuotaBytes - account.getUsedBytes()
+                || expectedBytes > totalQuotaBytes - account.getUsedBytes() - account.getReservedBytes()) {
             throw new DomainConflictException("error.software.upload.quotaExceeded",
                     account.getUsedBytes() + account.getReservedBytes(), totalQuotaBytes);
         }

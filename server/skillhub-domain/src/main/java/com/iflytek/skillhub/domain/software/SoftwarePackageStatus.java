@@ -8,5 +8,7 @@ package com.iflytek.skillhub.domain.software;
 public enum SoftwarePackageStatus {
     DRAFT,
     PUBLISHED,
-    TAKEN_DOWN
+    TAKEN_DOWN,
+    DELETING,
+    DELETED
 }

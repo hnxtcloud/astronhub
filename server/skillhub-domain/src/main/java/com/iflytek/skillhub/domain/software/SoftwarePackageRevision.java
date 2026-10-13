@@ -193,6 +193,10 @@ public class SoftwarePackageRevision {
         this.status = SoftwarePackageStatus.TAKEN_DOWN;
     }
 
+    public void markDeleting() { this.status = SoftwarePackageStatus.DELETING; }
+
+    public void markDeleted() { this.status = SoftwarePackageStatus.DELETED; }
+
     public void restore() {
         this.status = SoftwarePackageStatus.PUBLISHED;
     }

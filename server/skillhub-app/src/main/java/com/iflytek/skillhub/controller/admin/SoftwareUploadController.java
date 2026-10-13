@@ -77,8 +77,7 @@ public class SoftwareUploadController extends BaseApiController {
                     "error.software.upload.chunkLengthRequired");
         }
         SoftwareChunkReceiptResponse receipt = uploadAppService.putChunk(
-                id, chunkNo, contentLength, body, principal.userId());
-        verifyDeclaredDigest(declaredSha256, receipt);
+                id, chunkNo, contentLength, body, principal.userId(), declaredSha256);
         return ok("response.success.updated", receipt);
     }
 
@@ -98,13 +97,4 @@ public class SoftwareUploadController extends BaseApiController {
         return ok("response.success.updated", uploadAppService.cancel(id, principal.userId()));
     }
 
-    private void verifyDeclaredDigest(String declaredSha256, SoftwareChunkReceiptResponse receipt) {
-        if (declaredSha256 == null || declaredSha256.isBlank()) {
-            return;
-        }
-        if (!declaredSha256.trim().equalsIgnoreCase(receipt.sha256())) {
-            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
-                    "error.software.upload.digestMismatch", receipt.chunkNo());
-        }
-    }
 }

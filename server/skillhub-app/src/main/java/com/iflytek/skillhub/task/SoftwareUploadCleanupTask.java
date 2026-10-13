@@ -1,85 +1,44 @@
 package com.iflytek.skillhub.task;
 
 import com.iflytek.skillhub.domain.software.SoftwarePolicyService;
-import com.iflytek.skillhub.domain.software.SoftwareUploadSession;
 import com.iflytek.skillhub.domain.software.SoftwareUploadSessionService;
-import com.iflytek.skillhub.domain.software.SoftwareQuotaService;
-import com.iflytek.skillhub.service.SoftwareUploadAppService;
-import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;
-import java.time.Duration;
+import com.iflytek.skillhub.service.SoftwareUploadReclamationService;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reclaims upload sessions per their own policy snapshots: idle ACTIVE
- * sessions past their expiry and crashed COMPLETING sessions past the failed
- * temp retention window. Each session is locked individually, so a session
- * being completed can never be reclaimed by this task, and a session that
- * races the cleanup is skipped.
- */
+/** Dynamic cadence only affects scanning; each session owns its immutable cleanup deadline. */
 @Component
 public class SoftwareUploadCleanupTask {
-
-    private static final Logger logger = LoggerFactory.getLogger(SoftwareUploadCleanupTask.class);
-    private static final int BATCH_SIZE = 20;
-
-    private final SoftwareUploadSessionService sessionService;
-    private final SoftwareQuotaService quotaService;
-    private final SoftwarePolicyService policyService;
-    private final SoftwareTransferStorage transferStorage;
-
-    public SoftwareUploadCleanupTask(SoftwareUploadSessionService sessionService,
-                                     SoftwareQuotaService quotaService,
-                                     SoftwarePolicyService policyService,
-                                     SoftwareTransferStorage transferStorage) {
-        this.sessionService = sessionService;
-        this.quotaService = quotaService;
-        this.policyService = policyService;
-        this.transferStorage = transferStorage;
+    private final SoftwareUploadSessionService sessions;
+    private final SoftwarePolicyService policies;
+    private final SoftwareUploadReclamationService reclamation;
+    private final Clock clock;
+    private Instant lastScan;
+    public SoftwareUploadCleanupTask(SoftwareUploadSessionService sessions, SoftwarePolicyService policies,
+            SoftwareUploadReclamationService reclamation, Clock clock) {
+        this.sessions = sessions; this.policies = policies; this.reclamation = reclamation; this.clock = clock;
     }
-
-    @Scheduled(fixedDelay = 300000)
-    public void reclaimExpiredSessions() {
-        Instant now = Instant.now();
-        List<SoftwareUploadSession> expired = sessionService.findExpired(now, BATCH_SIZE);
-        for (SoftwareUploadSession session : expired) {
-            reclaimIdleSession(session.getId(), now);
+    @Scheduled(fixedDelay = 1000, initialDelay = 1000)
+    public synchronized void reclaimExpiredSessions() {
+        var policy = policies.findActive();
+        if (policy == null) { return; }
+        Instant now = Instant.now(clock);
+        if (lastScan != null && now.isBefore(lastScan.plusSeconds(policy.config().cleanupScanIntervalMinutes() * 60))) { return; }
+        lastScan = now;
+        for (var session : sessions.findExpired(now, 20)) {
+            try { reclaimIdleSession(session.getId(), now); }
+            catch (RuntimeException failure) { report(session.getId(), failure); }
         }
-        long retentionHours = policyService.findActive().config().failedTempRetentionHours();
-        Instant completingCutoff = now.minus(Duration.ofHours(retentionHours));
-        List<SoftwareUploadSession> staleCompleting =
-                sessionService.findStaleCompleting(completingCutoff, BATCH_SIZE);
-        for (SoftwareUploadSession session : staleCompleting) {
-            reclaimStaleCompleting(session.getId());
+        for (var session : sessions.findStaleCompleting(now, 20)) {
+            try { reclamation.reclaimCompleting(session.getId(), now); }
+            catch (RuntimeException failure) { report(session.getId(), failure); }
         }
     }
-
-    @Transactional
-    public void reclaimIdleSession(Long sessionId, Instant now) {
-        SoftwareUploadSession session = sessionService.expireIfIdle(sessionId, now);
-        if (session == null) {
-            return;
-        }
-        transferStorage.abortUpload(session.getStorageSessionRef(), session.getObjectKey());
-        quotaService.releaseReservation(session.getReservedBytes());
-        logger.info("Reclaimed idle upload session {} (owner {}, {} reserved bytes released)",
-                session.getId(), session.getOwnerUserId(), session.getReservedBytes());
-    }
-
-    @Transactional
-    public void reclaimStaleCompleting(Long sessionId) {
-        SoftwareUploadSession session = sessionService.cancelIfStaleCompleting(sessionId);
-        if (session == null) {
-            return;
-        }
-        transferStorage.abortUpload(session.getStorageSessionRef(), session.getObjectKey());
-        quotaService.releaseReservation(session.getReservedBytes());
-        logger.warn("Reclaimed crashed COMPLETING upload session {} (owner {}, {} reserved bytes released)",
-                session.getId(), session.getOwnerUserId(), session.getReservedBytes());
+    public void reclaimIdleSession(Long id, Instant now) { reclamation.reclaimIdle(id, now); }
+    public void reclaimStaleCompleting(Long id) { reclamation.reclaimCompleting(id, Instant.now(clock)); }
+    private void report(Long id, RuntimeException failure) {
+        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Upload cleanup retained for retry {}", id, failure);
     }
 }

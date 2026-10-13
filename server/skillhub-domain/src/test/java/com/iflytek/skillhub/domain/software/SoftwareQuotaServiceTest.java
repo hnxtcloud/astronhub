@@ -76,4 +76,10 @@ class SoftwareQuotaServiceTest {
     void totalCommittedBytes_sumsUsedAndReserved() {
         assertThat(service.totalCommittedBytes()).isEqualTo(150);
     }
+
+    @Test
+    void quotaCannotBeBypassedBySignedLongOverflow() {
+        when(accountRepository.findSingleton()).thenReturn(Optional.of(new SoftwareStorageAccount(Long.MAX_VALUE - 4, 0)));
+        assertThatThrownBy(() -> service.reserve(8, Long.MAX_VALUE)).isInstanceOf(DomainConflictException.class);
+    }
 }

@@ -33,6 +33,7 @@ class SoftwareUploadSessionServiceTest {
     @BeforeEach
     void setUp() {
         sessionRepository = mock(SoftwareUploadSessionRepository.class);
+        when(sessionRepository.findLockedById(any())).thenAnswer(call -> sessionRepository.findById(call.getArgument(0)));
         chunkRepository = mock(SoftwareUploadChunkRepository.class);
         releaseRepository = mock(SoftwareReleaseRepository.class);
         policyService = mock(SoftwarePolicyService.class);
@@ -42,7 +43,7 @@ class SoftwareUploadSessionServiceTest {
 
         release = new SoftwareRelease(1L, "1.0.0", "notes", "admin-1");
         when(releaseRepository.findById(10L)).thenReturn(Optional.of(release));
-        when(policyService.requireActive()).thenReturn(new SoftwarePolicySnapshot(
+        when(policyService.requireActiveForAdmission()).thenReturn(new SoftwarePolicySnapshot(
                 1, 1, SoftwarePolicyConfig.defaults(), "system", NOW));
 
         when(sessionRepository.save(any(SoftwareUploadSession.class)))

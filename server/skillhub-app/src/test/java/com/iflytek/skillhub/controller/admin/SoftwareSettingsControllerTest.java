@@ -166,7 +166,7 @@ class SoftwareSettingsControllerTest {
 
     @Test
     void rollback_allowedForSuperAdminOnly() throws Exception {
-        when(settingsAppService.rollback(eq(1L), eq("回滚"), eq("admin"), any()))
+        when(settingsAppService.rollback(eq(1L), eq(2L), eq("回滚"), eq("admin"), any()))
                 .thenReturn(settingsResponse(9L));
 
         mockMvc.perform(post("/api/v1/admin/software/settings/rollback")
@@ -174,7 +174,7 @@ class SoftwareSettingsControllerTest {
                         .with(csrf())
                         .contentType("application/json")
                         .content("""
-                                {"fromRevision": 1, "changeReason": "回滚"}
+                                {"fromRevision": 1, "expectedRevision": 2, "changeReason": "回滚"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.revision").value(9));
@@ -184,7 +184,7 @@ class SoftwareSettingsControllerTest {
                         .with(csrf())
                         .contentType("application/json")
                         .content("""
-                                {"fromRevision": 1, "changeReason": "回滚"}
+                                {"fromRevision": 1, "expectedRevision": 2, "changeReason": "回滚"}
                                 """))
                 .andExpect(status().isForbidden());
     }

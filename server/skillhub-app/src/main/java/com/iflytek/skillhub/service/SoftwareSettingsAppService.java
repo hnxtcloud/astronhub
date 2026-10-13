@@ -65,7 +65,7 @@ public class SoftwareSettingsAppService {
                                            String changeReason,
                                            String actorId,
                                            AuditRequestContext auditContext) {
-        SoftwarePolicySnapshot before = policyService.requireActive();
+        SoftwarePolicySnapshot before = policyService.requireActiveForAdmission();
         SoftwarePolicySnapshot after = policyService.update(
                 expectedRevision, toConfig(request), actorId, changeReason);
         auditLogService.record(
@@ -95,10 +95,10 @@ public class SoftwareSettingsAppService {
 
     /** Rollback creates a new audited revision from a historical one's values. */
     @Transactional
-    public SoftwareSettingsResponse rollback(Long fromRevision, String changeReason, String actorId,
+    public SoftwareSettingsResponse rollback(Long fromRevision, Long expectedRevision, String changeReason, String actorId,
                                              AuditRequestContext auditContext) {
-        SoftwarePolicySnapshot before = policyService.requireActive();
-        SoftwarePolicySnapshot after = policyService.rollback(fromRevision, actorId, changeReason);
+        SoftwarePolicySnapshot before = policyService.requireActiveForAdmission();
+        SoftwarePolicySnapshot after = policyService.rollback(fromRevision, expectedRevision, actorId, changeReason);
         auditLogService.record(
                 actorId,
                 "software.policy.rollback",

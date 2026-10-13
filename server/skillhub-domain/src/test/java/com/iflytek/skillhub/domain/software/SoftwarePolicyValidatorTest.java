@@ -11,6 +11,32 @@ class SoftwarePolicyValidatorTest {
             100L * 1024 * 1024, 1024L * 1024 * 1024, 512L * 1024 * 1024);
 
     @Test
+    void rejectsZeroChunkAndOverflowingPartCount() {
+        SoftwarePolicyConfig zero = new SoftwarePolicyConfig(Long.MAX_VALUE, Long.MAX_VALUE, 2,
+                0, 1440, 168, 5, 1, 900, 60, 512L * 1024 * 1024,
+                20L * 1024 * 1024 * 1024, 10_000, 3, 1440);
+        assertThat(SoftwarePolicyValidator.validate(zero, limits))
+                .extracting(SoftwarePolicyConfig.Violation::field).contains("chunkSizeBytes");
+        SoftwarePolicyConfig overflow = new SoftwarePolicyConfig(Long.MAX_VALUE, Long.MAX_VALUE, 2,
+                8L * 1024 * 1024, 1440, 168, 5, 1, 900, 60, 512L * 1024 * 1024,
+                20L * 1024 * 1024 * 1024, 10_000, 3, 1440);
+        assertThat(SoftwarePolicyValidator.validate(overflow, limits))
+                .extracting(SoftwarePolicyConfig.Violation::messageCode)
+                .contains("error.software.settings.chunkCountExceeded");
+    }
+
+    @Test
+    void rejectsDurationsThatCannotBeRepresentedBySessionSnapshots() {
+        var c = new SoftwarePolicyConfig(5L << 30, 500L << 30, 2, 8L << 20,
+                Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, 1, Long.MAX_VALUE, 60,
+                512L << 20, 20L << 30, 10000, 3, Long.MAX_VALUE);
+        assertThat(SoftwarePolicyValidator.validate(c, limits))
+                .extracting(SoftwarePolicyConfig.Violation::field)
+                .contains("uploadIdleTimeoutMinutes", "failedTempRetentionHours",
+                        "cleanupScanIntervalMinutes", "inspectionTotalTimeoutSeconds", "downloadSessionIdleTimeoutMinutes");
+    }
+
+    @Test
     void defaults_passValidation() {
         List<SoftwarePolicyConfig.Violation> violations =
                 SoftwarePolicyValidator.validate(SoftwarePolicyConfig.defaults(), limits);

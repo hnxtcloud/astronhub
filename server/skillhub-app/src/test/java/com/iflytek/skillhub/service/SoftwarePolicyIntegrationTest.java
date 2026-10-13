@@ -98,7 +98,7 @@ class SoftwarePolicyIntegrationTest {
                 512L * 1024 * 1024, 20L * 1024 * 1024 * 1024, 10_000, 3, 1440);
         policyService.update(1L, lowered, "admin-1", "调低单包");
 
-        SoftwarePolicySnapshot rolledBack = policyService.rollback(1L, "admin-1", "恢复默认");
+        SoftwarePolicySnapshot rolledBack = policyService.rollback(1L, 2L, "admin-1", "恢复默认");
 
         assertThat(rolledBack.revision()).isEqualTo(3L);
         assertThat(rolledBack.config()).isEqualTo(SoftwarePolicyConfig.defaults());

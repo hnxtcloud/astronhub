@@ -79,7 +79,7 @@ class SoftwareTransferIntegrationTest {
     private SoftwarePackageRevisionRepository packageRepository;
     @Autowired
     private SoftwareUploadSessionRepository uploadSessionRepository;
-    @Autowired
+    @org.springframework.boot.test.mock.mockito.SpyBean
     private SoftwareTransferStorage transferStorage;
     @Autowired
     private com.iflytek.skillhub.task.SoftwareUploadCleanupTask cleanupTask;
@@ -88,7 +88,53 @@ class SoftwareTransferIntegrationTest {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.iflytek.skillhub.service.SoftwarePackageDeletionService deletionService;
+
+    @Test
+    void deletionWaitsForAnOpenReaderAndRetainsItsTombstone() throws Exception {
+        seedPolicyAndAccount();
+        Long releaseId = createRelease(createPublishedApp());
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                releaseId, "delete.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        Long id = uploadAppService.complete(session.id(), "admin-1").packageRevisionId();
+        var revision = packageRepository.findById(id).orElseThrow();
+        revision.confirm("admin-1"); revision.publish(); packageRepository.save(revision);
+        var download = downloadAppService.createSession(id, "user-1");
+        var target = downloadAppService.open(download.sessionId(), "user-1");
+        try (InputStream in = downloadAppService.openRange(target, 0, 3)) {
+            revision = packageRepository.findById(id).orElseThrow();
+            revision.takeDown(); packageRepository.save(revision);
+            assertThat(deletionService.request(id, "super-admin", "obsolete", null).status()).isEqualTo("PENDING");
+            deletionService.process(id);
+            assertThat(deletionService.status(id).status()).isEqualTo("PENDING");
+            assertThat(in.readAllBytes()).isEqualTo("abc".getBytes());
+        }
+        deletionService.process(id);
+        assertThat(deletionService.status(id).status()).isEqualTo("COMPLETED");
+        assertThat(deletionService.status(id).reason()).isEqualTo("obsolete");
+        assertThat(quotaService.totalCommittedBytes()).isZero();
+        assertThatThrownBy(() -> downloadAppService.open(download.sessionId(), "user-1"))
+                .hasMessageContaining("error.software.download.notPublished");
+    }
+
     private static final Instant NOW = Instant.parse("2026-09-29T00:00:00Z");
+
+    @Test
+    void rejectedDeclaredDigestLeavesManifestEmptyAndAllowsCorrectedRetry() throws Exception {
+        seedPolicyAndAccount();
+        Long releaseId = createRelease(createPublishedApp());
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                releaseId, "installer.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        byte[] bytes = "abc".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> uploadAppService.putChunk(session.id(), 1, 3,
+                new ByteArrayInputStream(bytes), "admin-1", "0".repeat(64)))
+                .hasMessageContaining("error.software.upload.digestMismatch");
+        assertThat(uploadAppService.progress(session.id(), "admin-1").chunks()).isEmpty();
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream(bytes), "admin-1", sha256Hex(bytes));
+        assertThat(uploadAppService.complete(session.id(), "admin-1").sha256()).isEqualTo(sha256Hex(bytes));
+    }
 
     @Test
     void chunkedUploadCompletionDownloadRoundTrip_onRealBytes() throws Exception {
@@ -237,6 +283,66 @@ class SoftwareTransferIntegrationTest {
         cleanupTask.reclaimIdleSession(fresh.getId(), Instant.parse("2026-01-01T01:00:00Z"));
         assertThat(uploadSessionRepository.findById(fresh.getId()).orElseThrow().getStatus())
                 .isEqualTo(com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.ACTIVE);
+    }
+
+    @Test
+    void duplicateCleanupFailureKeepsReservationUntilRetryDeletesBytes() {
+        seedPolicyAndAccount();
+        Long release = createRelease(createPublishedApp());
+        var request = new SoftwareUploadSessionCreateRequest(release, "dup.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3);
+        var first = uploadAppService.createSession(request, "admin-1");
+        uploadAppService.putChunk(first.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        uploadAppService.complete(first.id(), "admin-1");
+        var duplicate = uploadAppService.createSession(request, "admin-1");
+        uploadAppService.putChunk(duplicate.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        org.mockito.Mockito.doThrow(new IllegalStateException("disk unavailable"))
+                .when(transferStorage).deleteObject(org.mockito.ArgumentMatchers.anyString());
+        try {
+            assertThatThrownBy(() -> uploadAppService.complete(duplicate.id(), "admin-1"))
+                    .isInstanceOf(DomainConflictException.class);
+            assertThat(quotaService.totalCommittedBytes()).isEqualTo(6);
+        } finally { org.mockito.Mockito.doCallRealMethod().when(transferStorage).deleteObject(org.mockito.ArgumentMatchers.anyString()); }
+        cleanupTask.reclaimStaleCompleting(duplicate.id());
+        assertThat(quotaService.totalCommittedBytes()).isEqualTo(3);
+    }
+
+    @Autowired private com.iflytek.skillhub.domain.software.SoftwareUploadSessionService uploadSessions;
+    @Autowired private com.iflytek.skillhub.domain.software.SoftwarePolicyService policies;
+
+    @Test
+    void completionCleanupUsesOneRetentionSnapshotAcrossPolicyChangesAndRetries() {
+        seedPolicyAndAccount();
+        Long release = createRelease(createPublishedApp());
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                release, "retention.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        uploadSessions.beginCompletion(session.id(), "admin-1");
+        var first = uploadSessions.requireSession(session.id()).getCleanupAfter();
+        assertThat(first).isAfter(Instant.now().plusSeconds(6 * 86400));
+        var before = policies.requireActive();
+        var c = before.config();
+        var shorter = new com.iflytek.skillhub.domain.software.SoftwarePolicyConfig(c.maxPackageBytes(), c.totalQuotaBytes(),
+                c.maxActiveUploadsPerAdmin(), c.chunkSizeBytes(), c.uploadIdleTimeoutMinutes(), 1,
+                c.cleanupScanIntervalMinutes(), c.maxConcurrentInspectionsPerWorker(), c.inspectionTotalTimeoutSeconds(),
+                c.inspectionSubprocessTimeoutSeconds(), c.inspectionSoftMemoryLimitBytes(), c.inspectionMaxExtractedBytes(),
+                c.inspectionMaxExtractedEntries(), c.maxAutoInspectionAttempts(), c.downloadSessionIdleTimeoutMinutes());
+        policies.update(before.revision(), shorter, "admin-1", "shorter retention");
+        assertThat(uploadSessions.beginCompletion(session.id(), "admin-1").session().getCleanupAfter()).isEqualTo(first);
+        cleanupTask.reclaimStaleCompleting(session.id());
+        assertThat(uploadAppService.progress(session.id(), "admin-1").status()).isEqualTo("COMPLETING");
+        policies.update(before.revision() + 1, c, "admin-1", "restore test policy");
+    }
+
+    @Autowired private com.iflytek.skillhub.service.SoftwareUploadCompletionService completions;
+
+    @Test
+    void completedSessionCannotCreateAnotherRevisionOnFinalizationReplay() {
+        seedPolicyAndAccount();
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                createRelease(createPublishedApp()), "replay.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        Long original = uploadAppService.complete(session.id(), "admin-1").packageRevisionId();
+        assertThat(completions.finalizeCompletion(session.id(), "f".repeat(64), 3)).isEqualTo(original);
     }
 
     // ---- fixture helpers ---------------------------------------------------

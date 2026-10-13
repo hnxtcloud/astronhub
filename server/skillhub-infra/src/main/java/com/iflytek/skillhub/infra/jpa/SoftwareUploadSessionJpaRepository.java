@@ -17,9 +17,13 @@ public interface SoftwareUploadSessionJpaRepository
         extends JpaRepository<SoftwareUploadSession, Long>, SoftwareUploadSessionRepository {
 
     @Override
+    @Query(value = "SELECT * FROM software_upload_session WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<SoftwareUploadSession> findLockedById(@Param("id") Long id);
+
+    @Override
     long countByOwnerUserIdAndStatus(String ownerUserId, SoftwareUploadSessionStatus status);
 
-    @Query("SELECT s FROM SoftwareUploadSession s WHERE s.status = 'ACTIVE' AND s.expiresAt < :now "
+    @Query("SELECT s FROM SoftwareUploadSession s WHERE s.status = 'ACTIVE' AND s.expiresAt <= :now "
             + "ORDER BY s.expiresAt ASC")
     List<SoftwareUploadSession> findExpired(@Param("now") Instant now, Pageable pageable);
 
@@ -28,7 +32,7 @@ public interface SoftwareUploadSessionJpaRepository
     }
 
     @Query("SELECT s FROM SoftwareUploadSession s WHERE s.status = 'COMPLETING' "
-            + "AND s.lastActivityAt < :activityBefore ORDER BY s.lastActivityAt ASC")
+            + "AND s.cleanupAfter <= :activityBefore ORDER BY s.cleanupAfter ASC")
     List<SoftwareUploadSession> findStaleCompleting(@Param("activityBefore") Instant activityBefore,
                                                     Pageable pageable);
 
