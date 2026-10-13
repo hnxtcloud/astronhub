@@ -116,12 +116,7 @@ public class S3StorageService implements ObjectStorageService {
             if (bucketPrepared) {
                 return;
             }
-            try {
-                log.info("Bucket '{}' does not exist, creating...", properties.getBucket());
-                s3Client.createBucket(CreateBucketRequest.builder().bucket(properties.getBucket()).build());
-            } catch (BucketAlreadyExistsException | BucketAlreadyOwnedByYouException e) {
-                log.debug("Bucket '{}' was created concurrently, continuing", properties.getBucket());
-            }
+            S3BucketPreparation.createMissingBucket(s3Client, properties);
             bucketPrepared = true;
         }
     }

@@ -1,6 +1,8 @@
 package com.iflytek.skillhub.storage.software;
 
 import com.iflytek.skillhub.storage.S3StorageProperties;
+import com.iflytek.skillhub.storage.S3BucketPreparation;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import com.iflytek.skillhub.storage.StorageAccessException;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
@@ -106,12 +108,15 @@ public class S3SoftwareTransferStorage implements SoftwareTransferStorage {
     @Override
     public String initiateUpload(String objectKey) {
         try {
-            CreateMultipartUploadResponse response = s3Client.createMultipartUpload(
-                    CreateMultipartUploadRequest.builder()
-                            .bucket(properties.getBucket())
-                            .key(objectKey)
-                            .build());
-            return response.uploadId();
+            var request = CreateMultipartUploadRequest.builder()
+                    .bucket(properties.getBucket()).key(objectKey).build();
+            try {
+                return s3Client.createMultipartUpload(request).uploadId();
+            } catch (NoSuchBucketException missingBucket) {
+                if (!properties.isAutoCreateBucket()) { throw missingBucket; }
+                S3BucketPreparation.createMissingBucket(s3Client, properties);
+                return s3Client.createMultipartUpload(request).uploadId();
+            }
         } catch (RuntimeException e) {
             throw new StorageAccessException("initiateUpload", objectKey, e);
         }

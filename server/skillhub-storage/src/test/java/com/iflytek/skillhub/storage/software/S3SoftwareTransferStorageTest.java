@@ -50,6 +50,7 @@ class S3SoftwareTransferStorageTest {
     private static final String OBJECT_KEY = "software/packages/abc/app.msi";
 
     private S3Client s3Client;
+    private S3StorageProperties properties;
     private TestableS3TransferStorage storage;
 
     private static class TestableS3TransferStorage extends S3SoftwareTransferStorage {
@@ -71,7 +72,7 @@ class S3SoftwareTransferStorageTest {
     @BeforeEach
     void setUp() {
         s3Client = mock(S3Client.class);
-        S3StorageProperties properties = new S3StorageProperties();
+        properties = new S3StorageProperties();
         properties.setBucket(BUCKET);
         properties.setRegion("us-east-1");
         properties.setAccessKey("key");
@@ -80,6 +81,56 @@ class S3SoftwareTransferStorageTest {
         transferProperties.setTempDir("./target/s3-transfer-test-tmp");
         storage = new TestableS3TransferStorage(properties, transferProperties, s3Client);
         storage.init();
+    }
+
+    @Test
+    void initiateUploadCreatesMissingBucketWhenEnabledAndRetries() {
+        properties.setAutoCreateBucket(true);
+        when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.NoSuchBucketException.builder().build())
+                .thenReturn(CreateMultipartUploadResponse.builder().uploadId("created").build());
+        assertThat(storage.initiateUpload(OBJECT_KEY)).isEqualTo("created");
+        verify(s3Client).createBucket(any(software.amazon.awssdk.services.s3.model.CreateBucketRequest.class));
+    }
+
+    @Test
+    void initiateUploadDoesNotCreateMissingBucketWhenDisabled() {
+        properties.setAutoCreateBucket(false);
+        when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.NoSuchBucketException.builder().build());
+        assertThatThrownBy(() -> storage.initiateUpload(OBJECT_KEY)).isInstanceOf(StorageAccessException.class);
+        verify(s3Client, never()).createBucket(any(software.amazon.awssdk.services.s3.model.CreateBucketRequest.class));
+    }
+
+    @Test
+    void initiateUploadDoesNotInterpretForbiddenAsMissing() {
+        properties.setAutoCreateBucket(true);
+        when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.S3Exception.builder().statusCode(403).build());
+        assertThatThrownBy(() -> storage.initiateUpload(OBJECT_KEY)).isInstanceOf(StorageAccessException.class);
+        verify(s3Client, never()).createBucket(any(software.amazon.awssdk.services.s3.model.CreateBucketRequest.class));
+    }
+
+    @Test
+    void initiateUploadRetriesBucketCreatedConcurrentlyBySameOwner() {
+        properties.setAutoCreateBucket(true);
+        when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.NoSuchBucketException.builder().build())
+                .thenReturn(CreateMultipartUploadResponse.builder().uploadId("concurrent").build());
+        when(s3Client.createBucket(any(software.amazon.awssdk.services.s3.model.CreateBucketRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException.builder().build());
+        assertThat(storage.initiateUpload(OBJECT_KEY)).isEqualTo("concurrent");
+    }
+
+    @Test
+    void initiateUploadDoesNotAcceptBucketOwnedBySomeoneElse() {
+        properties.setAutoCreateBucket(true);
+        when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.NoSuchBucketException.builder().build());
+        when(s3Client.createBucket(any(software.amazon.awssdk.services.s3.model.CreateBucketRequest.class)))
+                .thenThrow(software.amazon.awssdk.services.s3.model.BucketAlreadyExistsException.builder().build());
+        assertThatThrownBy(() -> storage.initiateUpload(OBJECT_KEY)).isInstanceOf(StorageAccessException.class);
+        verify(s3Client, org.mockito.Mockito.times(1)).createMultipartUpload(any(CreateMultipartUploadRequest.class));
     }
 
     @Test

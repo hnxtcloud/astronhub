@@ -70,16 +70,18 @@ docker run --rm \
   `STORAGE_BASE_PATH`; single-node deployments only.
 - `SKILLHUB_STORAGE_PROVIDER=s3` — S3/MinIO via the existing `skillhub.storage.s3.*`
   keys (endpoint, bucket, access/secret key, force-path-style for MinIO).
-- **Bucket prerequisite**: the software transfer storage does not create the bucket.
-  Pre-create it before the first software upload:
+- **Bucket initialization**: `SKILLHUB_STORAGE_S3_AUTO_CREATE_BUCKET=true` enables
+  deferred creation for both skill object writes and software multipart initiation.
+  Only an explicit `NoSuchBucket` triggers creation; permission errors do not.
+  Concurrent creation is accepted only when the bucket belongs to the same owner.
+  This mode additionally requires `s3:CreateBucket` on the bucket. With auto-create
+  disabled, pre-create the bucket before the first upload:
 
   ```bash
   mc alias set skillhub-s3 https://<s3-endpoint> <access-key> <secret-key>
   mc mb skillhub-s3/skillhub
   ```
 
-  (`SKILLHUB_STORAGE_S3_AUTO_CREATE_BUCKET=true` covers the skill-storage path only;
-  do not rely on it for a software-center-only deployment.)
 - S3 multipart rules already enforced by policy validation: `chunkSizeBytes` must be
   ≥ 5 MiB (`S3_MIN_PART_SIZE`) and ≤ `maxPackageBytes`.
 

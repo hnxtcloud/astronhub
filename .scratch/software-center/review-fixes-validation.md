@@ -22,3 +22,15 @@ Review base: `8b91582e184414316c144613db25c39a0e125a79`. Fix branch merges integ
 - Maven package completed with exit 0. Final runtime/schema and full storage/load acceptance are coordinated by the integration owner.
 
 - Final OpenAPI types regenerated from the reviewed jar at `/v3/api-docs` with openapi-typescript 7.13.0. Frontend `tsc --noEmit` passed, scoped software/API ESLint passed, and five affected frontend test files passed **28 tests**.
+
+## Re-review documentation follow-up
+
+Spec re-review resolved all six findings. Standards re-review identified one remaining documentation-only omission in the portal download controller; added operation summaries and explicit GET/HEAD, binary 200/206, If-Range and bodyless 416 descriptions. Java behavior is unchanged. The updated jar packaged successfully.
+
+## Empty-bucket S3 startup follow-up
+
+Live S3 acceptance exposed that software multipart initiation did not honor the shared auto-create-bucket switch. Added behavior tests first (missing-bucket auto-create and same-owner race failed), then shared `S3BucketPreparation` between skill puts and software multipart initiation. Creation is attempted only for an explicit NoSuchBucket with auto-create enabled; 403 and buckets belonging to another account are rejected. The originating write retries once after successful/same-owner creation. Region-specific creation uses a location constraint outside us-east-1.
+
+All **44 storage module tests passed**, including existing Skill storage behavior and five new software initiation cases. Updated the storage operator documentation and rebuilt the jar successfully. Live empty-bucket validation remains coordinated by the integration owner.
+
+Validation limit: automatic approval review rejected starting the updated 8080 runtime, reporting `blocked by policy` without a specific reason. No alternate startup was attempted. The checked-in schema remains generated from the prior reviewed runtime; regeneration of the new documentation-only download annotations and live empty-bucket S3 verification are pending an authorized updated runtime. The added storage behavior does not change API request/response structures.
