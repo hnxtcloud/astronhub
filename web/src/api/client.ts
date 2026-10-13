@@ -1797,6 +1797,16 @@ export const softwareApi = {
       method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reason }),
     })
   },
+  async serviceNodes(): Promise<unknown> {
+    return fetchJson<unknown>('/api/v1/admin/software/settings/nodes')
+  },
+
+  async retireServiceNode(nodeId: string, reason: string): Promise<unknown> {
+    return fetchJson<unknown>(`/api/v1/admin/software/settings/nodes/${encodeURIComponent(nodeId)}/retire`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    })
+  },
+
   async inspectorHealth(): Promise<unknown> {
     return fetchJson('/api/v1/admin/software/inspector/health')
   },

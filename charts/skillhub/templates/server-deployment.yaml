@@ -69,6 +69,10 @@ spec:
             - containerPort: {{ .Values.server.service.port }}
               name: http
           env:
+            - name: SOFTWARE_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             {{- if .Values.softwareInspector.enabled }}
             - name: SKILLHUB_SOFTWARE_INSPECTOR_TOKEN
               valueFrom:

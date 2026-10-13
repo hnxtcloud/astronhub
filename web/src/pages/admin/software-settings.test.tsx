@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+vi.mock('@/features/software/use-node-capabilities', () => ({ useNodeCapabilities: () => ({ commonRequestBodyLimitBytes: 16777216 }) }))
+vi.mock('@/features/software/node-health', () => ({ SoftwareNodeHealth: () => null }))
 vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
 import { cleanup, render, fireEvent } from '@testing-library/react'
@@ -152,6 +154,14 @@ describe('SoftwareSettingsPage', () => {
     expect(html).toContain('#2')
   })
 
+  it('uses backend duration and reported node limits instead of a JavaScript numeric sentinel', () => {
+    const view = render(<SoftwareSettingsPage />)
+    expect((view.getByLabelText('softwareSettings.fields.uploadIdleTimeoutMinutes') as HTMLInputElement).max).toBe('2147483647')
+    expect((view.getByLabelText('softwareSettings.fields.chunkSizeBytes') as HTMLInputElement).max).toBe('16')
+    expect((view.getByLabelText('softwareSettings.fields.totalQuotaBytes') as HTMLInputElement).max).toBe('')
+    expect(view.container.textContent).not.toContain('9007199254740991')
+  })
+
   it('saves with the expected revision and change reason', () => {
     const update = vi.fn()
     hooks.useUpdateSoftwareSettings.mockReturnValue({ mutate: update, isPending: false })
@@ -209,6 +219,15 @@ describe('SoftwareSettingsPage', () => {
     fireEvent.click(view.getByRole('button', { name: 'softwareSettings.validate' }))
 
     expect(view.getByText('error.software.policy.chunk')).toBeTruthy()
+  })
+
+  it('shows candidate quota impact returned by the server preview', () => {
+    hooks.useValidateSoftwareSettings.mockReturnValue({ mutate: (_config: unknown, callbacks: { onSuccess: (result: unknown) => void }) => callbacks.onSuccess({
+      valid: true, violations: [], impact: { usageKnown: true, usedBytes: 10737418240, reservedBytes: 5368709120, availableBytes: 0, quotaExceededBytes: 1073741824 },
+    }) })
+    const view = render(<SoftwareSettingsPage />)
+    fireEvent.click(view.getByText('softwareSettings.validate'))
+    expect(view.getByText('softwareSettings.quotaExceeded')).toBeTruthy()
   })
 
   it('surfaces update failures as an error toast', () => {

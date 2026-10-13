@@ -1,5 +1,8 @@
+import { useNodeCapabilities } from '@/features/software/use-node-capabilities'
+import { SoftwareSettingsImpact, policyImpactFromResponse } from '@/features/software/settings-impact'
+import { SoftwareNodeHealth } from '@/features/software/node-health'
 import { SoftwareInspectorHealth } from '@/features/software/management-controls'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useAuth } from '@/features/auth/use-auth'
 import { ApiError } from '@/shared/lib/api-error'
 import { useTranslation } from 'react-i18next'
@@ -81,6 +84,7 @@ export function SoftwareSettingsPage() {
   const { hasRole } = useAuth()
   const canEdit = hasRole('SUPER_ADMIN')
   const settings = useSoftwareSettings()
+  const nodeCapabilities = useNodeCapabilities()
   const history = useSoftwareSettingsHistory(canEdit)
   const validate = useValidateSoftwareSettings()
   const update = useUpdateSoftwareSettings()
@@ -89,7 +93,8 @@ export function SoftwareSettingsPage() {
   const [draft, setDraft] = useState<PolicyDraft | null>(null)
   const [draftRevision, setDraftRevision] = useState<number | null>(null)
   const [changeReason, setChangeReason] = useState('')
-  const [violations, setViolations] = useState<{ field: string; messageCode: string }[]>([])
+  const [impact, setImpact] = useState<unknown>(null)
+  const [violations, setViolations] = useState<{ field: string; messageCode: string; details?: string }[]>([])
   const [rollbackTarget, setRollbackTarget] = useState<number | null>(null)
   const [rollbackReason, setRollbackReason] = useState('')
 
@@ -101,6 +106,7 @@ export function SoftwareSettingsPage() {
   }
 
   const setField = (key: keyof SoftwarePolicyConfigDto, value: string) => {
+    setImpact(null)
     setDraft((current) =>
       current ? { ...current, [key]: value === '' ? '' : Number(value) * (POLICY_FIELDS.find(field => field.key === key)?.scale ?? 1) } : current,
     )
@@ -112,7 +118,10 @@ export function SoftwareSettingsPage() {
   const handleValidate = () => {
     if (!canEdit || !validNumbers) return
     validate.mutate(configValue(), {
-      onSuccess: (result) => setViolations(result.violations.flatMap(v => v.field && v.messageCode ? [{ field: v.field, messageCode: v.messageCode }] : [])),
+      onSuccess: (result) => {
+        setViolations(result.violations.flatMap(v => v.field && v.messageCode ? [{ field: v.field, messageCode: v.messageCode, details: (v.messageArgs ?? []).map(String).join(' · ') }] : []))
+        setImpact(policyImpactFromResponse(result))
+      },
       onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
     })
   }
@@ -123,6 +132,7 @@ export function SoftwareSettingsPage() {
       { expectedRevision: draftRevision ?? settings.data.revision, changeReason: changeReason.trim(), config: configValue() },
       {
         onSuccess: (saved) => {
+          setImpact(null)
           setDraft(saved.config)
           setDraftRevision(saved.revision)
           toast.success(t('softwareSettings.saveSuccess'))
@@ -158,18 +168,37 @@ export function SoftwareSettingsPage() {
     return <p className="p-8 text-muted-foreground">{t('common.loading')}</p>
   }
 
-  const fieldRange = (key: keyof SoftwarePolicyConfigDto): [number, number] => {
+  const fieldRange = (key: keyof SoftwarePolicyConfigDto): [number, number | undefined] => {
     const limits = settings.data.deploymentLimits
-    const positive = (value: unknown) => typeof value === 'number' && value > 0 ? value : Number.MAX_SAFE_INTEGER
-    const maxima: Partial<Record<keyof SoftwarePolicyConfigDto, number>> = {
+    const positive = (value: unknown) => typeof value === 'number' && value > 0 ? value : undefined
+    const minimum = (...values: (number | undefined)[]) => {
+      const known = values.filter((value): value is number => value != null)
+      return known.length > 0 ? Math.min(...known) : undefined
+    }
+    const maxima: Partial<Record<keyof SoftwarePolicyConfigDto, number | undefined>> = {
       maxActiveUploadsPerAdmin: 100, maxConcurrentInspectionsPerWorker: 16,
       inspectionMaxExtractedEntries: 1000000, maxAutoInspectionAttempts: 10,
-      maxPackageBytes: positive(draft.totalQuotaBytes),
-      chunkSizeBytes: Math.min(positive(limits.proxyMaxBodyBytes), positive(draft.maxPackageBytes)),
+      uploadIdleTimeoutMinutes: 2147483647, downloadSessionIdleTimeoutMinutes: 2147483647,
+      failedTempRetentionHours: 2147483647, cleanupScanIntervalMinutes: 2147483647,
+      inspectionTotalTimeoutSeconds: 2147483647,
+      maxPackageBytes: minimum(positive(draft.totalQuotaBytes), positive(draft.chunkSizeBytes) == null ? undefined : Number(draft.chunkSizeBytes) * 10000),
+      chunkSizeBytes: minimum(positive(limits.proxyMaxBodyBytes), positive(draft.maxPackageBytes), nodeCapabilities.commonRequestBodyLimitBytes ?? settings.data.config.chunkSizeBytes),
       inspectionSoftMemoryLimitBytes: positive(limits.workerAvailableMemoryBytes),
-      inspectionSubprocessTimeoutSeconds: positive(draft.inspectionTotalTimeoutSeconds),
+      inspectionSubprocessTimeoutSeconds: minimum(2147483647, positive(draft.inspectionTotalTimeoutSeconds)),
     }
-    return [key === 'chunkSizeBytes' ? 5242880 : 1, maxima[key] ?? Number.MAX_SAFE_INTEGER]
+    const min = key === 'chunkSizeBytes' ? 5242880 : key === 'maxPackageBytes' ? positive(draft.chunkSizeBytes) ?? 1 : key === 'totalQuotaBytes' ? positive(draft.maxPackageBytes) ?? 1 : 1
+    return [min, maxima[key]]
+  }
+  const rangeText = (field: PolicyField) => {
+    const [min, max] = fieldRange(field.key)
+    const format = (value: number) => field.scale ? value < 1048576 ? `${value.toLocaleString(i18n.language)} B` : value < 1073741824 ? `${(value / 1048576).toLocaleString(i18n.language)} MiB` : `${(value / 1073741824).toLocaleString(i18n.language)} GiB` : `${value.toLocaleString(i18n.language)} ${t(`softwareSettings.units.${field.unitKey}`)}`
+    return max == null ? t('softwareSettings.minimumRange', { min: format(min) }) : t('softwareSettings.allowedRange', { min: format(min), max: format(max) })
+  }
+  const groups: Partial<Record<keyof SoftwarePolicyConfigDto, string>> = {
+    maxPackageBytes: 'softwareSettings.groupUpload',
+    failedTempRetentionHours: 'softwareSettings.groupCleanup',
+    maxConcurrentInspectionsPerWorker: 'softwareSettings.groupInspection',
+    downloadSessionIdleTimeoutMinutes: 'softwareSettings.groupDownload',
   }
 
   const conflict = (update.error instanceof ApiError && update.error.status === 409) || (rollback.error instanceof ApiError && rollback.error.status === 409)
@@ -187,7 +216,7 @@ export function SoftwareSettingsPage() {
 
       {!canEdit ? <p className="text-sm text-muted-foreground">{t('softwareSettings.readOnly')}</p> : null}
       {canEdit && draftRevision !== settings.data.revision ? <Button variant="outline" onClick={() => {
-        setDraft(settings.data!.config); setDraftRevision(settings.data!.revision); setViolations([])
+        setDraft(settings.data!.config); setDraftRevision(settings.data!.revision); setViolations([]); setImpact(null)
       }}>{t('softwareSettings.refreshDraft')}</Button> : null}
       {conflict ? (
         <Card className="border-destructive p-3 text-sm text-destructive">
@@ -195,11 +224,15 @@ export function SoftwareSettingsPage() {
         </Card>
       ) : null}
 
+      <SoftwareSettingsImpact value={impact ?? policyImpactFromResponse(settings.data)} preview={impact != null} />
+      <SoftwareNodeHealth />
       <SoftwareInspectorHealth />
       <Card className="space-y-4 p-4">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {POLICY_FIELDS.map((field) => (
-            <div key={field.key} className="space-y-1">
+            <Fragment key={field.key}>
+            {groups[field.key] ? <h2 className="col-span-full mt-2 font-semibold">{t(groups[field.key]!)}</h2> : null}
+            <div className="space-y-1">
               <Label htmlFor={`software-policy-${field.key}`}>
                 {t(`softwareSettings.fields.${field.key}`)}
               </Label>
@@ -207,7 +240,7 @@ export function SoftwareSettingsPage() {
                 id={`software-policy-${field.key}`}
                 type="number"
                 min={fieldRange(field.key)[0] / (field.scale ?? 1)}
-                max={fieldRange(field.key)[1] / (field.scale ?? 1)}
+                max={fieldRange(field.key)[1] == null ? undefined : fieldRange(field.key)[1]! / (field.scale ?? 1)}
                 step={field.scale ? "any" : 1}
                 readOnly={!canEdit}
                 value={draft[field.key] === '' ? '' : Number(draft[field.key]) / (field.scale ?? 1)}
@@ -216,16 +249,17 @@ export function SoftwareSettingsPage() {
               <p className="text-xs text-muted-foreground">
                 {field.scale ? field.unitKey : t(`softwareSettings.units.${field.unitKey}`)} · {t('softwareSettings.defaultValue', { value: DEFAULTS[field.key] / (field.scale ?? 1) })}
               </p>
-              <p className="text-xs text-muted-foreground">{t('softwareSettings.allowedRange', { min: fieldRange(field.key)[0] / (field.scale ?? 1), max: fieldRange(field.key)[1] / (field.scale ?? 1) })} {t('softwareSettings.serverValidated')}</p>
+              <p className="text-xs text-muted-foreground">{rangeText(field)} {t('softwareSettings.serverValidated')}</p>
               <p className="text-xs text-muted-foreground">{t(field.key === 'totalQuotaBytes' ? 'softwareSettings.immediateQuota' : field.key === 'cleanupScanIntervalMinutes' ? 'softwareSettings.nextCleanup' : 'softwareSettings.newTasks')}</p>
               {violations
                 .filter((violation) => violation.field === field.key)
                 .map((violation) => (
                   <p key={violation.messageCode} className="text-xs text-destructive">
-                    {t(violation.messageCode)}
+                    {t(violation.messageCode)} {violation.details}
                   </p>
                 ))}
             </div>
+            </Fragment>
           ))}
         </div>
 
