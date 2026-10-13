@@ -17,6 +17,7 @@ third-party packages.
 2. `GET .../tasks/{id}/content` — stream the package bytes into a temp file.
 3. Run basic validation and metadata extraction with fixed-argument
    subprocess tools under the claim-time policy snapshot:
+   - ZIP/TAR.GZ/TAR.XZ → bounded member/CRC validation; metadata stays manual
    - MSI → `msiinfo export <file> Property` (ProductVersion/ProductName/…)
    - DEB → bounded `ar` walk, then `dpkg-deb -f <file>`
    - RPM → `rpm -qp --qf <template> <file>`
@@ -60,5 +61,14 @@ memory, read-only root filesystem (scratch lives in tmpfs `/tmp`).
 cd inspector && python -m pytest tests/ -q
 ```
 
-The suite uses crafted binary fixtures only; no external tools are needed to
-run it.
+The Linux suite builds real MSI/DEB/RPM fixtures with msibuild, dpkg-deb and
+rpmbuild; install msitools, dpkg, rpm and pytest. Windows runs the portable
+parser tests and skips Linux fixture tests.
+
+Every Linux attempt runs in a spawned process with claim-time RLIMIT_AS/CPU
+ceilings. A parent wall deadline includes download, kills the entire attempt
+process group, and stops lease heartbeats. Non-POSIX workers fail closed.
+Metadata command output is capped at 1 MiB and PE resource reads at 16 MiB
+(or the smaller dynamic extraction limit). Sixteen lightweight pollers share
+one worker ID; database admission enforces the dynamic concurrency limit.
+Changes affect new claims while active claims retain their policy snapshot.

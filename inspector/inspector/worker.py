@@ -9,16 +9,15 @@ the result, so nothing is retried for that attempt.
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
-import threading
 import time
 from datetime import datetime, timezone
 from typing import Callable
 
 from .backend_client import BackendClient, ClaimedTask, StaleLeaseError
 from .config import WorkerConfig
-from .parsers import ParseContext, inspect
 from .isolation import isolated_attempt
 
 
@@ -54,7 +53,8 @@ def _process_claimed(client: BackendClient, config: WorkerConfig,
 def run_forever(config: WorkerConfig, client: BackendClient | None = None,
                 once: Callable[[], bool] | None = None) -> None:
     client = client or BackendClient(config.base_url, config.token)
-    loop = once or (lambda: process_once(client, config))
+    loop = once or (lambda: process_once(
+        client, config, lambda: tempfile.mkdtemp(dir=config.work_dir)))
     while True:
         try:
             worked = loop()
@@ -67,8 +67,15 @@ def run_forever(config: WorkerConfig, client: BackendClient | None = None,
 
 def main() -> None:
     config = WorkerConfig.from_env()
+    os.makedirs(config.work_dir, exist_ok=True)
     print(f"inspector worker {config.worker_id} starting against {config.base_url}", flush=True)
-    run_forever(config)
+    # Lightweight admission pollers; backend atomically enforces the current
+    # dynamic per-worker limit (1..16) without stopping active attempts.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=16) as slots:
+        futures = [slots.submit(run_forever, config) for _ in range(16)]
+        for future in futures:
+            future.result()
 
 
 if __name__ == "__main__":

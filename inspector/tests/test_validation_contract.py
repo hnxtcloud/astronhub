@@ -127,7 +127,8 @@ def test_real_rpm_preserves_release_epoch_architecture(tmp_path):
     assert result.raw_version_fields == {'Name':'fixture', 'Version':'2.4.1', 'Release':'3.el9', 'Epoch':'1', 'Arch':'noarch'}
 
 @pytest.mark.skipif(__import__('os').name != 'posix', reason='Linux resource isolation')
-def test_attempt_wall_deadline_stops_slow_download(tmp_path):
+@pytest.mark.parametrize('failure', ['deadline', 'memory'])
+def test_attempt_limits_stop_download(tmp_path, failure):
     import time
     from inspector.worker import process_once
     from inspector.backend_client import ClaimedTask
@@ -137,6 +138,8 @@ def test_attempt_wall_deadline_stops_slow_download(tmp_path):
         def claim(self, worker_id):
             return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 1, 1, 512*1024*1024, 1024, 10, '')
         def download_content(self, *args, **kwargs):
+            if failure == 'memory':
+                bytearray(1024 * 1024 * 1024)
             time.sleep(10)
         def submit_result(self, *args, **kwargs):
             self.result = kwargs
@@ -144,4 +147,31 @@ def test_attempt_wall_deadline_stops_slow_download(tmp_path):
     start = time.monotonic()
     process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=60, download_timeout_seconds=30))
     assert time.monotonic() - start < 5
-    assert client.result['error_code'] == 'validation.totalTimeout'
+    assert client.result['error_code'] == ('validation.totalTimeout' if failure == 'deadline' else 'validation.memoryLimit')
+
+@pytest.mark.parametrize('fmt', ['ZIP', 'TAR_GZ', 'TAR_XZ'])
+def test_archive_expansion_limit_is_basic_failure(tmp_path, fmt):
+    path = tmp_path / 'package'
+    if fmt == 'ZIP':
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('large', b'0' * 4096)
+    else:
+        with tarfile.open(path, 'w:gz' if fmt == 'TAR_GZ' else 'w:xz') as archive:
+            entry = tarfile.TarInfo('large')
+            entry.size = 4096
+            archive.addfile(entry, io.BytesIO(b'0' * 4096))
+    result = inspect(fmt, ParseContext(str(path), 5, 1024, 10))
+    assert result.outcome == 'BASIC_FAILED'
+    assert result.error_code == 'validation.packageTooLarge'
+
+@pytest.mark.parametrize('fmt', ['TAR_GZ', 'TAR_XZ'])
+def test_compressed_archive_footer_corruption_is_rejected(tmp_path, fmt):
+    path = tmp_path / 'package'
+    with tarfile.open(path, 'w:gz' if fmt == 'TAR_GZ' else 'w:xz') as archive:
+        entry = tarfile.TarInfo('file')
+        entry.size = 5
+        archive.addfile(entry, io.BytesIO(b'hello'))
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0x80
+    path.write_bytes(data)
+    assert inspect(fmt, ParseContext(str(path), 5, 1024, 10)).outcome == 'BASIC_FAILED'

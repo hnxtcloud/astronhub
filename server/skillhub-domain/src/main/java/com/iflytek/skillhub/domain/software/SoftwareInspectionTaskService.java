@@ -67,13 +67,22 @@ public class SoftwareInspectionTaskService {
     /** Claims one due task for a worker; returns null when nothing is due. */
     @Transactional
     public ClaimedTask claim(String workerId, Instant now) {
+        SoftwarePolicySnapshot policy = policyService.requireActiveForAdmission();
+        if (taskRepository.countActiveLeases(workerId, now)
+                >= policy.config().maxConcurrentInspectionsPerWorker()) {
+            return null;
+        }
         List<SoftwareInspectionTask> due = taskRepository.findClaimable(1, now);
         if (due.isEmpty()) {
             return null;
         }
         SoftwareInspectionTask task = due.getFirst();
+        if (task.getStatus() == SoftwareInspectionTaskStatus.LEASED) {
+            attemptRepository.save(new SoftwareInspectionAttempt(task.getId(), task.getAttemptCount(),
+                    triggerFor(task), SoftwareInspectionOutcome.INFRA_FAILED,
+                    "error.software.inspection.leaseExpired", null, null, null, null, now));
+        }
         String token = UUID.randomUUID().toString();
-        SoftwarePolicySnapshot policy = policyService.requireActive();
         task.claim(workerId, token, policy, now, now.plus(LEASE_DURATION));
         taskRepository.save(task);
         return new ClaimedTask(task.getId(), task.getPackageRevisionId(), task.getAttemptCount(), token,
@@ -87,7 +96,8 @@ public class SoftwareInspectionTaskService {
     @Transactional
     public Instant heartbeat(Long taskId, String workerId, String attemptToken) {
         SoftwareInspectionTask task = requireTask(taskId);
-        if (!task.holdsLease(workerId, attemptToken)) {
+        if (!task.holdsLease(workerId, attemptToken) || task.getLeaseExpiresAt() == null
+                || !task.getLeaseExpiresAt().isAfter(Instant.now())) {
             throw new DomainConflictException("error.software.inspection.leaseStale", taskId);
         }
         Instant leaseExpiresAt = Instant.now().plus(LEASE_DURATION);
@@ -101,7 +111,8 @@ public class SoftwareInspectionTaskService {
     public SubmissionReceipt submitResult(Long taskId, String workerId, String attemptToken,
                                           ResultSubmission submission) {
         SoftwareInspectionTask task = requireTask(taskId);
-        if (!task.holdsLease(workerId, attemptToken)) {
+        if (!task.holdsLease(workerId, attemptToken) || task.getLeaseExpiresAt() == null
+                || !task.getLeaseExpiresAt().isAfter(Instant.now())) {
             throw new DomainConflictException("error.software.inspection.leaseStale", taskId);
         }
         int attemptNo = task.getAttemptCount();
@@ -162,7 +173,7 @@ public class SoftwareInspectionTaskService {
     }
 
     public List<SoftwareInspectionAttempt> attemptsOf(Long taskId) {
-        return attemptRepository.findByTaskIdOrderById(requireTask(taskId).getId());
+        return attemptRepository.findByTaskIdOrderById(getTask(taskId).getId());
     }
 
     private void requireErrorCodeFor(ResultSubmission submission, Instant now) {
@@ -210,7 +221,8 @@ public class SoftwareInspectionTaskService {
     }
 
     private SoftwareInspectionTask requireTask(Long taskId) {
-        return getTask(taskId);
+        return taskRepository.findByIdForUpdate(taskId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.inspection.taskNotFound", taskId));
     }
 
     /** A task handed to a worker, with the claim-time policy snapshot. */

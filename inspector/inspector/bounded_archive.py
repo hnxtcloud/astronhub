@@ -113,6 +113,8 @@ def validate_archive(path: str, fmt: str, *, max_members: int, max_total_bytes: 
     import tarfile
     import zipfile
     import stat
+    import gzip
+    import lzma
     total = 0
     count = 0
     def consume(stream):
@@ -136,15 +138,32 @@ def validate_archive(path: str, fmt: str, *, max_members: int, max_total_bytes: 
                     with archive.open(member) as stream:
                         consume(stream)
         else:
-            with tarfile.open(path, 'r|gz' if fmt == 'TAR_GZ' else 'r|xz') as archive:
-                for member in archive:
-                    count += 1
-                    if count > max_members:
-                        _reject('validation.tooManyMembers')
-                    if not _safe_member_name(member.name) or not (member.isfile() or member.isdir()):
-                        _reject('validation.pathTraversal')
-                    if member.isfile():
-                        with archive.extractfile(member) as stream:
-                            consume(stream)
-    except (tarfile.TarError, zipfile.BadZipFile, EOFError, ValueError, RuntimeError, OSError) as ex:
+            opener = gzip.open if fmt == 'TAR_GZ' else lzma.open
+            with opener(path, 'rb') as compressed:
+                class LimitedReader:
+                    consumed = 0
+                    limit = max_total_bytes + max_members * 1024 + 10240
+                    def read(self, size=-1):
+                        data = compressed.read(min(size if size >= 0 else 65536,
+                                                   self.limit - self.consumed + 1))
+                        self.consumed += len(data)
+                        if self.consumed > self.limit:
+                            _reject('validation.packageTooLarge')
+                        return data
+                stream = LimitedReader()
+                with tarfile.open(fileobj=stream, mode='r|') as archive:
+                    for member in archive:
+                        count += 1
+                        if count > max_members:
+                            _reject('validation.tooManyMembers')
+                        if not _safe_member_name(member.name) or not (member.isfile() or member.isdir()):
+                            _reject('validation.pathTraversal')
+                        if member.isfile():
+                            with archive.extractfile(member) as content:
+                                consume(content)
+                # tar terminators occur before the compression footer. Drain
+                # bounded remaining bytes to verify gzip CRC/ISIZE and xz checks.
+                while stream.read(65536):
+                    pass
+    except (tarfile.TarError, zipfile.BadZipFile, EOFError, ValueError, RuntimeError, OSError, lzma.LZMAError) as ex:
         raise BasicValidationError('validation.malformedArchive') from ex
