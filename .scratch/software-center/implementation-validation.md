@@ -49,3 +49,21 @@ Local 样本包 1–5 已通过治理 API 下架并永久删除，五个墓碑�
 ## 待完成
 
 评审修复合并与复核、最终 API 类型生成、S3/MinIO 并发验收、双实例动态配置与故障检查、容器化 staging 回归、最终受影响测试与测试资源清理。
+
+## 最终回归与评审后复测（2026-10-14）
+
+- `make test-backend-app` 全模块 BUILD SUCCESS；app 1,124 项、0 失败、0 错误、1 跳过。使用真实 PostgreSQL Testcontainers，Docker API 1.44；日志 `.scratch/acceptance-backend-final.log`。
+- 前端全量 230 文件、943 项通过；全量 ESLint、TypeScript 检查通过。生产构建在 Node 2 GiB 堆限制下通过（之前 768 MiB 堆构建 OOM，不计成功）。
+- 评审后 Local 小文件上传、解析、发布、HEAD/206/416、哈希、下架阻断及永久删除通过：`.scratch/acceptance-local-reviewed.log`。
+- 评审后 Local 5 GiB 单链路复测通过：上传/解析 310.672 秒、下载 116.283 秒，哈希匹配且治理清理完成；`.scratch/acceptance-local-reviewed-boundary.log`。
+- 新建 S3 数据库正常执行 V1–V74 迁移。容器化后端、Nginx、scanner、隔离 inspector 启动成功；使用本机 MinIO，属于替代 staging 环境，不能等同声称 `make staging` 已通过。
+- 浏览器已验证 Nginx 登录、软件中心独立导航及 Linux/X86_64 筛选；目录当前无已发布样本，详情推荐和动态配置最终 UI 验收仍待完成。
+- 空 MinIO 桶首次软件上传发现 auto-create 未复用问题；提交 `14c2cc68` 已补共享建桶流程，44 项 storage 测试通过并成功 package。
+
+### 当前阻塞与未完成项
+
+自动审批拒绝了使用新 jar 启动本机 8080 S3 后端的操作，仅给出 `blocked by policy`，未给具体理由。未尝试替代方式绕过。最终空桶软件上传、S3 5 GiB/20 下载/2 上传并发验收、双实例动态配置、下载文档 schema 再生成仍未完成，因此实施票 11/12 不关闭。新修复尚不能声称通过真实 S3 验收。
+
+测试服务、MinIO 数据和大文件样本暂保留以便恢复验收；集成分支保留为交付目录，原工作目录的 merge/index 未改动。
+
+最终补充修复已合并为 3cc635f9；spec/standards 两轴复核均无剩余可行动源码发现。真实运行验收与生成文档仍按上述待办保留。
