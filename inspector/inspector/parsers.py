@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import struct
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from typing import Callable
 
 from .bounded_archive import (
     BasicValidationError,
     validate_deb_ar,
+    validate_archive,
     validate_pe_structure,
 )
 
@@ -43,8 +45,38 @@ class ParseContext:
 
 def _run(context: ParseContext, argv: list[str]) -> str:
     try:
-        completed = context.runner(
-            argv, capture_output=True, text=True, timeout=context.subprocess_timeout_seconds)
+        if context.runner is subprocess.run:
+            process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            output = bytearray()
+            exceeded = threading.Event()
+            def drain():
+                while True:
+                    chunk = process.stdout.read(4096)
+                    if not chunk:
+                        break
+                    if len(output) + len(chunk) > min(context.max_extracted_bytes, 1024 * 1024):
+                        exceeded.set()
+                        process.kill()
+                        break
+                    output.extend(chunk)
+            reader = threading.Thread(target=drain, daemon=True)
+            reader.start()
+            try:
+                process.wait(timeout=context.subprocess_timeout_seconds)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+            finally:
+                reader.join(timeout=2)
+                process.stdout.close()
+            if exceeded.is_set():
+                raise BasicValidationError("validation.metadataTooLarge")
+            completed = subprocess.CompletedProcess(argv, process.returncode,
+                                                    output.decode("utf-8", errors="replace"), "")
+        else:
+            completed = context.runner(
+                argv, capture_output=True, text=True, timeout=context.subprocess_timeout_seconds)
     except subprocess.TimeoutExpired as ex:
         raise BasicValidationError("validation.subprocessTimeout") from ex
     if completed.returncode != 0:
@@ -78,10 +110,21 @@ def _require(fields: dict[str, str], *names: str) -> dict[str, str]:
     return extracted
 
 
+def _validate_with_tool(context: ParseContext, magic: bytes, argv: list[str]) -> None:
+    with open(context.path, "rb") as package:
+        if package.read(len(magic)) != magic:
+            raise BasicValidationError("validation.formatMismatch")
+    try:
+        _run(context, argv)
+    except _ToolError as ex:
+        raise BasicValidationError("validation.invalidContainer") from ex
+
+
 def inspect_msi(context: ParseContext) -> InspectionVerdict:
-    # msiinfo export prints "key: value" lines from the Property table.
+    _validate_with_tool(context, bytes.fromhex("d0cf11e0a1b11ae1"),
+                        ["msiinfo", "tables", context.path])
     output = _run(context, ["msiinfo", "export", context.path, "Property"])
-    fields = _parse_key_blocks(output)
+    fields = dict(line.split("\t", 1) for line in output.splitlines()[3:] if "\t" in line)
     return InspectionVerdict(
         outcome="SUCCEEDED",
         raw_version_fields=_require(fields, "ProductVersion", "ProductName", "Manufacturer"),
@@ -95,6 +138,10 @@ def inspect_deb(context: ParseContext) -> InspectionVerdict:
         context.path,
         max_members=context.max_extracted_entries,
         max_total_bytes=context.max_extracted_bytes)
+    try:
+        _run(context, ["dpkg-deb", "--contents", context.path])
+    except _ToolError as ex:
+        raise BasicValidationError("validation.invalidContainer") from ex
     output = _run(context, ["dpkg-deb", "-f", context.path])
     fields = _parse_key_blocks(output)
     return InspectionVerdict(
@@ -106,6 +153,8 @@ def inspect_deb(context: ParseContext) -> InspectionVerdict:
 
 
 def inspect_rpm(context: ParseContext) -> InspectionVerdict:
+    _validate_with_tool(context, bytes.fromhex("edabeedb"),
+                        ["rpm", "--checksig", "--nosignature", context.path])
     query_format = "%{NAME}\\n%{VERSION}\\n%{RELEASE}\\n%{ARCH}\\n%{EPOCH}\\n"
     output = _run(context, ["rpm", "-qp", "--qf", query_format, context.path])
     lines = [line.strip() for line in output.splitlines() if line.strip()]
@@ -125,7 +174,7 @@ def inspect_rpm(context: ParseContext) -> InspectionVerdict:
 def inspect_exe(context: ParseContext) -> InspectionVerdict:
     validate_pe_structure(context.path)
     try:
-        fields = _parse_version_resource(context.path)
+        fields = _parse_version_resource(context.path, context.max_extracted_bytes)
     except _ToolError:
         # structurally valid PE but no parsable version resource: administrators
         # fill the metadata in manually
@@ -138,23 +187,30 @@ def inspect_exe(context: ParseContext) -> InspectionVerdict:
     )
 
 
-def _parse_version_resource(path: str) -> dict[str, str]:
+def _parse_version_resource(path: str, max_bytes: int) -> dict[str, str]:
     """Minimal walk to the VS_VERSIONINFO StringTable of a PE file."""
     wanted = {"ProductName", "ProductVersion", "FileVersion", "CompanyName"}
     found: dict[str, str] = {}
     with open(path, "rb") as exe:
-        blob = exe.read()
-    (pe_offset,) = struct.unpack_from("<I", blob, 0x3C)
-    (section_count,) = struct.unpack_from("<H", blob, pe_offset + 6)
-    (optional_size,) = struct.unpack_from("<H", blob, pe_offset + 20)
-    section_table = pe_offset + 24 + optional_size
-    for index in range(section_count):
-        base = section_table + 40 * index
-        name = blob[base:base + 8].rstrip(b"\x00")
-        if name != b".rsrc":
-            continue
-        raw_size, raw_pointer = struct.unpack_from("<II", blob, base + 16)
-        resource = blob[raw_pointer:raw_pointer + raw_size]
+        exe.seek(0x3C)
+        (pe_offset,) = struct.unpack("<I", exe.read(4))
+        exe.seek(pe_offset + 6)
+        (section_count,) = struct.unpack("<H", exe.read(2))
+        exe.seek(pe_offset + 20)
+        (optional_size,) = struct.unpack("<H", exe.read(2))
+        section_table = pe_offset + 24 + optional_size
+        resource = b""
+        for index in range(section_count):
+            exe.seek(section_table + 40 * index)
+            entry = exe.read(40)
+            if entry[:8].rstrip(b"\x00") != b".rsrc":
+                continue
+            raw_size, raw_pointer = struct.unpack_from("<II", entry, 16)
+            if raw_size > min(max_bytes, 16 * 1024 * 1024):
+                raise BasicValidationError("validation.metadataTooLarge")
+            exe.seek(raw_pointer)
+            resource = exe.read(raw_size)
+            break
         # scan for UTF-16 key names of the version StringTable
         for key in wanted:
             needle = key.encode("utf-16-le")
@@ -182,9 +238,7 @@ def _parse_version_resource(path: str) -> dict[str, str]:
 
 def _tool_version(context: ParseContext, tool: str) -> str | None:
     try:
-        completed = context.runner(
-            [tool, "--version"], capture_output=True, text=True, timeout=15)
-        first = (completed.stdout or completed.stderr).strip().splitlines()
+        first = _run(context, [tool, "--version"]).strip().splitlines()
         return first[0][:64] if first else None
     except Exception:
         return None
@@ -199,6 +253,13 @@ INSPECTORS = {
 
 
 def inspect(fmt: str, context: ParseContext) -> InspectionVerdict:
+    if fmt in ("ZIP", "TAR_GZ", "TAR_XZ"):
+        try:
+            validate_archive(context.path, fmt, max_members=context.max_extracted_entries,
+                             max_total_bytes=context.max_extracted_bytes)
+            return InspectionVerdict(outcome="METADATA_FAILED", error_code="parser.manualMetadataRequired")
+        except BasicValidationError as ex:
+            return InspectionVerdict(outcome="BASIC_FAILED", error_code=ex.error_code)
     inspector = INSPECTORS.get(fmt)
     if inspector is None:
         return InspectionVerdict(
@@ -207,6 +268,8 @@ def inspect(fmt: str, context: ParseContext) -> InspectionVerdict:
         return inspector(context)
     except BasicValidationError as ex:
         return InspectionVerdict(outcome="BASIC_FAILED", error_code=ex.error_code)
+    except (struct.error, EOFError, ValueError):
+        return InspectionVerdict(outcome="BASIC_FAILED", error_code="validation.malformedContainer")
     except _ToolError:
         return InspectionVerdict(outcome="METADATA_FAILED", error_code="parser.extractionFailed")
     except FileNotFoundError:

@@ -84,7 +84,10 @@ public class SoftwarePackageService {
                     revision.getStatus(), revision.getStatus());
         }
         if (!revision.isConfirmed()) {
-            inspectionTaskRepository.findByPackageRevisionId(packageId).ifPresent(task -> {
+            var task = inspectionTaskRepository.findByPackageRevisionId(packageId)
+                    .orElseThrow(() -> new DomainConflictException(
+                            "error.software.package.inspectionIncomplete", packageId));
+            {
                 switch (task.getStatus()) {
                     case BASIC_FAILED ->
                             throw new DomainConflictException("error.software.package.inspectionFailed", packageId);
@@ -101,7 +104,7 @@ public class SoftwarePackageService {
                         // extraction complete; confirmation may proceed
                     }
                 }
-            });
+            }
         }
         if (rawVersionFieldsJson != null) {
             revision.fillInRawVersionFields(rawVersionFieldsJson);

@@ -56,6 +56,8 @@ def validate_deb_ar(path: str, *, max_members: int, max_total_bytes: int) -> Non
                 size = int(header[48:58].decode("ascii").strip())
             except ValueError:
                 _reject("validation.debBadHeader")
+            if size < 0 or header[58:60] != b"`\n" or deb.tell() + size + size % 2 > os.path.getsize(path):
+                _reject("validation.debTruncatedMember")
             name = header[0:16].decode("ascii", errors="replace").rstrip()
             if name.endswith("/"):
                 name = name[:-1]
@@ -104,3 +106,45 @@ def validate_pe_structure(path: str) -> None:
             virtual_size, virtual_address, raw_size, raw_pointer = struct.unpack("<IIII", exe.read(16))
             if raw_size and raw_pointer + raw_size > file_size:
                 _reject("validation.sectionOutOfRange")
+
+
+def validate_archive(path: str, fmt: str, *, max_members: int, max_total_bytes: int) -> None:
+    """Stream every member to verify checksums and truncation without extraction."""
+    import tarfile
+    import zipfile
+    import stat
+    total = 0
+    count = 0
+    def consume(stream):
+        nonlocal total
+        while True:
+            chunk = stream.read(min(65536, max_total_bytes - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_total_bytes:
+                _reject('validation.packageTooLarge')
+    try:
+        if fmt == 'ZIP':
+            with zipfile.ZipFile(path) as archive:
+                for member in archive.infolist():
+                    count += 1
+                    if count > max_members:
+                        _reject('validation.tooManyMembers')
+                    if not _safe_member_name(member.filename) or stat.S_ISLNK(member.external_attr >> 16):
+                        _reject('validation.pathTraversal')
+                    with archive.open(member) as stream:
+                        consume(stream)
+        else:
+            with tarfile.open(path, 'r|gz' if fmt == 'TAR_GZ' else 'r|xz') as archive:
+                for member in archive:
+                    count += 1
+                    if count > max_members:
+                        _reject('validation.tooManyMembers')
+                    if not _safe_member_name(member.name) or not (member.isfile() or member.isdir()):
+                        _reject('validation.pathTraversal')
+                    if member.isfile():
+                        with archive.extractfile(member) as stream:
+                            consume(stream)
+    except (tarfile.TarError, zipfile.BadZipFile, EOFError, ValueError, RuntimeError, OSError) as ex:
+        raise BasicValidationError('validation.malformedArchive') from ex

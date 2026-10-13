@@ -142,10 +142,10 @@ def test_pe_structure_rejects_non_pe(tmp_path):
 
 def test_msi_parser_uses_fixed_arguments_and_extracts_fields(tmp_path):
     package = tmp_path / "p.msi"
-    package.write_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 128)
-    runner = fake_runner(stdout="ProductVersion: 1.2.3\nProductName: App\nManufacturer: Acme\n")
+    package.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 128)
+    runner = fake_runner(stdout="Property\tValue\ns72\tl0\nProperty\tProperty\nProductVersion\t1.2.3\nProductName\tApp\nManufacturer\tAcme\n")
     verdict = inspect("MSI", ctx(package, runner))
-    assert runner.calls[0] == ["msiinfo", "export", str(package), "Property"]
+    assert ["msiinfo", "export", str(package), "Property"] in runner.calls
     assert verdict.outcome == "SUCCEEDED"
     assert verdict.raw_version_fields == {
         "ProductVersion": "1.2.3", "ProductName": "App", "Manufacturer": "Acme"}
@@ -157,7 +157,7 @@ def test_deb_parser_validates_then_extracts(tmp_path):
     package.write_bytes(ar_bytes([("control.tar.gz", 10)]))
     runner = fake_runner(stdout="Package: hello\nVersion: 2.0-1\nArchitecture: amd64\n")
     verdict = inspect("DEB", ctx(package, runner))
-    assert runner.calls[0] == ["dpkg-deb", "-f", str(package)]
+    assert ["dpkg-deb", "-f", str(package)] in runner.calls
     assert verdict.outcome == "SUCCEEDED"
     assert verdict.raw_version_fields["Version"] == "2.0-1"
 
@@ -175,7 +175,7 @@ def test_rpm_parser_maps_query_output(tmp_path):
     package.write_bytes(b"\xed\xab\xee\xdb" + b"\x00" * 128)
     runner = fake_runner(stdout="hello\n2.0\n1.fc40\nx86_64\n(none)\n")
     verdict = inspect("RPM", ctx(package, runner))
-    assert runner.calls[0][:3] == ["rpm", "-qp", "--qf"]
+    assert runner.calls[1][:3] == ["rpm", "-qp", "--qf"]
     assert verdict.raw_version_fields == {
         "Name": "hello", "Version": "2.0", "Release": "1.fc40", "Arch": "x86_64"}
     assert verdict.outcome == "SUCCEEDED"
@@ -209,7 +209,7 @@ def test_exe_with_version_strings_succeeds(tmp_path):
 
 def test_missing_tool_is_infra_failure(tmp_path):
     package = tmp_path / "p.msi"
-    package.write_bytes(bytes([0xD0, 0xCF, 0x11, 0xE0]) + bytes(64))
+    package.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + bytes(64))
 
     def run(argv, **kwargs):
         raise FileNotFoundError(argv[0])
@@ -226,14 +226,14 @@ def test_subprocess_timeout_is_basic_failure(tmp_path):
         raise subprocess.TimeoutExpired(cmd=argv, timeout=1)
 
     package = tmp_path / "p.msi"
-    package.write_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 64)
+    package.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 64)
     verdict = inspect("MSI", ctx(package, run))
     assert verdict.outcome == "BASIC_FAILED"
     assert verdict.error_code == "validation.subprocessTimeout"
 
 
 def test_unsupported_format_is_basic_failure(tmp_path):
-    verdict = inspect("ZIP", ctx(tmp_path / "p.zip", fake_runner()))
+    verdict = inspect("APPIMAGE", ctx(tmp_path / "p.zip", fake_runner()))
     assert verdict.outcome == "BASIC_FAILED"
     assert verdict.error_code == "validation.unsupportedFormat"
 
@@ -322,7 +322,7 @@ def test_worker_stale_lease_discards_work(monkeypatch, tmp_path):
                 task_id=1, package_revision_id=1, attempt_no=1, attempt_token="t",
                 object_key="k", format="MSI", policy_revision=1,
                 total_timeout_seconds=900, subprocess_timeout_seconds=60,
-                soft_memory_limit_bytes=512, max_extracted_bytes=1024,
+                soft_memory_limit_bytes=512 * 1024 * 1024, max_extracted_bytes=1024,
                 max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z")
 
         def download_content(self, task_id, path, timeout=None, max_bytes=None):
@@ -344,6 +344,7 @@ def test_worker_stale_lease_discards_work(monkeypatch, tmp_path):
     assert fake.submitted is False
 
 
+@pytest.mark.skipif(__import__("os").name != "posix", reason="Production worker requires Linux resource isolation")
 def test_worker_reports_success(monkeypatch, tmp_path):
     import inspector.parsers as parsers
 
@@ -356,7 +357,7 @@ def test_worker_reports_success(monkeypatch, tmp_path):
                 task_id=2, package_revision_id=2, attempt_no=1, attempt_token="t",
                 object_key="k", format="MSI", policy_revision=1,
                 total_timeout_seconds=900, subprocess_timeout_seconds=60,
-                soft_memory_limit_bytes=512, max_extracted_bytes=1024,
+                soft_memory_limit_bytes=512 * 1024 * 1024, max_extracted_bytes=1024,
                 max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z")
 
         def download_content(self, task_id, path, timeout=None, max_bytes=None):
@@ -369,7 +370,7 @@ def test_worker_reports_success(monkeypatch, tmp_path):
             self.result = kwargs
 
     monkeypatch.setattr(
-        worker, "inspect",
+        __import__("inspector.isolation", fromlist=["inspect"]), "inspect",
         lambda fmt, ctx: InspectionVerdict(outcome="SUCCEEDED", raw_version_fields={"v": "1"}))
     fake = FakeClient()
     config = type("C", (), {"worker_id": "w", "heartbeat_interval_seconds": 60,

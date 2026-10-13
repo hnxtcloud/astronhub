@@ -48,16 +48,12 @@ public class SoftwareInspectionTaskService {
     }
 
     /**
-     * Creates a task when an auto-inspected package revision lands. Manual
-     * formats (ZIP/TAR archives) are filled in by administrators and never get
-     * a task. Idempotent: a crash-recovery replay of the same revision reuses
+     * Creates a task for every package revision. Archive metadata is manual,
+     * but its structural validation must complete before confirmation. Idempotent: a crash-recovery replay of the same revision reuses
      * the existing task.
      */
     @Transactional
     public void createForRevision(SoftwarePackageRevision revision) {
-        if (!revision.getFormat().isAutoInspected()) {
-            return;
-        }
         if (taskRepository.findByPackageRevisionId(revision.getId()).isPresent()) {
             return;
         }

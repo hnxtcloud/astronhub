@@ -48,10 +48,7 @@ class SoftwareInspectionTaskServiceTest {
     }
 
     @Test
-    void createForRevision_skipsManualFormatsAndExistingTasks() {
-        service.createForRevision(revision(10L, SoftwarePackageFormat.ZIP));
-        verify(taskRepository, never()).save(any());
-
+    void createForRevision_skipsExistingTasks() {
         when(taskRepository.findByPackageRevisionId(11L))
                 .thenReturn(Optional.of(new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI)));
         service.createForRevision(revision(11L, SoftwarePackageFormat.MSI));
