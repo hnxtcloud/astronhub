@@ -2,9 +2,9 @@
 
 Parent: ../map.md
 Type: implementation
-Status: open
+Status: closed
 Assignee: /root/implement_policy_transfer
-Blocked by: 08
+Blocked by:
 Spec: ../spec.md
 
 ## Work
@@ -31,4 +31,4 @@ Worktree: `C:/Project/astronhub-impl-transfer`, branch `codex/software-policy-tr
 - Final retention/replay, transfer integration, policy, storage and controller regression: 72 tests passed. Quota overflow red reproduced an accepted reservation after signed-long overflow; subtraction-based admission fixed it and all 8 quota tests passed.
 - Commands: `mvn.cmd -f server/pom.xml -pl skillhub-app -am test -Dtest=SoftwareTransferIntegrationTest,SoftwarePolicyServiceTest,SoftwarePolicyValidatorTest,SoftwareUploadSessionServiceTest,S3SoftwareTransferStorageTest,LocalSoftwareTransferStorageTest,SoftwareUploadControllerTest,SoftwareSettingsControllerTest -Dsurefire.failIfNoSpecifiedTests=false`; separate same-module run with `-Dtest=SoftwareQuotaServiceTest`.
 
-Remaining verification before handoff: focused regression after integration merge. PostgreSQL V70/real Local+S3/full staging/large-file load acceptance belongs to integration ticket 12. Runtime backend-node capability registry and usage-impact preview belong to follow-on ticket 13; worker capability provider belongs to ticket 09. `SoftwarePolicyCapabilityValidator` is the common extension seam for update/rollback/preview. Dedicated upload/download audit coverage has been flagged to the parent for follow-up.
+Handoff verification: merged integration through `64b84499` (including inspector and UI); all 80 focused tests passed after the code merge. The final integration merge contained documentation only. `git diff --check` passed. PostgreSQL V70/real Local+S3/full staging/large-file load acceptance belongs to integration ticket 12. Runtime backend-node capability registry and usage-impact preview belong to follow-on ticket 13; worker capability provider belongs to ticket 09. `SoftwarePolicyCapabilityValidator` is the common extension seam for update/rollback/preview. Dedicated upload/download audit coverage belongs to ticket 14. Those follow-on acceptances remain open; this ticket's core patch is complete.
