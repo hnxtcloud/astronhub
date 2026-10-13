@@ -13,4 +13,6 @@ public interface SoftwarePolicyStateRepository {
     Optional<SoftwarePolicyState> findSingleton();
 
     SoftwarePolicyState requireSingleton();
+
+    Optional<SoftwarePolicyState> findLockedSingleton();
 }
