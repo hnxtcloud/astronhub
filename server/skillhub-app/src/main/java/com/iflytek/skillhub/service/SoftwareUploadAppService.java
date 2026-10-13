@@ -45,6 +45,7 @@ public class SoftwareUploadAppService {
     private final SoftwareTransferStorage transferStorage;
     private final Clock clock;
     private final SoftwareUploadReclamationService reclamation;
+    private final SoftwareTransferAuditService audit;
     private final com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService;
 
     public SoftwareUploadAppService(SoftwareUploadSessionService sessionService,
@@ -54,6 +55,7 @@ public class SoftwareUploadAppService {
                                     SoftwareTransferStorage transferStorage,
                                     Clock clock,
                                     SoftwareUploadReclamationService reclamation,
+                                    SoftwareTransferAuditService audit,
                                     com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService) {
         this.sessionService = sessionService;
         this.quotaService = quotaService;
@@ -62,6 +64,7 @@ public class SoftwareUploadAppService {
         this.transferStorage = transferStorage;
         this.clock = clock;
         this.reclamation = reclamation;
+        this.audit = audit;
         this.releaseService = releaseService;
     }
 
@@ -85,6 +88,10 @@ public class SoftwareUploadAppService {
         SoftwareUploadSession session = created.session();
         String storageRef = transferStorage.initiateUpload(objectKey);
         session.assignStorageSessionRef(storageRef);
+        audit.record(ownerUserId, "software.upload.create", "SOFTWARE_UPLOAD", session.getId(),
+                java.util.Map.of("applicationId", session.getApplicationId(), "releaseId", session.getReleaseId(),
+                        "byteSize", session.getExpectedByteSize(), "format", session.getFormat().name(),
+                        "policyRevision", session.getPolicyRevision()));
         return toSessionResponse(session);
     }
 
@@ -177,6 +184,8 @@ public class SoftwareUploadAppService {
         SoftwareUploadSession session = sessionService.cancel(sessionId, ownerUserId);
         transferStorage.abortUpload(session.getStorageSessionRef(), session.getObjectKey());
         quotaService.releaseReservation(session.getReservedBytes());
+        audit.record(ownerUserId, "software.upload.cancel", "SOFTWARE_UPLOAD", session.getId(),
+                java.util.Map.of("applicationId", session.getApplicationId(), "releasedBytes", session.getReservedBytes()));
         return toSessionResponse(session);
     }
 

@@ -25,17 +25,20 @@ public class SoftwareUploadCompletionService {
     private final SoftwareQuotaService quotaService;
     private final SoftwareUploadSessionService sessionService;
     private final SoftwareInspectionTaskService inspectionTaskService;
+    private final SoftwareTransferAuditService audit;
     private final com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage;
 
     public SoftwareUploadCompletionService(SoftwarePackageService packageService,
                                            SoftwareQuotaService quotaService,
                                            SoftwareUploadSessionService sessionService,
                                            SoftwareInspectionTaskService inspectionTaskService,
+                                           SoftwareTransferAuditService audit,
                                            com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage) {
         this.packageService = packageService;
         this.quotaService = quotaService;
         this.sessionService = sessionService;
         this.inspectionTaskService = inspectionTaskService;
+        this.audit = audit;
         this.storage = storage;
     }
 
@@ -90,6 +93,9 @@ public class SoftwareUploadCompletionService {
         quotaService.confirmReservation(session.getReservedBytes(), actualByteSize);
         sessionService.markCompleted(session.getId(), revision.getId());
         inspectionTaskService.createForRevision(revision);
+        audit.record(session.getOwnerUserId(), "software.upload.complete", "SOFTWARE_UPLOAD", session.getId(),
+                java.util.Map.of("packageRevisionId", revision.getId(), "sha256", sha256Hex,
+                        "byteSize", actualByteSize));
         return revision.getId();
     }
 }

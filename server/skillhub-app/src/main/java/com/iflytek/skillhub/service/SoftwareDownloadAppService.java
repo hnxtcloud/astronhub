@@ -8,6 +8,7 @@ import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Issues logical download sessions and exposes storage-backed reads for the
@@ -21,20 +22,27 @@ public class SoftwareDownloadAppService {
     private final SoftwareTransferStorage transferStorage;
     private final Clock clock;
     private final SoftwarePackageReadLeaseService readLeases;
+    private final SoftwareTransferAuditService audit;
 
     public SoftwareDownloadAppService(SoftwareDownloadSessionService sessionService,
                                       SoftwareTransferStorage transferStorage,
-                                      Clock clock, SoftwarePackageReadLeaseService readLeases) {
+                                      Clock clock, SoftwarePackageReadLeaseService readLeases,
+                                      SoftwareTransferAuditService audit) {
         this.sessionService = sessionService;
         this.transferStorage = transferStorage;
         this.clock = clock;
         this.readLeases = readLeases;
+        this.audit = audit;
     }
 
+    @Transactional
     public SoftwareDownloadSessionResponse createSession(Long packageRevisionId, String userId) {
         SoftwareDownloadSessionService.IssuedDownloadSession issued =
                 sessionService.createSession(packageRevisionId, userId, Instant.now(clock));
         SoftwareDownloadSession session = issued.session();
+        audit.record(userId, "software.download.start", "SOFTWARE_PACKAGE", packageRevisionId,
+                java.util.Map.of("downloadSessionId", session.getId(), "byteSize", issued.revision().getByteSize(),
+                        "sha256", issued.revision().getSha256()));
         return new SoftwareDownloadSessionResponse(session.getId(),
                 "/api/v1/software/downloads/" + session.getId(), session.getExpiresAt());
     }

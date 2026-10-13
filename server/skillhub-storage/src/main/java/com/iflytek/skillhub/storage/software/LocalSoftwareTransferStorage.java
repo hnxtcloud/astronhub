@@ -106,6 +106,23 @@ public class LocalSoftwareTransferStorage implements SoftwareTransferStorage {
     public CompleteResult completeUpload(String storageSessionId, String objectKey, List<Integer> orderedChunkNos) {
         Path target = resolveFinalPath(objectKey);
         try {
+            // Atomic rename may have succeeded before the database completion/audit
+            // transaction failed. The immutable target is then the recovery source;
+            // its chunks can already have been removed.
+            if (Files.isRegularFile(target)) {
+                MessageDigest digest = sha256();
+                long total = 0;
+                try (InputStream in = Files.newInputStream(target)) {
+                    byte[] buffer = new byte[MERGE_BUFFER_BYTES];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        digest.update(buffer, 0, read);
+                        total += read;
+                    }
+                }
+                deleteSessionDir(storageSessionId);
+                return new CompleteResult(total, HexFormat.of().formatHex(digest.digest()));
+            }
             Files.createDirectories(target.getParent());
             Path tmp = target.resolveSibling(target.getFileName() + ".merging");
             MessageDigest digest = sha256();
