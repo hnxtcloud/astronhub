@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import platform
 import time
+import threading
 import urllib.error
 import urllib.request
 import uuid
@@ -30,6 +31,7 @@ def main():
     parser.add_argument('--downloads', type=int, default=1)
     parser.add_argument('--inspection-timeout', type=int, default=1000)
     parser.add_argument('--label', default='local')
+    parser.add_argument('--coexist', action='store_true', help='Publish one seed, then repeat downloads while a second upload/inspection round runs')
     args = parser.parse_args()
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -86,7 +88,7 @@ def main():
         return {'packageId': package_id, 'appId': app['id'], 'previewFields': sorted(preview)}
     started = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.uploads) as pool:
-        packages = list(pool.map(upload, range(args.uploads)))
+        packages = list(pool.map(upload, range(1 if args.coexist else args.uploads)))
     upload_seconds = time.monotonic() - started
     package_id = packages[0]['packageId']
     session = api(f'/api/v1/software/packages/{package_id}/download-sessions', 'POST')
@@ -114,9 +116,25 @@ def main():
         assert result.hexdigest() == digest
         return {'seconds': time.monotonic() - begun, 'firstChunkSeconds': first_byte_seconds}
     started = time.monotonic()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.downloads) as pool:
-        downloads = list(pool.map(download, range(args.downloads)))
-    print(json.dumps({'label': args.label, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': time.monotonic() - started, 'transfers': downloads, 'packages': packages}, indent=2))
+    if args.coexist:
+        finished = threading.Event()
+        def repeat_download(index):
+            transfers = []
+            while not finished.is_set() or not transfers:
+                transfers.append(download(index))
+            return transfers
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.downloads + args.uploads) as pool:
+            readers = [pool.submit(repeat_download, index) for index in range(args.downloads)]
+            writers = [pool.submit(upload, index) for index in range(args.uploads)]
+            try:
+                packages.extend(writer.result() for writer in writers)
+            finally:
+                finished.set()
+            downloads = [transfer for reader in readers for transfer in reader.result()]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.downloads) as pool:
+            downloads = list(pool.map(download, range(args.downloads)))
+    print(json.dumps({'label': args.label, 'coexist': args.coexist, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': time.monotonic() - started, 'transfers': downloads, 'packages': packages}, indent=2))
 
 
 if __name__ == '__main__':
