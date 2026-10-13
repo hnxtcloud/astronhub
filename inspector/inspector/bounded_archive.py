@@ -93,10 +93,14 @@ def validate_pe_structure(path: str) -> None:
         # symbol table(4) + symbols(4) + optional header size(2) + flags(2)
         exe.seek(2, os.SEEK_CUR)
         (section_count,) = struct.unpack("<H", exe.read(2))
-        if section_count > 96:
+        if section_count < 1 or section_count > 96:
             _reject("validation.tooManySections")
         exe.seek(12, os.SEEK_CUR)
         (optional_header_size,) = struct.unpack("<H", exe.read(2))
+        exe.seek(pe_offset + 24)
+        (optional_magic,) = struct.unpack("<H", exe.read(2))
+        if optional_magic not in (0x10B, 0x20B) or optional_header_size < (96 if optional_magic == 0x10B else 112):
+            _reject("validation.notPeBinary")
         section_table = pe_offset + 4 + 20 + optional_header_size
         file_size = os.path.getsize(path)
         if section_table + 40 * section_count > file_size:

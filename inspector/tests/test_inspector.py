@@ -39,7 +39,7 @@ def pe_bytes(section_count: int = 2, sections_outside: bool = False) -> bytes:
     blob += b"\x00" * 12                 # timestamp, symtab, nsyms
     blob += struct.pack("<H", 224)       # optional header size
     blob += struct.pack("<H", 0x22)      # characteristics
-    blob += b"\x00" * 224                # optional header
+    blob += struct.pack("<H", 0x20B) + b"\x00" * 222  # PE32+ optional header
     for i in range(section_count):
         raw_pointer = 0x2000
         raw_size = 0x10

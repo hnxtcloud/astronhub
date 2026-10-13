@@ -13,12 +13,17 @@ import os
 import shutil
 import tempfile
 import time
+import threading
 from datetime import datetime, timezone
 from typing import Callable
 
 from .backend_client import BackendClient, ClaimedTask, StaleLeaseError
 from .config import WorkerConfig
 from .isolation import isolated_attempt
+from .parsers import InspectionVerdict
+
+_MEMORY_LOCK = threading.Lock()
+_RESERVED_MEMORY = 0
 
 
 def process_once(client: BackendClient, config: WorkerConfig,
@@ -41,7 +46,19 @@ def process_once(client: BackendClient, config: WorkerConfig,
 def _process_claimed(client: BackendClient, config: WorkerConfig,
                      claimed: ClaimedTask, work_dir: str) -> None:
     started_at = datetime.now(timezone.utc)
-    verdict = isolated_attempt(client, config, claimed, work_dir)
+    global _RESERVED_MEMORY
+    with _MEMORY_LOCK:
+        admitted = claimed.soft_memory_limit_bytes <= getattr(config, 'memory_limit_bytes', 512 * 1024 * 1024) - _RESERVED_MEMORY
+        if admitted:
+            _RESERVED_MEMORY += claimed.soft_memory_limit_bytes
+    if admitted:
+        try:
+            verdict = isolated_attempt(client, config, claimed, work_dir)
+        finally:
+            with _MEMORY_LOCK:
+                _RESERVED_MEMORY -= claimed.soft_memory_limit_bytes
+    else:
+        verdict = InspectionVerdict('INFRA_FAILED', 'worker.insufficientDeclaredMemory')
     client.submit_result(
         claimed.task_id, config.worker_id, claimed.attempt_token,
         outcome=verdict.outcome, error_code=verdict.error_code,
@@ -69,11 +86,25 @@ def main() -> None:
     config = WorkerConfig.from_env()
     os.makedirs(config.work_dir, exist_ok=True)
     print(f"inspector worker {config.worker_id} starting against {config.base_url}", flush=True)
-    # Lightweight admission pollers; backend atomically enforces the current
-    # dynamic per-worker limit (1..16) without stopping active attempts.
+    import json
+    import threading
+    from pathlib import Path
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=16) as slots:
-        futures = [slots.submit(run_forever, config) for _ in range(16)]
+    client = BackendClient(config.base_url, config.token)
+    manifest_path = Path(__file__).with_name('toolchain.json')
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {'build': 'unrecorded'}
+    def presence():
+        observed_revision = 0
+        while True:
+            try:
+                observed_revision = client.report_worker(config.worker_id, config.max_concurrent_tasks,
+                    config.memory_limit_bytes, observed_revision, manifest)
+            except Exception:
+                pass  # backend marks stale reports offline and denies admission
+            time.sleep(30)
+    threading.Thread(target=presence, daemon=True).start()
+    with ThreadPoolExecutor(max_workers=config.max_concurrent_tasks) as slots:
+        futures = [slots.submit(run_forever, config, client) for _ in range(config.max_concurrent_tasks)]
         for future in futures:
             future.result()
 

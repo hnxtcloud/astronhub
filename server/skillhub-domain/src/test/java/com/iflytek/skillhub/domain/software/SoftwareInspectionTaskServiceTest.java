@@ -27,6 +27,7 @@ class SoftwareInspectionTaskServiceTest {
     private SoftwareInspectionAttemptRepository attemptRepository;
     private SoftwarePolicyService policyService;
     private SoftwarePackageService packageService;
+    private SoftwareInspectorWorkerRepository workerRepository;
     private SoftwareInspectionTaskService service;
 
     private static final Instant NOW = Instant.now();
@@ -38,6 +39,9 @@ class SoftwareInspectionTaskServiceTest {
         taskRepository = Mockito.mock(SoftwareInspectionTaskRepository.class);
         attemptRepository = Mockito.mock(SoftwareInspectionAttemptRepository.class);
         policyService = Mockito.mock(SoftwarePolicyService.class);
+        workerRepository = Mockito.mock(SoftwareInspectorWorkerRepository.class);
+        when(workerRepository.findById("worker-1")).thenReturn(Optional.of(new SoftwareInspectorWorker(
+                "worker-1", 16, 16L * 1024 * 1024 * 1024, 1, NOW, "{}")));
         packageService = Mockito.mock(SoftwarePackageService.class);
         when(policyService.findActive()).thenReturn(POLICY);
         when(policyService.requireActive()).thenReturn(POLICY);
@@ -45,7 +49,7 @@ class SoftwareInspectionTaskServiceTest {
         when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(attemptRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new SoftwareInspectionTaskService(
-                taskRepository, attemptRepository, policyService, packageService);
+                taskRepository, attemptRepository, policyService, packageService, workerRepository);
     }
 
     @Test
@@ -120,6 +124,41 @@ class SoftwareInspectionTaskServiceTest {
         service.claim("worker-1", NOW);
         assertThat(service.attemptsOf(34L)).hasSize(1);
         assertThat(service.attemptsOf(34L).getFirst().getOutcome()).isEqualTo(SoftwareInspectionOutcome.INFRA_FAILED);
+    }
+
+    @Test
+    void unregisteredWorkerCannotClaimUnenforceablePolicy() {
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
+        assertThat(service.claim("unknown-worker", NOW)).isNull();
+    }
+
+    @Test
+    void workerPresenceExpiresAndRetirementAllowsNormalReregistration() {
+        java.util.Map<String, SoftwareInspectorWorker> reports = new java.util.HashMap<>();
+        when(workerRepository.save(any())).thenAnswer(invocation -> {
+            SoftwareInspectorWorker report = invocation.getArgument(0);
+            reports.put(report.getWorkerId(), report);
+            return report;
+        });
+        when(workerRepository.findById("new-worker"))
+                .thenAnswer(ignored -> Optional.ofNullable(reports.get("new-worker")));
+        when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
+        assertThat(service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 0, "{}", NOW)).isEqualTo(1);
+        assertThat(service.claim("new-worker", NOW)).isNotNull();
+        assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
+        Mockito.doAnswer(invocation -> { reports.remove(invocation.getArgument(0)); return null; })
+                .when(workerRepository).deleteById("new-worker");
+        service.retireWorker("new-worker", NOW.plusSeconds(181));
+        assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
+        service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 1, "{}", NOW.plusSeconds(182));
+        when(taskRepository.findClaimable(1, NOW.plusSeconds(182))).thenReturn(List.of(pendingTask(8L)));
+        assertThat(service.claim("new-worker", NOW.plusSeconds(182))).isNotNull();
+    }
+
+    @Test
+    void liveWorkerCannotBeRetired() {
+        assertThatThrownBy(() -> service.retireWorker("worker-1", NOW))
+                .isInstanceOf(DomainConflictException.class);
     }
 
     @Test

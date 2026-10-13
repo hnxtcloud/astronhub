@@ -13,6 +13,10 @@ import org.springframework.data.domain.Pageable;
  */
 public interface SoftwareInspectionTaskRepository {
 
+    long countPending();
+
+    long sumActiveMemory(String workerId, Instant now);
+
     long countActiveLeases(String workerId, Instant now);
 
     SoftwareInspectionTask save(SoftwareInspectionTask task);

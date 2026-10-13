@@ -56,6 +56,14 @@ class BackendClient:
                 raise StaleLeaseError(f"stale lease on {path}") from ex
             raise
 
+    def report_worker(self, worker_id: str, capacity: int, memory_bytes: int,
+                      policy_revision: int, manifest: dict[str, str]) -> int:
+        response = self._request('POST', '/api/v1/internal/software/inspector/workers/heartbeat',
+            {'workerId': worker_id, 'maxConcurrentInspections': capacity,
+             'memoryLimitBytes': memory_bytes, 'reportedPolicyRevision': policy_revision,
+             'toolManifest': manifest}, timeout=10)
+        return response['activePolicyRevision']
+
     def claim(self, worker_id: str) -> ClaimedTask | None:
         payload = self._request(
             "POST", "/api/v1/internal/software/inspector/tasks/claim",

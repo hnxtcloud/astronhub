@@ -40,6 +40,8 @@ A 409 from the server (stale lease) discards the local attempt silently.
 | `INSPECTOR_POLL_INTERVAL_SECONDS` | `10` | Idle poll interval |
 | `INSPECTOR_HEARTBEAT_INTERVAL_SECONDS` | `30` | Lease heartbeat interval |
 | `INSPECTOR_DOWNLOAD_TIMEOUT_SECONDS` | `600` | Content download timeout |
+| `INSPECTOR_MAX_CONCURRENT_TASKS` | `1` | Deployment-declared process capacity, up to 16 |
+| `INSPECTOR_MEMORY_LIMIT_BYTES` | `536870912` | Total task memory budget excluding worker overhead |
 | `INSPECTOR_WORK_DIR` | `/tmp/inspector` | Scratch directory |
 
 ## Run
@@ -69,6 +71,26 @@ Every Linux attempt runs in a spawned process with claim-time RLIMIT_AS/CPU
 ceilings. A parent wall deadline includes download, kills the entire attempt
 process group, and stops lease heartbeats. Non-POSIX workers fail closed.
 Metadata command output is capped at 1 MiB and PE resource reads at 16 MiB
-(or the smaller dynamic extraction limit). Sixteen lightweight pollers share
-one worker ID; database admission enforces the dynamic concurrency limit.
+(or the smaller dynamic extraction limit). Pollers share one worker ID; their count is the deployment-declared capacity
+(default one). Database admission and a local weighted memory guard enforce
+both concurrency and aggregate memory budgets. Workers report presence,
+capacity, observed policy revision and installed tool versions every 30 seconds;
+reports older than 180 seconds are offline and cannot claim new tasks.
+The admin health API exposes queue size and stale/offline reports. Increased
+resource policy requires all registered workers to be online and capable.
+
+The production image uses Python 3.12.12/bookworm and a fixed Debian snapshot;
+installed parser versions are written to toolchain.json during the build.
 Changes affect new claims while active claims retain their policy snapshot.
+
+
+Use stable, unique worker IDs across restarts. When a replica is permanently
+removed, a SUPER_ADMIN can retire its offline report in the admin health UI
+(with a reason retained in audit). A returning worker is registered again;
+retirement never grants permission to bypass declared capabilities.
+
+
+Memory accounting reserves each attempt's configured budget. RLIMIT_AS applies
+per process (and inherited parser subprocess), not to the sum of process-tree
+RSS. Deployment container limits remain the hard aggregate bound; reserve
+supervisor/tool overhead when sizing the worker and its declared task budget.

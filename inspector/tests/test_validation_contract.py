@@ -175,3 +175,42 @@ def test_compressed_archive_footer_corruption_is_rejected(tmp_path, fmt):
     data[-1] ^= 0x80
     path.write_bytes(data)
     assert inspect(fmt, ParseContext(str(path), 5, 1024, 10)).outcome == 'BASIC_FAILED'
+
+def test_worker_presence_reports_declared_limits_and_observed_revision(monkeypatch):
+    import json
+    from inspector.backend_client import BackendClient
+    captured = {}
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self): return b'{"activePolicyRevision": 7}'
+    def request(req, timeout):
+        captured.update(json.loads(req.data))
+        return Response()
+    monkeypatch.setattr('urllib.request.urlopen', request)
+    revision = BackendClient('http://backend', 'token').report_worker('worker-1', 1, 536870912, 6, {'msiinfo':'0.101'})
+    assert revision == 7
+    assert captured == {'workerId':'worker-1', 'maxConcurrentInspections':1, 'memoryLimitBytes':536870912,
+                        'reportedPolicyRevision':6, 'toolManifest':{'msiinfo':'0.101'}}
+
+def test_worker_rejects_claim_exceeding_declared_memory_budget():
+    from inspector.worker import process_once
+    from inspector.backend_client import ClaimedTask
+    from types import SimpleNamespace
+    class Client:
+        result = None
+        def claim(self, worker_id):
+            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 10, 5, 512*1024*1024, 1024, 10, '')
+        def submit_result(self, *args, **kwargs): self.result = kwargs
+    client = Client()
+    process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=30,
+                                        download_timeout_seconds=30, memory_limit_bytes=128*1024*1024))
+    assert client.result['error_code'] == 'worker.insufficientDeclaredMemory'
+
+def test_pe_requires_executable_optional_header(tmp_path):
+    from test_inspector import pe_bytes
+    path = tmp_path / 'package'
+    blob = bytearray(pe_bytes(section_count=1))
+    blob[0x80 + 24:0x80 + 26] = b'\0\0'
+    path.write_bytes(blob)
+    assert inspect('EXE', ParseContext(str(path), 5, 1024, 10)).outcome == 'BASIC_FAILED'
