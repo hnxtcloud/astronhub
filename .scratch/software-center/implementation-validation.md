@@ -41,8 +41,10 @@
 
 - 1 项迁移连续性失败：V71 缺失。修复代理将补有实际作用的上传对象唯一约束。
 - 6 项解析集成测试失败：worker 注册准备与 ZIP 必须执行基础检查的旧预期需要同步，并保留生产校验。
-- 10 项 PostgreSQL Testcontainers 用例未找到 Docker。已建立仅测试用途的 WSL Docker 连接，待补跑。
+- 10 个 PostgreSQL Testcontainers 测试类最初未找到 Docker；补齐测试连接并设置 Docker API 1.44 后，41 项用例全部通过（2 分 28 秒），日志 `.scratch/acceptance-docker-tests.log`。
 - standards/spec 两轴评审中的全部发现由同一个实现代理修复；闭环前不关闭实施票 11/12。
+
+Local 样本包 1–5 已通过治理 API 下架并永久删除，五个墓碑均 `COMPLETED`，磁盘余量恢复约 33 GiB；未直接删除存储目录来绕过补偿流程。
 
 ## 待完成
 
