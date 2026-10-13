@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.iflytek.skillhub.domain.software.*;
 import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;

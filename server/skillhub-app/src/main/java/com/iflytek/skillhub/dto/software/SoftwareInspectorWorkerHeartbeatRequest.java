@@ -13,4 +13,5 @@ public record SoftwareInspectorWorkerHeartbeatRequest(
         @Min(1) @Max(16) int maxConcurrentInspections,
         @Min(67108864) long memoryLimitBytes,
         @Min(0) long reportedPolicyRevision,
-        @NotNull JsonNode toolManifest) { }
+        @NotNull JsonNode toolManifest,
+        @Min(1) long cacheLimitBytes) { }

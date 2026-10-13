@@ -12,6 +12,8 @@ public interface SoftwarePackageRevisionRepository {
 
     Optional<SoftwarePackageRevision> findById(Long id);
 
+    Optional<Long> findApplicationIdById(Long id);
+
     Optional<SoftwarePackageRevision> findLockedById(Long id);
 
     List<SoftwarePackageRevision> findByReleaseIdOrderByIdDesc(Long releaseId);

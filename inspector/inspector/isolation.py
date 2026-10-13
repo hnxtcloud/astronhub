@@ -15,7 +15,8 @@ def _child(connection, client, config, task, directory):
         resource.setrlimit(resource.RLIMIT_AS, (task.soft_memory_limit_bytes,) * 2)
         resource.setrlimit(resource.RLIMIT_CPU, (task.total_timeout_seconds,) * 2)
         path = client.download_content(task.task_id, f'{directory}/package.bin',
-                                       timeout=min(config.download_timeout_seconds, task.total_timeout_seconds))
+                                       timeout=min(config.download_timeout_seconds, task.total_timeout_seconds),
+                                       max_bytes=task.byte_size)
         verdict = inspect(task.format, ParseContext(path, task.subprocess_timeout_seconds,
                           task.max_extracted_bytes, task.max_extracted_entries))
     except MemoryError:

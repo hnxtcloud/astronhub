@@ -1,9 +1,10 @@
 package com.iflytek.skillhub.repository;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskRepository;
 import com.iflytek.skillhub.domain.software.SoftwareInspectorWorkerRepository;
-import com.iflytek.skillhub.domain.software.SoftwarePolicyService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePolicyService;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorHealthResponse;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorWorkerResponse;
 import java.time.Instant;
@@ -30,7 +31,7 @@ public class SoftwareInspectorHealthQueryRepository {
             catch (com.fasterxml.jackson.core.JsonProcessingException ex) { manifest = mapper.createObjectNode(); }
             return new SoftwareInspectorWorkerResponse(worker.getWorkerId(), worker.isOnline(now),
                     worker.getLastSeenAt(), worker.getReportedPolicyRevision(), worker.getMaxConcurrentInspections(),
-                    worker.getMemoryLimitBytes(), tasks.countActiveLeases(worker.getWorkerId(), now), manifest);
+                    worker.getMemoryLimitBytes(), tasks.countActiveLeases(worker.getWorkerId(), now), manifest, worker.getCacheLimitBytes());
         }).toList();
         return new SoftwareInspectorHealthResponse(policy.requireActive().revision(), tasks.countPending(), reports);
     }

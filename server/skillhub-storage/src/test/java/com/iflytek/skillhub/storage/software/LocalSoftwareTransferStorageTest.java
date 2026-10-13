@@ -37,6 +37,17 @@ class LocalSoftwareTransferStorageTest {
     }
 
     @Test
+    void orphanInitiationIsReclaimedByItsDurableObjectIdentity() throws Exception {
+        var storage = newStorage(tempDir.resolve("base"), tempDir.resolve("tmp"));
+        String key = "software/packages/intent/app.msi";
+        String ref = storage.initiateUpload(key);
+        storage.stageChunk(ref, 1, new ByteArrayInputStream(new byte[] {1, 2}), 2);
+        storage.commitChunk(ref, key, 1);
+        storage.abortUpload(null, key);
+        assertThat(Files.list(tempDir.resolve("tmp")).toList()).isEmpty();
+    }
+
+    @Test
     void completeMerge_producesExactBytesAndDigest() throws Exception {
         LocalSoftwareTransferStorage storage = newStorage(tempDir.resolve("base"), tempDir.resolve("tmp"));
         String objectKey = "software/packages/abc/demo.msi";

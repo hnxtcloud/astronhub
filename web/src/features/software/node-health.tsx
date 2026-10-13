@@ -7,13 +7,12 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
-const record = (value: unknown): Record<string, unknown> => value != null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
 /** Shows durable reports; absence and staleness never become made-up deployment defaults. */
 export function SoftwareNodeHealth() {
   const { t } = useTranslation()
   const reports = useQuery({ queryKey: ['software', 'service-nodes'], queryFn: () => softwareApi.serviceNodes(), refetchInterval: 5000 })
-  const nodes = Array.isArray(reports.data) ? reports.data.map(record) : []
+  const nodes = reports.data ?? []
   return <section className="rounded-lg border p-4">
     <h2 className="font-semibold">{t('softwareSettings.serviceNodes')}</h2>
     <p className="text-sm text-muted-foreground">{t('softwareSettings.nodeReportHelp')}</p>

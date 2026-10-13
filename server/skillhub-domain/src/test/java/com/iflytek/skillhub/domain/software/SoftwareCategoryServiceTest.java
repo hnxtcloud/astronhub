@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;

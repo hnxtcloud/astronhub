@@ -1,8 +1,9 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import com.iflytek.skillhub.observability.RequestIdAccessor;
 import java.time.Instant;
 import java.util.Map;

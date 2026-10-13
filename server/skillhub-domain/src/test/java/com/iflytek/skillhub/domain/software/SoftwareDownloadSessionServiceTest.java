@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,8 +45,10 @@ class SoftwareDownloadSessionServiceTest {
         publishedRevision.confirm("admin-1");
         publishedRevision.publish();
 
-        when(packageRepository.findById(5L)).thenReturn(Optional.of(publishedRevision));
-        when(applicationRepository.findById(1L)).thenReturn(Optional.of(publishedApp));
+        when(packageRepository.findApplicationIdById(5L)).thenReturn(Optional.of(1L));
+        when(packageRepository.findApplicationIdById(6L)).thenReturn(Optional.of(1L));
+        when(packageRepository.findLockedById(5L)).thenReturn(Optional.of(publishedRevision));
+        when(applicationRepository.findLockedById(1L)).thenReturn(Optional.of(publishedApp));
         when(sessionRepository.save(org.mockito.ArgumentMatchers.any(SoftwareDownloadSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -71,15 +74,15 @@ class SoftwareDownloadSessionServiceTest {
                 10L, 1L, 2, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, null,
                 SoftwarePackageFormat.MSI, "1.0.0.1", null, "app2.msi",
                 "b".repeat(64), 1024, "k", "admin-1");
-        when(packageRepository.findById(6L)).thenReturn(Optional.of(draft));
+        when(packageRepository.findLockedById(6L)).thenReturn(Optional.of(draft));
         assertThatThrownBy(() -> service.createSession(6L, "user-1", NOW))
-                .isInstanceOf(DomainBadRequestException.class)
-                .hasMessageContaining("error.software.download.notPublished");
+                .isInstanceOf(DomainNotFoundException.class)
+                .hasMessageContaining("error.software.package.notFound");
 
         publishedApp.takeDown();
         assertThatThrownBy(() -> service.createSession(5L, "user-1", NOW))
-                .isInstanceOf(DomainBadRequestException.class)
-                .hasMessageContaining("error.software.download.notPublished");
+                .isInstanceOf(DomainNotFoundException.class)
+                .hasMessageContaining("error.software.app.notFound");
         publishedApp.restore();
     }
 
@@ -104,8 +107,8 @@ class SoftwareDownloadSessionServiceTest {
 
         publishedRevision.takeDown();
         assertThatThrownBy(() -> service.openForDownload("s-1", "user-1", NOW.plusSeconds(120)))
-                .isInstanceOf(DomainBadRequestException.class)
-                .hasMessageContaining("error.software.download.notPublished");
+                .isInstanceOf(DomainNotFoundException.class)
+                .hasMessageContaining("error.software.package.notFound");
     }
 
     @Test

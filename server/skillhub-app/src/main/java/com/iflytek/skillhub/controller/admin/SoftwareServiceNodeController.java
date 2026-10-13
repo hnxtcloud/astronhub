@@ -30,10 +30,12 @@ public class SoftwareServiceNodeController extends BaseApiController {
                                           SoftwareServiceNodeAdminService administration) {
         super(responses); this.nodes = nodes; this.administration = administration;
     }
+    @io.swagger.v3.oas.annotations.Operation(summary = "List backend service capacity reports")
     @GetMapping
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwareServiceNodeResponse>> list() { return ok("response.success.read", nodes.list()); }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Retire an offline backend service node")
     @PostMapping("/{nodeId}/retire")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<Void> retire(@PathVariable String nodeId, @Valid @RequestBody SoftwareServiceNodeRetireRequest request,

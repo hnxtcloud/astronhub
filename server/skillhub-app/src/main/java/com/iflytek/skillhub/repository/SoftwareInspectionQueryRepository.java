@@ -11,6 +11,10 @@ import org.springframework.data.domain.Pageable;
  */
 public interface SoftwareInspectionQueryRepository {
 
+    com.iflytek.skillhub.dto.software.SoftwareInspectionDetailResponse detail(Long taskId);
+
+    java.util.Map<String, String> metadataPreview(Long packageId);
+
     Page<SoftwareInspectionSummaryResponse> search(SoftwareInspectionTaskStatus status, Pageable pageable);
 
     SoftwareInspectionSummaryResponse findByTaskId(Long taskId);

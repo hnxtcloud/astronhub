@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,7 +13,7 @@ import com.iflytek.skillhub.domain.software.SoftwarePolicyRevision;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyRevisionRepository;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyState;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyStateRepository;
-import com.iflytek.skillhub.domain.software.SoftwareQuotaService;
+import com.iflytek.skillhub.domain.software.service.SoftwareQuotaService;
 import com.iflytek.skillhub.domain.software.SoftwareRelease;
 import com.iflytek.skillhub.domain.software.SoftwareReleaseRepository;
 import com.iflytek.skillhub.domain.software.SoftwareStorageAccount;
@@ -91,6 +92,81 @@ class SoftwareTransferIntegrationTest {
     @Autowired
     private com.iflytek.skillhub.service.SoftwarePackageDeletionService deletionService;
 
+    @Autowired private SoftwareApplicationService applicationService;
+
+    @Test
+    void applicationTakedownSerializesWithFinalStreamAdmissionAndBlocksStaleTargets() throws Exception {
+        seedPolicyAndAccount();
+        Long appId = createPublishedApp();
+        Long releaseId = createRelease(appId);
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(releaseId,
+                "race.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        Long id = uploadAppService.complete(session.id(), "admin-1").packageRevisionId();
+        var revision = packageRepository.findById(id).orElseThrow();
+        revision.confirm("admin-1"); revision.publish(); packageRepository.save(revision);
+        var download = downloadAppService.createSession(id, "user-1");
+        var target = downloadAppService.open(download.sessionId(), "user-1");
+        var enteringStorage = new java.util.concurrent.CountDownLatch(1);
+        var allowOpen = new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            enteringStorage.countDown();
+            if (!allowOpen.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("stream open timeout");
+            return invocation.callRealMethod();
+        }).when(transferStorage).readRange(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        var opening = java.util.concurrent.CompletableFuture.supplyAsync(() -> downloadAppService.openRange(target, 0, 3));
+        try {
+            assertThat(enteringStorage.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var takingDown = java.util.concurrent.CompletableFuture.runAsync(() -> applicationService.takeDown(appId));
+            assertThatThrownBy(() -> takingDown.get(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            allowOpen.countDown();
+            try (var stream = opening.get(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                takingDown.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(stream.readAllBytes()).isEqualTo("abc".getBytes());
+                assertThatThrownBy(() -> downloadAppService.openRange(target, 0, 3))
+                        .hasMessageContaining("error.software.app.notFound");
+            }
+        } finally {
+            allowOpen.countDown();
+            org.mockito.Mockito.doCallRealMethod().when(transferStorage).readRange(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        }
+    }
+
+    @Test
+    void lostProviderInitiationRetainsIntentAndQuotaUntilCompensated() {
+        seedPolicyAndAccount();
+        Long releaseId = createRelease(createPublishedApp());
+        var request = new SoftwareUploadSessionCreateRequest(releaseId, "intent.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("response lost after provider initiation");
+        }).when(transferStorage).initiateUpload(org.mockito.ArgumentMatchers.anyString());
+        try {
+            assertThatThrownBy(() -> uploadAppService.createSession(request, "admin-1")).hasMessageContaining("response lost");
+            assertThat(quotaService.totalCommittedBytes()).isEqualTo(3);
+        } finally {
+            org.mockito.Mockito.doCallRealMethod().when(transferStorage).initiateUpload(org.mockito.ArgumentMatchers.anyString());
+        }
+        Long id = jdbcTemplate.queryForObject("select id from software_upload_session where release_id = ?", Long.class, releaseId);
+        uploadAppService.cancel(id, "admin-1");
+        assertThat(quotaService.totalCommittedBytes()).isZero();
+    }
+
+    @Test
+    void completedObjectRecoveryRejectsSameLengthTamperingAgainstAcknowledgedChunks() throws Exception {
+        seedPolicyAndAccount();
+        Long releaseId = createRelease(createPublishedApp());
+        var session = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(releaseId,
+                "integrity.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        var intent = uploadSessionRepository.findById(session.id()).orElseThrow();
+        transferStorage.completeUpload(intent.getStorageSessionRef(), intent.getObjectKey(), java.util.List.of(1));
+        java.nio.file.Files.write(java.nio.file.Path.of("./target/sw-transfer-base").resolve(intent.getObjectKey()), "xyz".getBytes());
+        assertThatThrownBy(() -> uploadAppService.complete(session.id(), "admin-1"))
+                .isInstanceOf(DomainConflictException.class).hasMessageContaining("error.software.upload.chunkConflict");
+    }
+
     @Test
     void deletionWaitsForAnOpenReaderAndRetainsItsTombstone() throws Exception {
         seedPolicyAndAccount();
@@ -116,7 +192,7 @@ class SoftwareTransferIntegrationTest {
         assertThat(deletionService.status(id).reason()).isEqualTo("obsolete");
         assertThat(quotaService.totalCommittedBytes()).isZero();
         assertThatThrownBy(() -> downloadAppService.open(download.sessionId(), "user-1"))
-                .hasMessageContaining("error.software.download.notPublished");
+                .hasMessageContaining("error.software.package.notFound");
     }
 
     private static final Instant NOW = Instant.parse("2026-09-29T00:00:00Z");
@@ -306,8 +382,8 @@ class SoftwareTransferIntegrationTest {
         assertThat(quotaService.totalCommittedBytes()).isEqualTo(3);
     }
 
-    @Autowired private com.iflytek.skillhub.domain.software.SoftwareUploadSessionService uploadSessions;
-    @Autowired private com.iflytek.skillhub.domain.software.SoftwarePolicyService policies;
+    @Autowired private com.iflytek.skillhub.domain.software.service.SoftwareUploadSessionService uploadSessions;
+    @Autowired private com.iflytek.skillhub.domain.software.service.SoftwarePolicyService policies;
 
     @Test
     void completionCleanupUsesOneRetentionSnapshotAcrossPolicyChangesAndRetries() {

@@ -1,7 +1,8 @@
 package com.iflytek.skillhub.task;
+import com.iflytek.skillhub.domain.software.service.*;
 
-import com.iflytek.skillhub.domain.software.SoftwarePolicyService;
-import com.iflytek.skillhub.domain.software.SoftwareUploadSessionService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePolicyService;
+import com.iflytek.skillhub.domain.software.service.SoftwareUploadSessionService;
 import com.iflytek.skillhub.service.SoftwareUploadReclamationService;
 import java.time.Clock;
 import java.time.Instant;

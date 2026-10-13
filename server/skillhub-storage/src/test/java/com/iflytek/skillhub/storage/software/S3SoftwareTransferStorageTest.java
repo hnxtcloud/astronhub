@@ -83,6 +83,18 @@ class S3SoftwareTransferStorageTest {
     }
 
     @Test
+    void lostInitiationResponseListsOnlyItsExactObjectIdentityForCleanup() {
+        when(s3Client.listMultipartUploads(any(software.amazon.awssdk.services.s3.model.ListMultipartUploadsRequest.class)))
+                .thenReturn(software.amazon.awssdk.services.s3.model.ListMultipartUploadsResponse.builder().uploads(
+                    software.amazon.awssdk.services.s3.model.MultipartUpload.builder().key(OBJECT_KEY).uploadId("lost").build(),
+                    software.amazon.awssdk.services.s3.model.MultipartUpload.builder().key(OBJECT_KEY + "-other").uploadId("other").build()).isTruncated(false).build());
+        storage.abortUpload(null, OBJECT_KEY);
+        verify(s3Client).abortMultipartUpload(argThat((AbortMultipartUploadRequest request) ->
+                request.key().equals(OBJECT_KEY) && request.uploadId().equals("lost")));
+        verify(s3Client, never()).abortMultipartUpload(argThat((AbortMultipartUploadRequest request) -> request.uploadId().equals("other")));
+    }
+
+    @Test
     void initiateUpload_createsMultipartSession() {
         when(s3Client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
                 .thenReturn(CreateMultipartUploadResponse.builder().uploadId("upload-1").build());

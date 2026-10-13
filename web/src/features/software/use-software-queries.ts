@@ -117,11 +117,11 @@ export function useCreateSoftwareRelease() {
 export function useSetPackageStatus() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ packageId, action, rawVersionFields }: {
+    mutationFn: ({ packageId, action }: {
       packageId: number
       action: 'confirm' | 'publish' | 'takedown' | 'restore'
       rawVersionFields?: Record<string, unknown>
-    }) => softwareApi.setPackageStatus(packageId, action, rawVersionFields),
+    }) => softwareApi.setPackageStatus(packageId, action),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin'] })
       queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'inspections'] })
@@ -224,7 +224,7 @@ export function useConfirmInspectionMetadata() {
   return useMutation({
     mutationFn: ({ taskId, rawVersionFields }: {
       taskId: number
-      rawVersionFields: Record<string, unknown>
+      rawVersionFields: Record<string, string>
     }) => softwareApi.confirmInspectionMetadata(taskId, rawVersionFields),
     onSuccess: invalidate,
   })

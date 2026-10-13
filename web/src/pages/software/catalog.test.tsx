@@ -82,6 +82,8 @@ describe('SoftwareCatalogPage', () => {
     expect(publishedAppsCalls[0]).toEqual({
       keyword: undefined,
       categoryCode: undefined,
+      targetOs: undefined,
+      targetArch: undefined,
       page: 0,
       size: 20,
     })
@@ -113,6 +115,13 @@ describe('SoftwareCatalogPage', () => {
 
     fireEvent.click(view.getByRole('button', { name: 'softwareCatalog.allCategories' }))
     expect(publishedAppsCalls[publishedAppsCalls.length - 1]).toMatchObject({ categoryCode: undefined })
+  })
+
+  it('filters by explicit operating system and architecture without guessing compatibility', () => {
+    const view = render(<SoftwareCatalogPage />)
+    fireEvent.change(view.getByLabelText('softwareCatalog.os'), { target: { value: 'LINUX' } })
+    fireEvent.change(view.getByLabelText('softwareCatalog.arch'), { target: { value: 'NOARCH' } })
+    expect(publishedAppsCalls.at(-1)).toMatchObject({ targetOs: 'LINUX', targetArch: 'NOARCH', page: 0 })
   })
 
   it('renders loading and empty states without cards', () => {

@@ -21,7 +21,7 @@ const session = {
   format: 'msi',
   targetOs: 'windows',
   targetArch: 'x86_64',
-  targetDistro: null,
+  targetDistro: undefined,
   byteSize: 24,
   chunkSizeBytes: 10,
   totalChunks: 3,
@@ -64,8 +64,8 @@ describe('runChunkedUpload', () => {
         format: 'msi',
         targetOs: 'windows',
         targetArch: 'x86_64',
-        targetDistro: null,
-        applicabilityNote: null,
+        targetDistro: undefined,
+        applicabilityNote: undefined,
         originalFullVersion: '1.0.0',
         byteSize: 24,
       },
@@ -106,8 +106,8 @@ describe('runChunkedUpload', () => {
           format: 'msi',
           targetOs: 'windows',
           targetArch: 'x86_64',
-          targetDistro: null,
-          applicabilityNote: null,
+          targetDistro: undefined,
+          applicabilityNote: undefined,
           originalFullVersion: '1.0.0',
           byteSize: 24,
         },
@@ -123,7 +123,7 @@ describe('runChunkedUpload', () => {
   it('refuses to resume with different bytes even when name and size match', async () => {
     softwareApi.uploadProgress.mockResolvedValue({ sessionId: 9, totalChunks: 3, chunkSizeBytes: 10, chunks: [{ chunkNo: 1, byteSize: 10, sha256: 'not-the-selected-file' }] })
     const file = new File([new Uint8Array(24).fill(5)], 'demo.msi')
-    await expect(runChunkedUpload({ releaseId: 3, fileName: 'demo.msi', format: 'msi', targetOs: 'windows', targetArch: 'x86_64', targetDistro: null, applicabilityNote: null, originalFullVersion: '1', byteSize: 24 }, file, { resumeSessionId: 9 })).rejects.toThrow('softwareAdmin.resumeMismatch')
+    await expect(runChunkedUpload({ releaseId: 3, fileName: 'demo.msi', format: 'msi', targetOs: 'windows', targetArch: 'x86_64', targetDistro: undefined, applicabilityNote: undefined, originalFullVersion: '1', byteSize: 24 }, file, { resumeSessionId: 9 })).rejects.toThrow('softwareAdmin.resumeMismatch')
     expect(softwareApi.createUploadSession).not.toHaveBeenCalled()
     expect(softwareApi.putChunk).not.toHaveBeenCalled()
     expect(softwareApi.completeUpload).not.toHaveBeenCalled()
@@ -142,8 +142,8 @@ describe('runChunkedUpload', () => {
           format: 'msi',
           targetOs: 'windows',
           targetArch: 'x86_64',
-          targetDistro: null,
-          applicabilityNote: null,
+          targetDistro: undefined,
+          applicabilityNote: undefined,
           originalFullVersion: '1.0.0',
           byteSize: 1,
         },

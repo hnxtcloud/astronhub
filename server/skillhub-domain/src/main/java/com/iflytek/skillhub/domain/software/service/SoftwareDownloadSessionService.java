@@ -1,6 +1,7 @@
-package com.iflytek.skillhub.domain.software;
+package com.iflytek.skillhub.domain.software.service;
 
-import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
+import com.iflytek.skillhub.domain.software.*;
+
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
 import java.time.Instant;
 import java.util.UUID;
@@ -36,20 +37,7 @@ public class SoftwareDownloadSessionService {
     /** Issues a session for a downloadable (published app + published package) revision. */
     @Transactional
     public IssuedDownloadSession createSession(Long packageRevisionId, String userId, Instant now) {
-        SoftwarePackageRevision revision = packageRepository.findById(packageRevisionId)
-                .orElseThrow(() -> new DomainNotFoundException(
-                        "error.software.package.notFound", packageRevisionId));
-        if (revision.getStatus() != SoftwarePackageStatus.PUBLISHED) {
-            throw new DomainBadRequestException("error.software.download.notPublished",
-                    revision.getStatus());
-        }
-        SoftwareApplication application = applicationRepository.findById(revision.getApplicationId())
-                .orElseThrow(() -> new DomainNotFoundException(
-                        "error.software.app.notFound", revision.getApplicationId()));
-        if (application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
-            throw new DomainBadRequestException("error.software.download.notPublished",
-                    application.getStatus());
-        }
+        SoftwarePackageRevision revision = requireDownloadable(packageRevisionId);
         int idleMinutes = (int) policyService.requireActive()
                 .config().downloadSessionIdleTimeoutMinutes();
         SoftwareDownloadSession session = new SoftwareDownloadSession(
@@ -71,23 +59,26 @@ public class SoftwareDownloadSessionService {
         if (session.isExpired(now)) {
             throw new DomainNotFoundException("error.software.download.sessionExpired", sessionId);
         }
-        SoftwarePackageRevision revision = packageRepository.findById(session.getPackageRevisionId())
-                .orElseThrow(() -> new DomainNotFoundException(
-                        "error.software.package.notFound", session.getPackageRevisionId()));
-        if (revision.getStatus() != SoftwarePackageStatus.PUBLISHED) {
-            throw new DomainBadRequestException("error.software.download.notPublished",
-                    revision.getStatus());
-        }
-        SoftwareApplication application = applicationRepository.findById(revision.getApplicationId())
-                .orElseThrow(() -> new DomainNotFoundException(
-                        "error.software.app.notFound", revision.getApplicationId()));
-        if (application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
-            throw new DomainBadRequestException("error.software.download.notPublished",
-                    application.getStatus());
-        }
+        SoftwarePackageRevision revision = requireDownloadable(session.getPackageRevisionId());
         session.touch(now);
         sessionRepository.save(session);
         return new ActiveDownload(session, revision);
+    }
+
+    private SoftwarePackageRevision requireDownloadable(Long packageId) {
+        Long applicationId = packageRepository.findApplicationIdById(packageId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.package.notFound", packageId));
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
+        if (application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
+            throw new DomainNotFoundException("error.software.app.notFound", applicationId);
+        }
+        SoftwarePackageRevision revision = packageRepository.findLockedById(packageId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.package.notFound", packageId));
+        if (revision.getStatus() != SoftwarePackageStatus.PUBLISHED) {
+            throw new DomainNotFoundException("error.software.package.notFound", packageId);
+        }
+        return revision;
     }
 
     public record ActiveDownload(SoftwareDownloadSession session, SoftwarePackageRevision revision) {

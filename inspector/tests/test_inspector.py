@@ -304,7 +304,7 @@ def test_client_download_caps_bytes(monkeypatch, tmp_path):
     monkeypatch.setattr("inspector.backend_client.urllib.request.urlopen", fake_urlopen)
     client = BackendClient("http://backend:8080", "t")
     target = tmp_path / "out.bin"
-    client.download_content(1, str(target), max_bytes=1000)
+    client.download_content(1, str(target), max_bytes=100)
     assert target.stat().st_size == 100
     with pytest.raises(ValueError):
         client.download_content(1, str(target), max_bytes=50)
@@ -323,7 +323,7 @@ def test_worker_stale_lease_discards_work(monkeypatch, tmp_path):
                 object_key="k", format="MSI", policy_revision=1,
                 total_timeout_seconds=900, subprocess_timeout_seconds=60,
                 soft_memory_limit_bytes=512 * 1024 * 1024, max_extracted_bytes=1024,
-                max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z")
+                max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z", byte_size=4)
 
         def download_content(self, task_id, path, timeout=None, max_bytes=None):
             open(path, "wb").write(b"data")
@@ -338,7 +338,7 @@ def test_worker_stale_lease_discards_work(monkeypatch, tmp_path):
 
     fake = FakeClient()
     config = type("C", (), {"worker_id": "w", "heartbeat_interval_seconds": 60,
-                            "download_timeout_seconds": 10})()
+                            "download_timeout_seconds": 10, "cache_limit_bytes": 12 * 1024**3})()
     processed = worker.process_once(fake, config)
     assert processed is True
     assert fake.submitted is False
@@ -358,7 +358,7 @@ def test_worker_reports_success(monkeypatch, tmp_path):
                 object_key="k", format="MSI", policy_revision=1,
                 total_timeout_seconds=900, subprocess_timeout_seconds=60,
                 soft_memory_limit_bytes=512 * 1024 * 1024, max_extracted_bytes=1024,
-                max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z")
+                max_extracted_entries=100, lease_expires_at="2026-01-01T00:00:00Z", byte_size=4)
 
         def download_content(self, task_id, path, timeout=None, max_bytes=None):
             return path
@@ -374,7 +374,7 @@ def test_worker_reports_success(monkeypatch, tmp_path):
         lambda fmt, ctx: InspectionVerdict(outcome="SUCCEEDED", raw_version_fields={"v": "1"}))
     fake = FakeClient()
     config = type("C", (), {"worker_id": "w", "heartbeat_interval_seconds": 60,
-                            "download_timeout_seconds": 10})()
+                            "download_timeout_seconds": 10, "cache_limit_bytes": 12 * 1024**3})()
     worker.process_once(fake, config)
     assert fake.result is not None
     assert fake.result["outcome"] == "SUCCEEDED"

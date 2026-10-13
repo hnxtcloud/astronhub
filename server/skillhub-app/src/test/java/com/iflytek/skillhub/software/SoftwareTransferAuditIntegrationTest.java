@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,6 +31,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @ActiveProfiles("test")
 class SoftwareTransferAuditIntegrationTest {
     @Autowired SoftwareUploadAppService uploads;
+    @Autowired com.iflytek.skillhub.service.SoftwareUploadReclamationService reclamation;
     @Autowired SoftwareDownloadAppService downloads;
     @Autowired SoftwarePackageRevisionRepository packages;
     @Autowired SoftwareQuotaService quota;
@@ -139,6 +141,9 @@ class SoftwareTransferAuditIntegrationTest {
         String actor = "audit-fault-" + release;
         long originalBytes = tx.execute(status -> quota.totalCommittedBytes());
         rejectAudit("software.upload.create", actor, () -> uploads.createSession(request(release), actor));
+        assertThat(tx.<Long>execute(status -> quota.totalCommittedBytes())).isEqualTo(originalBytes + 4);
+        Long orphan = jdbc.queryForObject("select id from software_upload_session where owner_user_id = ?", Long.class, actor);
+        reclamation.reclaimIdle(orphan, java.time.Instant.now().plusSeconds(172800));
         assertThat(tx.<Long>execute(status -> quota.totalCommittedBytes())).isEqualTo(originalBytes);
         assertThat(events(actor, "software.upload.create")).isEmpty();
 

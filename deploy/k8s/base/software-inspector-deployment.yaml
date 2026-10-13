@@ -28,6 +28,8 @@ spec:
             - name: INSPECTOR_WORKER_ID
               valueFrom:
                 fieldRef: {fieldPath: metadata.name}
+            - name: INSPECTOR_CACHE_LIMIT_BYTES
+              value: "12884901888"
             - name: INSPECTOR_WORK_DIR
               value: /tmp/inspector
             - name: PYTHONDONTWRITEBYTECODE

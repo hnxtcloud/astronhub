@@ -1,4 +1,6 @@
-package com.iflytek.skillhub.domain.software;
+package com.iflytek.skillhub.domain.software.service;
+
+import com.iflytek.skillhub.domain.software.*;
 
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;
@@ -115,6 +117,7 @@ public class SoftwarePackageService {
                 || revision.getOriginalFullVersion().startsWith("__pending_metadata__")) {
             throw new DomainBadRequestException("error.software.package.metadataRequired");
         }
+        requireApplicability(revision);
         revision.confirm(actorId);
         return packageRepository.save(revision);
     }
@@ -124,7 +127,7 @@ public class SoftwarePackageService {
             SoftwareTargetOs targetOs, SoftwareTargetArch targetArch, String targetDistro,
             String originalFullVersion, String applicabilityNote) {
         SoftwarePackageRevision revision = requirePackage(packageId);
-        SoftwareRelease release = releaseRepository.findById(releaseId).orElseThrow(() ->
+        SoftwareRelease release = releaseRepository.findLockedById(releaseId).orElseThrow(() ->
                 new DomainNotFoundException("error.software.release.notFound", releaseId));
         if (!release.getApplicationId().equals(revision.getApplicationId())
                 || release.getDisplayVersion().startsWith("__pending_metadata__")
@@ -134,8 +137,12 @@ public class SoftwarePackageService {
                 || applicabilityNote == null || applicabilityNote.isBlank()) {
             throw new DomainBadRequestException("error.software.package.metadataRequired");
         }
-        revision.updateDraftIdentity(releaseId, nextRevisionNo(releaseId, targetOs, targetArch,
-                targetDistro, originalFullVersion), targetOs, targetArch, targetDistro,
+        boolean unchangedIdentity = revision.getReleaseId().equals(releaseId)
+                && revision.getTargetOs() == targetOs && revision.getTargetArch() == targetArch
+                && java.util.Objects.equals(revision.getTargetDistro(), targetDistro)
+                && revision.getOriginalFullVersion().equals(originalFullVersion);
+        revision.updateDraftIdentity(releaseId, unchangedIdentity ? revision.getRevisionNo()
+                : nextRevisionNo(releaseId, targetOs, targetArch, targetDistro, originalFullVersion), targetOs, targetArch, targetDistro,
                 originalFullVersion, applicabilityNote);
         return packageRepository.save(revision);
     }
@@ -178,6 +185,7 @@ public class SoftwarePackageService {
         if (!revision.isConfirmed()) {
             throw new DomainBadRequestException("error.software.package.confirmationRequired");
         }
+        requireApplicability(revision);
         revision.publish();
         return packageRepository.save(revision);
     }
@@ -221,7 +229,7 @@ public class SoftwarePackageService {
     }
 
     private void requireRelease(Long releaseId) {
-        releaseRepository.findById(releaseId)
+        releaseRepository.findLockedById(releaseId)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.release.notFound", releaseId));
     }
 
@@ -238,6 +246,12 @@ public class SoftwarePackageService {
                 .mapToInt(SoftwarePackageRevision::getRevisionNo)
                 .max()
                 .orElse(0) + 1;
+    }
+
+    private void requireApplicability(SoftwarePackageRevision revision) {
+        if (revision.getApplicabilityNote() == null || revision.getApplicabilityNote().isBlank()) {
+            throw new DomainBadRequestException("error.software.package.metadataRequired");
+        }
     }
 
     private void requireFullVersion(String originalFullVersion) {

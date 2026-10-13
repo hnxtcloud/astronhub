@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -51,7 +52,7 @@ class SoftwareApplicationServiceTest {
     @Test
     void publish_movesDraftToPublished() {
         SoftwareApplication app = new SoftwareApplication("vscode", "VS Code", null, null, null, "a");
-        when(repository.findById(1L)).thenReturn(Optional.of(app));
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
         when(repository.save(any(SoftwareApplication.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -63,7 +64,7 @@ class SoftwareApplicationServiceTest {
     @Test
     void takeDown_requiresPublishedState() {
         SoftwareApplication app = new SoftwareApplication("vscode", "VS Code", null, null, null, "a");
-        when(repository.findById(1L)).thenReturn(Optional.of(app));
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
 
         DomainBadRequestException ex = assertThrows(DomainBadRequestException.class,
                 () -> service.takeDown(1L));
@@ -74,7 +75,7 @@ class SoftwareApplicationServiceTest {
     void restore_requiresTakenDownState() {
         SoftwareApplication app = new SoftwareApplication("vscode", "VS Code", null, null, null, "a");
         app.publish();
-        when(repository.findById(1L)).thenReturn(Optional.of(app));
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
 
         DomainBadRequestException ex = assertThrows(DomainBadRequestException.class,
                 () -> service.restore(1L));
@@ -86,7 +87,7 @@ class SoftwareApplicationServiceTest {
         SoftwareApplication app = new SoftwareApplication("vscode", "VS Code", null, null, null, "a");
         app.publish();
         app.takeDown();
-        when(repository.findById(1L)).thenReturn(Optional.of(app));
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
         when(repository.save(any(SoftwareApplication.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

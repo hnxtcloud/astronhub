@@ -43,6 +43,7 @@ public class SoftwareInspectionController extends BaseApiController {
         this.inspectionAppService = inspectionAppService;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List package inspection tasks")
     @GetMapping
     public ApiResponse<PageResponse<SoftwareInspectionSummaryResponse>> list(
             @RequestParam(required = false) String status,
@@ -53,11 +54,13 @@ public class SoftwareInspectionController extends BaseApiController {
                 PageResponse.from(inspectionAppService.list(parseStatus(status), pageable)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Read inspection results and detected metadata")
     @GetMapping("/{taskId}")
     public ApiResponse<SoftwareInspectionDetailResponse> detail(@PathVariable Long taskId) {
         return ok("response.success.retrieved", inspectionAppService.detail(taskId));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Retry a failed package inspection")
     @PostMapping("/{taskId}/retry")
     public ApiResponse<SoftwareInspectionSummaryResponse> retry(
             @PathVariable Long taskId,
@@ -67,6 +70,7 @@ public class SoftwareInspectionController extends BaseApiController {
         return ok("response.success.updated", inspectionAppService.summary(taskId));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Supply manually verified version fields")
     @PostMapping("/{taskId}/confirm-metadata")
     public ApiResponse<SoftwareInspectionSummaryResponse> confirmMetadata(
             @PathVariable Long taskId,

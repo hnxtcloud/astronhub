@@ -1,6 +1,6 @@
 package com.iflytek.skillhub.dto.software;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Map;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -9,6 +9,6 @@ import jakarta.validation.constraints.NotNull;
  * extracted fields, and rejected entirely while basic validation failed.
  */
 public record SoftwareInspectionConfirmMetadataRequest(
-        @NotNull JsonNode rawVersionFields
+        @NotNull Map<String, String> rawVersionFields
 ) {
 }

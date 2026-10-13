@@ -202,6 +202,25 @@ public class S3SoftwareTransferStorage implements SoftwareTransferStorage {
 
     @Override
     public void abortUpload(String storageSessionId, String objectKey) {
+        if (storageSessionId == null) {
+            // A create-multipart response may be lost. The durable intent owns a unique object key.
+            String keyMarker = null;
+            String uploadMarker = null;
+            boolean more;
+            do {
+                var page = s3Client.listMultipartUploads(software.amazon.awssdk.services.s3.model.ListMultipartUploadsRequest.builder()
+                        .bucket(properties.getBucket()).prefix(objectKey)
+                        .keyMarker(keyMarker).uploadIdMarker(uploadMarker).build());
+                for (var upload : page.uploads()) {
+                    if (objectKey.equals(upload.key())) {
+                        abortUpload(upload.uploadId(), objectKey);
+                    }
+                }
+                more = Boolean.TRUE.equals(page.isTruncated());
+                keyMarker = page.nextKeyMarker(); uploadMarker = page.nextUploadIdMarker();
+            } while (more);
+            return;
+        }
         try {
             s3Client.abortMultipartUpload(AbortMultipartUploadRequest.builder()
                     .bucket(properties.getBucket())

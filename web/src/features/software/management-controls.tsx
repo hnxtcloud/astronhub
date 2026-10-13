@@ -7,8 +7,6 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
-// Validate new operational responses at the boundary; no unchecked DTO cast.
-const record = (value: unknown): Record<string, unknown> => value != null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
 export function SoftwareDeletionControl({ packageId, status }: { packageId: number; status: string }) {
   const { hasRole } = useAuth()
@@ -19,16 +17,16 @@ export function SoftwareDeletionControl({ packageId, status }: { packageId: numb
   const [requested, setRequested] = useState(false)
   const deletion = useQuery({ queryKey: ['software', 'deletion', packageId], queryFn: () => softwareApi.packageDeletionStatus(packageId),
     enabled: hasRole('SUPER_ADMIN') && (requested || status === 'DELETING' || status === 'DELETED'),
-    refetchInterval: query => record(query.state.data).status === 'COMPLETED' ? false : 2000 })
+    refetchInterval: query => query.state.data?.status === 'COMPLETED' ? false : 2000 })
   const remove = useMutation({ mutationFn: () => softwareApi.deletePackage(packageId, reason.trim()), onSuccess: () => {
     setRequested(true); setEditing(false)
     queryClient.invalidateQueries({ queryKey: ['software', 'admin'] })
   } })
   if (!hasRole('SUPER_ADMIN')) return null
   if (requested || status === 'DELETING' || status === 'DELETED') {
-    const result = record(deletion.data)
-    return <div className="text-sm" role="status">{t(result.status === 'COMPLETED' ? 'softwareAdmin.deleteComplete' : 'softwareAdmin.deletePending')}
-      {typeof result.lastError === 'string' ? <p className="text-destructive">{result.lastError}</p> : null}
+    const result = deletion.data
+    return <div className="text-sm" role="status">{t(result?.status === 'COMPLETED' ? 'softwareAdmin.deleteComplete' : 'softwareAdmin.deletePending')}
+      {typeof result?.lastError === 'string' ? <p className="text-destructive">{result?.lastError}</p> : null}
       {deletion.isError ? <p className="text-destructive">{t('apiError.serverError')}</p> : null}
     </div>
   }
@@ -45,16 +43,17 @@ export function SoftwareDeletionControl({ packageId, status }: { packageId: numb
 export function SoftwareInspectorHealth() {
   const { t } = useTranslation()
   const health = useQuery({ queryKey: ['software', 'inspector-health'], queryFn: () => softwareApi.inspectorHealth(), refetchInterval: 15000 })
-  const data = record(health.data)
-  const workers = Array.isArray(data.workers) ? data.workers.map(record) : []
+  const data = health.data
+  const workers = data?.workers ?? []
   return <section className="space-y-2 rounded-lg border p-4">
     <h2 className="text-lg font-semibold">{t('softwareSettings.workerHealth')}</h2>
     {health.isError ? <p role="alert" className="text-destructive">{t('apiError.serverError')}</p> : health.isLoading ? <p>{t('common.loading')}</p> : <>
-      <p className="text-sm">{t('softwareSettings.pendingTasks', { count: Number(data.pendingTasks ?? 0) })} · {t('softwareSettings.revision')} #{String(data.activePolicyRevision ?? '')}</p>
+      <p className="text-sm">{t('softwareSettings.pendingTasks', { count: Number(data?.pendingTasks ?? 0) })} · {t('softwareSettings.revision')} #{String(data?.activePolicyRevision ?? '')}</p>
       {!workers.some(worker => worker.online === true) ? <p role="alert" className="text-destructive">{t('softwareSettings.workerOffline')}</p> : null}
       <ul className="divide-y">{workers.map(worker => <li key={String(worker.workerId)} className="space-y-1 py-2 text-sm">
         <span className="font-mono">{String(worker.workerId)}</span> · {t(worker.online === true ? 'softwareSettings.online' : 'softwareSettings.offline')} · {t('softwareSettings.revision')} #{String(worker.reportedPolicyRevision ?? '')}
         <p className="text-muted-foreground">{t('softwareSettings.workerCapacity', { count: Number(worker.maxConcurrentInspections ?? 0), memory: Number(worker.memoryLimitBytes ?? 0) / 1048576 })}</p>
+        <p className="text-muted-foreground">{t('softwareSettings.workerCacheCapacity', { cache: Number(worker.cacheLimitBytes ?? 0) / 1073741824, ceiling: Math.max(0, Math.floor(Number(worker.cacheLimitBytes ?? 0) / Math.max(1, Number(worker.maxConcurrentInspections ?? 1))) - 67108864) / 1073741824 })}</p>
         <p className="text-muted-foreground">{t('softwareSettings.lastSeen')}: {String(worker.lastSeenAt ?? '')}</p>
         {worker.online !== true ? <RetireWorker workerId={String(worker.workerId)} /> : null}
       </li>)}</ul>

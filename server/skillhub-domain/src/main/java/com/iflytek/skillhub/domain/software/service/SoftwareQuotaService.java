@@ -1,4 +1,6 @@
-package com.iflytek.skillhub.domain.software;
+package com.iflytek.skillhub.domain.software.service;
+
+import com.iflytek.skillhub.domain.software.*;
 
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;

@@ -63,6 +63,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         this.catalogQueryRepository = catalogQueryRepository;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List apps (admin app)")
     @GetMapping("/apps")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<PageResponse<SoftwareAppAdminSummaryResponse>> listApps(
@@ -87,6 +88,7 @@ public class SoftwareAdminAppController extends BaseApiController {
                 result.getContent(), result.getTotalElements(), result.getNumber(), result.getSize()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Create app (admin app)")
     @PostMapping("/apps")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppSummaryResponse> createApp(
@@ -98,6 +100,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         return ok("response.success.created", toSummary(app));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Update app (admin app)")
     @PutMapping("/apps/{id}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppSummaryResponse> updateApp(
@@ -110,6 +113,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         return ok("response.success.updated", toSummary(app));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Publish app (admin app)")
     @PostMapping("/apps/{id}/publish")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppSummaryResponse> publishApp(
@@ -121,6 +125,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         return ok("response.success.published", toSummary(app));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Take down a software application", description = "Blocks new sessions and streams; streams admitted before takedown may finish.")
     @PostMapping("/apps/{id}/takedown")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppSummaryResponse> takeDownApp(
@@ -132,6 +137,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         return ok("response.success.updated", toSummary(app));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Restore app (admin app)")
     @PostMapping("/apps/{id}/restore")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppSummaryResponse> restoreApp(
@@ -143,6 +149,7 @@ public class SoftwareAdminAppController extends BaseApiController {
         return ok("response.success.updated", toSummary(app));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Get app detail (admin app)")
     @GetMapping("/apps/{slug}/detail")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareAppDetailResponse> getAppDetail(@PathVariable String slug) {
@@ -156,12 +163,14 @@ public class SoftwareAdminAppController extends BaseApiController {
 
     // ---- Categories ---------------------------------------------------
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List categories (admin app)")
     @GetMapping("/categories")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwareCategoryResponse>> listCategories() {
         return ok("response.success.read", adminAppService.listCategories());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Create category (admin app)")
     @PostMapping("/categories")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareCategoryResponse> createCategory(
@@ -172,6 +181,7 @@ public class SoftwareAdminAppController extends BaseApiController {
                 AuditRequestContext.from(httpRequest)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Update category (admin app)")
     @PutMapping("/categories/{id}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareCategoryResponse> updateCategory(
@@ -183,6 +193,7 @@ public class SoftwareAdminAppController extends BaseApiController {
                 AuditRequestContext.from(httpRequest)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Delete category (admin app)")
     @DeleteMapping("/categories/{id}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<MessageResponse> deleteCategory(

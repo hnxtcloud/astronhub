@@ -38,12 +38,14 @@ public class SoftwareAdminGrantController extends BaseApiController {
         this.grantAppService = grantAppService;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List software administrator grants")
     @GetMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<List<SoftwareAdminGrantResponse>> listGrants() {
         return ok("response.success.read", grantAppService.listGrants());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Grant the software administrator role", description = "Requires SUPER_ADMIN. Adds only SOFTWARE_ADMIN and preserves existing roles.")
     @PostMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<SoftwareAdminGrantResponse> grant(
@@ -54,6 +56,7 @@ public class SoftwareAdminGrantController extends BaseApiController {
                 AuditRequestContext.from(httpRequest)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Revoke the software administrator role", description = "Requires SUPER_ADMIN. Removes only SOFTWARE_ADMIN and returns a confirmation message.")
     @DeleteMapping("/{userId}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<MessageResponse> revoke(

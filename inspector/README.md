@@ -42,6 +42,7 @@ A 409 from the server (stale lease) discards the local attempt silently.
 | `INSPECTOR_DOWNLOAD_TIMEOUT_SECONDS` | `600` | Content download timeout |
 | `INSPECTOR_MAX_CONCURRENT_TASKS` | `1` | Deployment-declared process capacity, up to 16 |
 | `INSPECTOR_MEMORY_LIMIT_BYTES` | `536870912` | Total task memory budget excluding worker overhead |
+| `INSPECTOR_CACHE_LIMIT_BYTES` | `12884901888` | Total task cache budget; must not exceed the mounted volume capacity |
 | `INSPECTOR_WORK_DIR` | `/tmp/inspector` | Scratch directory |
 
 ## Run
@@ -94,3 +95,5 @@ Memory accounting reserves each attempt's configured budget. RLIMIT_AS applies
 per process (and inherited parser subprocess), not to the sum of process-tree
 RSS. Deployment container limits remain the hard aggregate bound; reserve
 supervisor/tool overhead when sizing the worker and its declared task budget.
+
+Package-size and concurrency increases must fit every registered worker cache budget: each active task reserves its immutable byte size plus 64 MiB tool scratch space. The worker also checks current free disk before downloading, and rejects both truncated and oversized responses against the claimed byte size. Stale/unknown capabilities block expansion; changing the deployment cache declaration requires matching volume provisioning.

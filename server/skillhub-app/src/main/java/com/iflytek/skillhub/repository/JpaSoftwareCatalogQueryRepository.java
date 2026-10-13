@@ -236,7 +236,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                                               List<SoftwareRecommendation> recommendations) {
         List<SoftwarePackageResponse> packageResponses = packages.stream()
                 .sorted(Comparator.comparing(SoftwarePackageRevision::getId).reversed())
-                .map(this::toPackage)
+                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toPackage)
                 .toList();
         Instant publishedAt = packages.stream()
                 .map(SoftwarePackageRevision::getPublishedAt)
@@ -244,7 +244,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                 .max(Instant::compareTo)
                 .orElse(null);
         List<SoftwareRecommendationResponse> recommendationResponses = recommendations.stream()
-                .map(this::toRecommendation)
+                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toRecommendation)
                 .toList();
         return new SoftwareReleaseResponse(
                 release.getId(), release.getDisplayVersion(), release.getReleaseNotes(),
@@ -252,22 +252,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
         );
     }
 
-    private SoftwarePackageResponse toPackage(SoftwarePackageRevision pkg) {
-        return new SoftwarePackageResponse(
-                pkg.getId(), pkg.getRevisionNo(), pkg.getStatus().name(),
-                pkg.getTargetOs().name(), pkg.getTargetArch().name(), pkg.getTargetDistro(),
-                pkg.getFormat().name(), pkg.getOriginalFullVersion(), pkg.getFileName(),
-                pkg.getByteSize(), pkg.getSha256(), pkg.getApplicabilityNote(),
-                pkg.getConfirmedBy(), pkg.getConfirmedAt(), pkg.getPublishedAt()
-        );
-    }
 
-    private SoftwareRecommendationResponse toRecommendation(SoftwareRecommendation recommendation) {
-        return new SoftwareRecommendationResponse(
-                recommendation.getId(), recommendation.getPackageRevisionId(),
-                recommendation.getTargetOs().name(), recommendation.getTargetArch().name(),
-                recommendation.getTargetDistro(), recommendation.getFormat().name(),
-                recommendation.getNote(), recommendation.getCreatedAt()
-        );
-    }
+
+
 }

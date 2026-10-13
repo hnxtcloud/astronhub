@@ -83,6 +83,44 @@ docker run --rm \
 - S3 multipart rules already enforced by policy validation: `chunkSizeBytes` must be
   ≥ 5 MiB (`S3_MIN_PART_SIZE`) and ≤ `maxPackageBytes`.
 
+The software-center storage principal needs these permissions (adapt the bucket
+and object prefix to your deployment):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+      "Resource": "arn:aws:s3:::skillhub"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject",
+                 "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+      "Resource": "arn:aws:s3:::skillhub/software/*"
+    }
+  ]
+}
+```
+
+`PutObject` covers multipart initiation, part upload and completion. Recovery of a
+lost initiation response additionally enumerates multipart uploads using
+`ListBucketMultipartUploads`, filters by the exact durable object key, and aborts
+matching uploads with `AbortMultipartUpload`. Without these recovery permissions,
+cleanup remains pending and quota stays reserved until storage reclamation can be
+confirmed. If using SSE-KMS, add the KMS permissions required by your key policy.
+The example covers software objects only; existing skill storage can require its
+own object prefixes and bucket administration permissions.
+
+Inspector disk is a separate physical budget: set `INSPECTOR_CACHE_LIMIT_BYTES`
+to no more than the mounted work-directory capacity (default 12 GiB). Each task
+reserves its package bytes plus 64 MiB overhead, and worker admission also checks
+free disk space. Increasing package size or worker concurrency in the admin UI
+must fit the reported budget of every registered worker. Change deployment
+capacity first, then publish the larger dynamic policy.
+
 ### 2.4 Reverse proxy body limit (hard deployment constraint)
 
 Upload chunks are `PUT /api/v1/admin/software/uploads/{id}/chunks/{n}` with body size

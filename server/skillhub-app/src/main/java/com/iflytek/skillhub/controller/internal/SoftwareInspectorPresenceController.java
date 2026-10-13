@@ -1,6 +1,7 @@
 package com.iflytek.skillhub.controller.internal;
+import com.iflytek.skillhub.domain.software.service.*;
 
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorWorkerHeartbeatRequest;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -15,10 +16,11 @@ public class SoftwareInspectorPresenceController {
     private final SoftwareInspectionTaskService tasks;
     public SoftwareInspectorPresenceController(SoftwareInspectionTaskService tasks) { this.tasks = tasks; }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Register inspector presence and physical capacity")
     @PostMapping("/api/v1/internal/software/inspector/workers/heartbeat")
     public Map<String, Long> heartbeat(@Valid @RequestBody SoftwareInspectorWorkerHeartbeatRequest request) {
         return Map.of("activePolicyRevision", tasks.reportWorker(request.workerId(),
                 request.maxConcurrentInspections(), request.memoryLimitBytes(), request.reportedPolicyRevision(),
-                request.toolManifest().toString(), Instant.now()));
+                request.toolManifest().toString(), Instant.now(), request.cacheLimitBytes()));
     }
 }

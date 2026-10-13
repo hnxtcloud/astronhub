@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +9,7 @@ import com.iflytek.skillhub.domain.software.SoftwarePolicyConfig;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyDeploymentLimits;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyRevision;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyRevisionRepository;
-import com.iflytek.skillhub.domain.software.SoftwarePolicyService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePolicyService;
 import com.iflytek.skillhub.domain.software.SoftwarePolicySnapshot;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyState;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyStateRepository;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ActiveProfiles("test")
 @Transactional
 class SoftwarePolicyIntegrationTest {
+
+    @Autowired private SoftwareInspectionTaskService inspectorTasks;
 
     @Autowired
     private SoftwarePolicyService policyService;
@@ -98,6 +101,7 @@ class SoftwarePolicyIntegrationTest {
                 512L * 1024 * 1024, 20L * 1024 * 1024 * 1024, 10_000, 3, 1440);
         policyService.update(1L, lowered, "admin-1", "调低单包");
 
+        inspectorTasks.reportWorker("rollback-worker", 1, 536870912L, 2, "{}", java.time.Instant.now(), 12L * 1024 * 1024 * 1024);
         SoftwarePolicySnapshot rolledBack = policyService.rollback(1L, 2L, "admin-1", "恢复默认");
 
         assertThat(rolledBack.revision()).isEqualTo(3L);

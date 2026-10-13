@@ -1,11 +1,12 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyConfig;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyDeploymentLimits;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyRevision;
-import com.iflytek.skillhub.domain.software.SoftwarePolicyService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePolicyService;
 import com.iflytek.skillhub.domain.software.SoftwarePolicySnapshot;
 import com.iflytek.skillhub.domain.software.SoftwarePolicyConfigJson;
 import com.iflytek.skillhub.dto.software.SoftwareDeploymentLimitsDto;

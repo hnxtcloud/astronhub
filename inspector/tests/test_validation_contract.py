@@ -63,14 +63,14 @@ def test_worker_fails_closed_when_resource_isolation_is_unavailable(tmp_path):
         result = None
         def claim(self, worker_id):
             return ClaimedTask(1, 1, 1, 'token', 'key', 'ZIP', 1, 1, 1,
-                               128 * 1024 * 1024, 1024, 10, '')
+                               128 * 1024 * 1024, 1024, 10, '', byte_size=4)
         def download_content(self, *args, **kwargs):
             raise AssertionError('unisolated content must not be parsed')
         def submit_result(self, *args, **kwargs):
             self.result = kwargs
     client = Client()
     process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=60,
-                                        download_timeout_seconds=5))
+                                        download_timeout_seconds=5, cache_limit_bytes=12 * 1024**3))
     assert client.result['outcome'] == 'INFRA_FAILED'
     assert client.result['error_code'] == 'worker.resourceIsolationUnavailable'
 
@@ -136,7 +136,7 @@ def test_attempt_limits_stop_download(tmp_path, failure):
     class Client:
         result = None
         def claim(self, worker_id):
-            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 1, 1, 512*1024*1024, 1024, 10, '')
+            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 1, 1, 512*1024*1024, 1024, 10, '', byte_size=4)
         def download_content(self, *args, **kwargs):
             if failure == 'memory':
                 bytearray(1024 * 1024 * 1024)
@@ -145,7 +145,7 @@ def test_attempt_limits_stop_download(tmp_path, failure):
             self.result = kwargs
     client = Client()
     start = time.monotonic()
-    process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=60, download_timeout_seconds=30))
+    process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=60, download_timeout_seconds=30, cache_limit_bytes=12*1024**3))
     assert time.monotonic() - start < 5
     assert client.result['error_code'] == ('validation.totalTimeout' if failure == 'deadline' else 'validation.memoryLimit')
 
@@ -188,10 +188,10 @@ def test_worker_presence_reports_declared_limits_and_observed_revision(monkeypat
         captured.update(json.loads(req.data))
         return Response()
     monkeypatch.setattr('urllib.request.urlopen', request)
-    revision = BackendClient('http://backend', 'token').report_worker('worker-1', 1, 536870912, 6, {'msiinfo':'0.101'})
+    revision = BackendClient('http://backend', 'token').report_worker('worker-1', 1, 536870912, 6, {'msiinfo':'0.101'}, 12 * 1024**3)
     assert revision == 7
     assert captured == {'workerId':'worker-1', 'maxConcurrentInspections':1, 'memoryLimitBytes':536870912,
-                        'reportedPolicyRevision':6, 'toolManifest':{'msiinfo':'0.101'}}
+                        'reportedPolicyRevision':6, 'toolManifest':{'msiinfo':'0.101'}, 'cacheLimitBytes':12 * 1024**3}
 
 def test_worker_rejects_claim_exceeding_declared_memory_budget():
     from inspector.worker import process_once
@@ -200,12 +200,12 @@ def test_worker_rejects_claim_exceeding_declared_memory_budget():
     class Client:
         result = None
         def claim(self, worker_id):
-            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 10, 5, 512*1024*1024, 1024, 10, '')
+            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 10, 5, 512*1024*1024, 1024, 10, '', byte_size=4)
         def submit_result(self, *args, **kwargs): self.result = kwargs
     client = Client()
     process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=30,
                                         download_timeout_seconds=30, memory_limit_bytes=128*1024*1024))
-    assert client.result['error_code'] == 'worker.insufficientDeclaredMemory'
+    assert client.result['error_code'] == 'worker.insufficientResources'
 
 def test_pe_requires_executable_optional_header(tmp_path):
     from test_inspector import pe_bytes
@@ -214,3 +214,18 @@ def test_pe_requires_executable_optional_header(tmp_path):
     blob[0x80 + 24:0x80 + 26] = b'\0\0'
     path.write_bytes(blob)
     assert inspect('EXE', ParseContext(str(path), 5, 1024, 10)).outcome == 'BASIC_FAILED'
+
+
+def test_cache_budget_rejects_task_before_downloading():
+    from inspector.worker import process_once
+    from inspector.backend_client import ClaimedTask
+    from types import SimpleNamespace
+    class Client:
+        result = None
+        def claim(self, worker_id):
+            return ClaimedTask(1, 1, 1, 't', 'k', 'ZIP', 1, 10, 5, 128*1024*1024, 1024, 10, '', byte_size=1024)
+        def submit_result(self, *args, **kwargs): self.result = kwargs
+    client = Client()
+    process_once(client, SimpleNamespace(worker_id='w', heartbeat_interval_seconds=30,
+        download_timeout_seconds=30, memory_limit_bytes=512*1024*1024, cache_limit_bytes=1024))
+    assert client.result['error_code'] == 'worker.insufficientResources'

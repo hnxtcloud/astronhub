@@ -141,6 +141,19 @@ describe('SoftwareAppDetailPage', () => {
     expect(html).toContain('windows/x86_64')
   })
 
+  it('shows administrator recommendations and the declared applicability independently', () => {
+    const release = detail.releases[0]
+    useAppDetail.mockReturnValue({ isLoading: false, data: { ...detail, releases: [{ ...release,
+      packages: [{ ...release.packages[0], applicabilityNote: 'Windows 11 build 22631 only' }],
+      recommendations: [{ id: 9, packageRevisionId: 11, targetOs: 'WINDOWS', targetArch: 'X86_64',
+        targetDistro: null, format: 'MSI', note: 'Validated by desktop operations' }],
+    }] } })
+    const html = renderToStaticMarkup(<SoftwareAppDetailPage />)
+    expect(html).toContain('softwareAppDetail.recommendations')
+    expect(html).toContain('Windows 11 build 22631 only')
+    expect(html).toContain('Validated by desktop operations')
+  })
+
   it('navigates to the download session URL when downloading', async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ downloadUrl: '#download-token' })
     useCreateDownloadSession.mockReturnValue({ mutateAsync, isPending: false })

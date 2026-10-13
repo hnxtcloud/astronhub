@@ -1,9 +1,10 @@
 package com.iflytek.skillhub.controller.internal;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionOutcome;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionTask;
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorClaimResponse;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorHeartbeatRequest;
 import com.iflytek.skillhub.dto.software.SoftwareInspectorResultRequest;
@@ -44,6 +45,7 @@ public class SoftwareInspectorInternalController {
         this.readLeases = readLeases;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Claim an eligible package inspection task")
     @PostMapping("/tasks/claim")
     public SoftwareInspectorClaimResponse claim(@RequestBody Map<String, String> body) {
         String workerId = requireWorkerId(body);
@@ -56,9 +58,10 @@ public class SoftwareInspectorInternalController {
                 claimed.attemptNo(), claimed.attemptToken(), claimed.objectKey(), claimed.format().name(),
                 claimed.policyRevision(), claimed.totalTimeoutSeconds(), claimed.subprocessTimeoutSeconds(),
                 claimed.softMemoryLimitBytes(), claimed.maxExtractedBytes(), claimed.maxExtractedEntries(),
-                claimed.leaseExpiresAt());
+                claimed.leaseExpiresAt(), claimed.byteSize());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Renew an inspection task lease")
     @PostMapping("/tasks/{taskId}/heartbeat")
     public Map<String, Object> heartbeat(@PathVariable Long taskId,
                                          @Valid @RequestBody SoftwareInspectorHeartbeatRequest request) {
@@ -67,6 +70,7 @@ public class SoftwareInspectorInternalController {
         return Map.of("taskId", taskId, "leaseExpiresAt", leaseExpiresAt.toString());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Submit fenced package inspection results")
     @PostMapping("/tasks/{taskId}/result")
     public Map<String, Object> submitResult(@PathVariable Long taskId,
                                             @Valid @RequestBody SoftwareInspectorResultRequest request) {
@@ -81,6 +85,7 @@ public class SoftwareInspectorInternalController {
     }
 
     /** Streams the immutable package bytes for the claimed task. */
+    @io.swagger.v3.oas.annotations.Operation(summary = "Stream immutable package bytes for inspection", description = "Returns application/octet-stream with Content-Length. Authenticated with the internal inspector credential. This endpoint does not support Range.")
     @GetMapping("/tasks/{taskId}/content")
     public void downloadContent(@PathVariable Long taskId, HttpServletRequest request,
                                 HttpServletResponse response) throws Exception {

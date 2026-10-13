@@ -1,14 +1,15 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionAttempt;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionTask;
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskStatus;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
-import com.iflytek.skillhub.domain.software.SoftwarePackageService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePackageService;
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
 import com.iflytek.skillhub.dto.software.SoftwareInspectionAttemptResponse;
@@ -66,14 +67,7 @@ public class SoftwareInspectionAppService {
 
     @Transactional(readOnly = true)
     public SoftwareInspectionDetailResponse detail(Long taskId) {
-        SoftwareInspectionSummaryResponse summary = queryRepository.findByTaskId(taskId);
-        if (summary == null) {
-            throw new DomainNotFoundException("error.software.inspection.taskNotFound", taskId);
-        }
-        var attempts = inspectionTaskService.attemptsOf(taskId).stream()
-                .map(this::toAttemptResponse)
-                .toList();
-        return new SoftwareInspectionDetailResponse(summary, attempts);
+        return queryRepository.detail(taskId);
     }
 
     @Transactional
@@ -89,10 +83,10 @@ public class SoftwareInspectionAppService {
      * confirmed away — the domain rejects the whole action.
      */
     @Transactional
-    public SoftwarePackageRevision confirmMetadata(Long taskId, JsonNode rawVersionFields,
+    public SoftwarePackageRevision confirmMetadata(Long taskId, java.util.Map<String, String> rawVersionFields,
                                                    String actorId, AuditRequestContext auditContext) {
         SoftwareInspectionTask task = requireTask(taskId);
-        String fillInJson = rawVersionFields == null ? null : serializeFields(rawVersionFields);
+        String fillInJson = rawVersionFields == null ? null : serializeFields(objectMapper.valueToTree(rawVersionFields));
         SoftwarePackageRevision revision = packageService.confirm(task.getPackageRevisionId(), actorId, fillInJson);
         recordAudit("software.inspection.confirmMetadata", "SOFTWARE_INSPECTION", taskId, actorId, auditContext,
                 fillInJson == null ? null : jsonField("filled", true));
@@ -111,24 +105,6 @@ public class SoftwareInspectionAppService {
             return objectMapper.writeValueAsString(rawVersionFields);
         } catch (Exception ex) {
             throw new DomainBadRequestException("error.software.inspection.rawFieldsInvalid");
-        }
-    }
-
-    private SoftwareInspectionAttemptResponse toAttemptResponse(SoftwareInspectionAttempt attempt) {
-        return new SoftwareInspectionAttemptResponse(attempt.getAttemptNo(),
-                attempt.getTrigger().name(), attempt.getOutcome().name(), attempt.getErrorCode(),
-                parseJson(attempt.getRawVersionFields()), attempt.getParserName(), attempt.getParserVersion(),
-                attempt.getStartedAt(), attempt.getFinishedAt());
-    }
-
-    private JsonNode parseJson(String json) {
-        if (json == null || json.isBlank()) {
-            return null;
-        }
-        try {
-            return objectMapper.readTree(json);
-        } catch (Exception ex) {
-            return null;
         }
     }
 

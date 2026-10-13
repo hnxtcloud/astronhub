@@ -12,6 +12,10 @@ public interface SoftwarePackageRevisionJpaRepository
         extends JpaRepository<SoftwarePackageRevision, Long>, SoftwarePackageRevisionRepository {
 
     @Override
+    @org.springframework.data.jpa.repository.Query("select p.applicationId from SoftwarePackageRevision p where p.id = :id")
+    Optional<Long> findApplicationIdById(@org.springframework.data.repository.query.Param("id") Long id);
+
+    @Override
     @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM software_package_revision WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<SoftwarePackageRevision> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
 

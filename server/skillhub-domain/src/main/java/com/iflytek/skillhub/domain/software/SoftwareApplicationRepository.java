@@ -11,6 +11,8 @@ public interface SoftwareApplicationRepository {
 
     Optional<SoftwareApplication> findById(Long id);
 
+    Optional<SoftwareApplication> findLockedById(Long id);
+
     Optional<SoftwareApplication> findBySlug(String slug);
 
     boolean existsBySlug(String slug);

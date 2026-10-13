@@ -8,4 +8,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SoftwareApplicationJpaRepository
         extends JpaRepository<SoftwareApplication, Long>, SoftwareApplicationRepository {
+    @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM software_application WHERE id = :id FOR UPDATE", nativeQuery = true)
+    java.util.Optional<SoftwareApplication> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
+
 }

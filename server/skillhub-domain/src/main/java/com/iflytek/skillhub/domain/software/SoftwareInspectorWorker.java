@@ -24,10 +24,16 @@ public class SoftwareInspectorWorker {
     @Column(name = "tool_manifest", nullable = false, length = 16000)
     private String toolManifest;
 
+    @Column(name = "cache_limit_bytes", nullable = false)
+    private long cacheLimitBytes;
+
+    public long getCacheLimitBytes() { return cacheLimitBytes; }
+
     protected SoftwareInspectorWorker() { }
 
     public SoftwareInspectorWorker(String workerId, int maxConcurrentInspections, long memoryLimitBytes,
-                                   long reportedPolicyRevision, Instant lastSeenAt, String toolManifest) {
+                                   long reportedPolicyRevision, Instant lastSeenAt, String toolManifest, long cacheLimitBytes) {
+        this.cacheLimitBytes = cacheLimitBytes;
         this.workerId = workerId;
         this.maxConcurrentInspections = maxConcurrentInspections;
         this.memoryLimitBytes = memoryLimitBytes;

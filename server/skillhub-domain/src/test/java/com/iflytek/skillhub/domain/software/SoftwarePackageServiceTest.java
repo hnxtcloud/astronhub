@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,8 +31,31 @@ class SoftwarePackageServiceTest {
             packageRepository, recommendationRepository, releaseRepository, inspectionTaskRepository);
 
     @Test
+    void confirmingPreselectedIdentityPreservesItsRevision() {
+        var revision = revision(10L, 1, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, "1.0.0");
+        when(packageRepository.findById(5L)).thenReturn(Optional.of(revision));
+        when(releaseRepository.findLockedById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "admin")));
+        when(packageRepository.findByReleaseIdOrderByIdDesc(10L)).thenReturn(List.of(revision));
+        service.updateDraftMetadata(5L, 10L, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64,
+                null, "1.0.0", "Windows 11");
+        assertThat(revision.getRevisionNo()).isEqualTo(1);
+    }
+
+    @Test
+    void confirmationAndPublicationRejectMissingApplicability() {
+        var revision = revision(10L, 1, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, "1.0.0");
+        revision.updateApplicabilityNote(null);
+        when(packageRepository.findById(5L)).thenReturn(Optional.of(revision));
+        when(inspectionTaskRepository.findByPackageRevisionId(5L))
+                .thenReturn(Optional.of(task(5L, SoftwareInspectionTaskStatus.SUCCEEDED)));
+        assertThrows(DomainBadRequestException.class, () -> service.confirm(5L, "admin"));
+        revision.confirm("admin");
+        assertThrows(DomainBadRequestException.class, () -> service.publish(5L));
+    }
+
+    @Test
     void register_assignsRevisionNoWithinSameTargetScope() {
-        when(releaseRepository.findById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
+        when(releaseRepository.findLockedById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
         when(packageRepository.existsByApplicationIdAndSha256(1L, SHA)).thenReturn(false);
         when(packageRepository.findByReleaseIdOrderByIdDesc(10L)).thenReturn(List.of(
                 revision(10L, 1, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, "1.0.0")));
@@ -48,7 +72,7 @@ class SoftwarePackageServiceTest {
 
     @Test
     void register_sameFullVersionDifferentDistroStartsOwnSequence() {
-        when(releaseRepository.findById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
+        when(releaseRepository.findLockedById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
         when(packageRepository.existsByApplicationIdAndSha256(1L, SHA)).thenReturn(false);
         when(packageRepository.findByReleaseIdOrderByIdDesc(10L)).thenReturn(List.of(
                 revision(10L, 3, SoftwareTargetOs.LINUX, SoftwareTargetArch.X86_64, "centos7", "1.0.0-1.el7")));
@@ -64,7 +88,7 @@ class SoftwarePackageServiceTest {
 
     @Test
     void register_rejectsDuplicateSha256WithinApplication() {
-        when(releaseRepository.findById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
+        when(releaseRepository.findLockedById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
         when(packageRepository.existsByApplicationIdAndSha256(1L, SHA)).thenReturn(true);
 
         DomainConflictException ex = assertThrows(DomainConflictException.class,
@@ -77,7 +101,7 @@ class SoftwarePackageServiceTest {
 
     @Test
     void register_rejectsInvalidSha256AndSize() {
-        when(releaseRepository.findById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
+        when(releaseRepository.findLockedById(10L)).thenReturn(Optional.of(new SoftwareRelease(1L, "1.0", null, "a")));
 
         DomainBadRequestException ex = assertThrows(DomainBadRequestException.class,
                 () -> service.register(10L, 1L, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64,
@@ -177,7 +201,7 @@ class SoftwarePackageServiceTest {
 
     private SoftwarePackageRevision revision(Long releaseId, int revisionNo, SoftwareTargetOs os,
                                             SoftwareTargetArch arch, String distro, String fullVersion) {
-        return new SoftwarePackageRevision(releaseId, 1L, revisionNo, os, arch, distro, null,
+        return new SoftwarePackageRevision(releaseId, 1L, revisionNo, os, arch, distro, "Windows 11",
                 SoftwarePackageFormat.MSI, fullVersion, null, "setup.msi",
                 "a".repeat(64), 1024L, "sw/obj", "admin-1");
     }
@@ -242,7 +266,7 @@ class SoftwarePackageServiceTest {
         SoftwarePolicySnapshot snapshot =
                 new SoftwarePolicySnapshot(1, 1, SoftwarePolicyConfig.defaults(), "a", Instant.EPOCH);
         SoftwareInspectionTask t = new SoftwareInspectionTask(
-                packageRevisionId, 1L, 3, snapshot, "sw/obj", SoftwarePackageFormat.MSI);
+                packageRevisionId, 1L, 3, snapshot, "sw/obj", SoftwarePackageFormat.MSI, 1024L);
         switch (status) {
             case BASIC_FAILED -> t.applyOutcome(SoftwareInspectionOutcome.BASIC_FAILED, Instant.EPOCH, null);
             case METADATA_FAILED ->

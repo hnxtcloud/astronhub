@@ -96,6 +96,11 @@ public class SoftwareInspectionTask {
     @Column(name = "entity_version", nullable = false)
     private long entityVersion;
 
+    @Column(name = "byte_size", nullable = false)
+    private long byteSize;
+
+    public long getByteSize() { return byteSize; }
+
     protected SoftwareInspectionTask() {
     }
 
@@ -108,7 +113,8 @@ public class SoftwareInspectionTask {
                                   int maxAttempts,
                                   SoftwarePolicySnapshot policy,
                                   String objectKey,
-                                  SoftwarePackageFormat format) {
+                                  SoftwarePackageFormat format, long byteSize) {
+        this.byteSize = byteSize;
         this.packageRevisionId = packageRevisionId;
         this.applicationId = applicationId;
         this.status = SoftwareInspectionTaskStatus.PENDING;

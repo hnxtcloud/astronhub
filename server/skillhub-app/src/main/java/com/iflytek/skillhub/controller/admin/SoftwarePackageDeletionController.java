@@ -23,6 +23,7 @@ public class SoftwarePackageDeletionController extends BaseApiController {
         super(responses); this.deletions = deletions;
     }
     public record DeleteRequest(@NotBlank @Size(max = 512) String reason) { }
+    @io.swagger.v3.oas.annotations.Operation(summary = "Request asynchronous package revision deletion")
     @PostMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<DeletionStatus> request(@PathVariable Long id, @Valid @RequestBody DeleteRequest body,
@@ -30,6 +31,7 @@ public class SoftwarePackageDeletionController extends BaseApiController {
         return ok("response.success.updated", deletions.request(id, principal.userId(), body.reason(),
                 AuditRequestContext.from(request)));
     }
+    @io.swagger.v3.oas.annotations.Operation(summary = "Read package deletion progress")
     @GetMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<DeletionStatus> status(@PathVariable Long id) {

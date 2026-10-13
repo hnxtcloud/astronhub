@@ -295,7 +295,7 @@ function ConfirmMetadataDialog(props: {
   task: SoftwareInspectionSummary
   pending: boolean
   onClose: () => void
-  onConfirm: (taskId: number, rawVersionFields: Record<string, unknown>) => void
+  onConfirm: (taskId: number, rawVersionFields: Record<string, string>) => void
 }) {
   const { t } = useTranslation()
   const [rawFieldsJson, setRawFieldsJson] = useState('{}')
@@ -304,7 +304,7 @@ function ConfirmMetadataDialog(props: {
   const parsedOk = (() => {
     try {
       const parsed: unknown = JSON.parse(rawFieldsJson)
-      return parsed != null && typeof parsed === 'object' && !Array.isArray(parsed)
+      return parsed != null && typeof parsed === 'object' && !Array.isArray(parsed) && Object.values(parsed).every(value => typeof value === 'string')
     } catch {
       return false
     }
@@ -317,7 +317,7 @@ function ConfirmMetadataDialog(props: {
     }
     props.onConfirm(
       props.task.taskId,
-      JSON.parse(rawFieldsJson) as Record<string, unknown>,
+      JSON.parse(rawFieldsJson) as Record<string, string>,
     )
   }
 

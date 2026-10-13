@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -55,6 +56,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
+        // PostgreSQL timestamp JDBC mapping is exercised against H2's PostgreSQL mode in UTC.
+        "spring.datasource.hikari.connection-init-sql=SET TIME ZONE 'UTC'",
         "skillhub.software.inspector.token=test-inspector-token",
         "skillhub.software.storage.temp-dir=./target/sw-inspection-tmp",
         "skillhub.storage.local.base-path=./target/sw-inspection-base"
@@ -89,7 +92,7 @@ class SoftwareInspectionIntegrationTest {
     @Autowired
     private com.iflytek.skillhub.task.SoftwareInspectionReclaimTask reclaimTask;
     @Autowired
-    private com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService inspectionTaskService;
+    private com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService inspectionTaskService;
 
     // ---- internal inspector API -------------------------------------------
 
@@ -117,7 +120,7 @@ class SoftwareInspectionIntegrationTest {
     }
 
     @Test
-    void uploadCompletion_createsTaskOnlyForAutoInspectedFormats() throws Exception {
+    void uploadCompletion_createsValidationTaskForEverySupportedFormat() throws Exception {
         seedPolicyAndAccount();
         Long releaseId = createRelease(createPublishedApp());
 
@@ -130,7 +133,7 @@ class SoftwareInspectionIntegrationTest {
 
         byte[] zipPayload = "ZIP-PAYLOAD-DIFFERENT-CONTENT".getBytes(StandardCharsets.UTF_8);
         Long zipRevision = completeUpload(releaseId, "bundle.zip", "ZIP", zipPayload);
-        assertThat(inspectionTaskRepository.findByPackageRevisionId(zipRevision)).isEmpty();
+        assertThat(inspectionTaskRepository.findByPackageRevisionId(zipRevision)).isPresent();
     }
 
     @Test
@@ -376,6 +379,7 @@ class SoftwareInspectionIntegrationTest {
         // pass next_attempt_not_before, so re-set it directly for determinism
         jdbcTemplate.update("UPDATE software_inspection_task SET next_attempt_not_before = NULL WHERE id = ?",
                 taskId);
+        inspectionTaskService.reportWorker("worker-a", 1, 536870912L, 1, "{}", shifted, 12L * 1024 * 1024 * 1024);
         var claimed = inspectionTaskService.claim("worker-a", shifted);
         assertThat(claimed).isNotNull();
         assertThat(claimed.attemptNo()).isEqualTo(attempt);
@@ -389,7 +393,7 @@ class SoftwareInspectionIntegrationTest {
     private Long completeUpload(Long releaseId, String fileName, String format, byte[] payload) {
         SoftwareUploadSessionResponse session = uploadAppService.createSession(
                 new SoftwareUploadSessionCreateRequest(releaseId, fileName, format,
-                        "WINDOWS", "X86_64", null, null, "1.0.0.0", payload.length),
+                        "WINDOWS", "X86_64", null, "Windows 11", "1.0.0.0", payload.length),
                 "admin-1");
         uploadAppService.putChunk(session.id(), 1, payload.length,
                 new java.io.ByteArrayInputStream(payload), "admin-1");
@@ -442,6 +446,7 @@ class SoftwareInspectionIntegrationTest {
                 accountRepository.save(new SoftwareStorageAccount(0, 0));
             }
         });
+        inspectionTaskService.reportWorker("worker-a", 1, 536870912L, 1, "{}", Instant.now(), 12L * 1024 * 1024 * 1024);
         try {
             Files.createDirectories(Path.of("./target/sw-inspection-base"));
         } catch (Exception ignored) {

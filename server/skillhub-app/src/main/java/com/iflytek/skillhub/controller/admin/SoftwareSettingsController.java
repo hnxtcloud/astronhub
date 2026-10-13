@@ -44,6 +44,7 @@ public class SoftwareSettingsController extends BaseApiController {
         this.settingsAppService = settingsAppService;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Read the active software policy")
     @GetMapping
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareSettingsResponse> getActive() {
@@ -54,6 +55,7 @@ public class SoftwareSettingsController extends BaseApiController {
         return ok("response.success.read", settings);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Publish a validated software policy revision", description = "Requires the expected active revision; stale writes conflict. Capacity expansion must fit all registered active nodes and workers.")
     @PutMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<SoftwareSettingsResponse> update(
@@ -65,6 +67,7 @@ public class SoftwareSettingsController extends BaseApiController {
                 principal.userId(), AuditRequestContext.from(httpRequest)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Validate software policy against reported capacity")
     @PostMapping("/validate")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareSettingsValidationResponse> validate(
@@ -72,6 +75,7 @@ public class SoftwareSettingsController extends BaseApiController {
         return ok("response.success.read", settingsAppService.validate(request.config()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Publish a previous policy as a new revision", description = "Rollback is validated against current physical capacity and creates a new policy revision.")
     @PostMapping("/rollback")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<SoftwareSettingsResponse> rollback(
@@ -83,6 +87,7 @@ public class SoftwareSettingsController extends BaseApiController {
                 principal.userId(), AuditRequestContext.from(httpRequest)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List software policy revision history")
     @GetMapping("/history")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<PageResponse<SoftwarePolicyRevisionResponse>> history(

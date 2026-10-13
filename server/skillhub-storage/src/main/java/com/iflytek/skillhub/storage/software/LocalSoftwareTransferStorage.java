@@ -39,11 +39,15 @@ public class LocalSoftwareTransferStorage implements SoftwareTransferStorage {
         this.tempRoot = Path.of(transferProperties.getTempDir()).toAbsolutePath().normalize();
     }
 
+    private String localSessionId(String objectKey) {
+        return "local-" + java.util.UUID.nameUUIDFromBytes(objectKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     @Override
     public String initiateUpload(String objectKey) {
         try {
             Files.createDirectories(tempRoot);
-            String sessionId = "local-" + java.util.UUID.randomUUID();
+            String sessionId = localSessionId(objectKey);
             Files.createDirectories(sessionDir(sessionId));
             return sessionId;
         } catch (IOException e) {
@@ -152,7 +156,7 @@ public class LocalSoftwareTransferStorage implements SoftwareTransferStorage {
 
     @Override
     public void abortUpload(String storageSessionId, String objectKey) {
-        deleteSessionDir(storageSessionId);
+        deleteSessionDir(storageSessionId == null ? localSessionId(objectKey) : storageSessionId);
     }
 
     @Override

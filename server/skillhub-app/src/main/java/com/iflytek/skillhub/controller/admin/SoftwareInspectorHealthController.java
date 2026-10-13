@@ -28,9 +28,11 @@ public class SoftwareInspectorHealthController extends BaseApiController {
             SoftwareInspectorWorkerAdminService workers) {
         super(factory); this.health = health; this.workers = workers;
     }
+    @io.swagger.v3.oas.annotations.Operation(summary = "Read inspector health and physical capacity")
     @GetMapping("/api/v1/admin/software/inspector/health")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareInspectorHealthResponse> read() { return ok("response.success.read", health.read()); }
+    @io.swagger.v3.oas.annotations.Operation(summary = "Retire an offline inspector worker")
     @PostMapping("/api/v1/admin/software/inspector/workers/{workerId}/retire")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ApiResponse<Void> retire(

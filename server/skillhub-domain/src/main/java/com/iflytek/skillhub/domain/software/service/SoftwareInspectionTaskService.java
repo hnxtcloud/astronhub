@@ -1,4 +1,6 @@
-package com.iflytek.skillhub.domain.software;
+package com.iflytek.skillhub.domain.software.service;
+
+import com.iflytek.skillhub.domain.software.*;
 
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;
@@ -27,7 +29,7 @@ public class SoftwareInspectionTaskService {
     public static final int MAX_MANUAL_RETRIES = 3;
 
     /** Lease length granted at claim and extended by heartbeats. */
-    static final Duration LEASE_DURATION = Duration.ofSeconds(120);
+    public static final Duration LEASE_DURATION = Duration.ofSeconds(120);
 
     private static final Duration RETRY_BACKOFF_STEP = Duration.ofSeconds(30);
     private static final Duration RETRY_BACKOFF_MAX = Duration.ofSeconds(300);
@@ -64,22 +66,22 @@ public class SoftwareInspectionTaskService {
         taskRepository.save(new SoftwareInspectionTask(
                 revision.getId(), revision.getApplicationId(),
                 policy.config().maxAutoInspectionAttempts(), policy,
-                revision.getObjectKey(), revision.getFormat()));
+                revision.getObjectKey(), revision.getFormat(), revision.getByteSize()));
     }
 
     /** Authenticated worker presence is reported even while the queue is empty. */
     @Transactional
     public long reportWorker(String workerId, int capacity, long memoryBytes, long policyRevision,
-                             String toolManifest, Instant now) {
+                             String toolManifest, Instant now, long cacheLimitBytes) {
         if (workerId == null || workerId.isBlank() || workerId.length() > 200
                 || capacity < 1 || capacity > 16 || memoryBytes < 64L * 1024 * 1024
-                || policyRevision < 0 || toolManifest == null || toolManifest.length() > 16000) {
+                || cacheLimitBytes <= 0 || policyRevision < 0 || toolManifest == null || toolManifest.length() > 16000) {
             throw new DomainBadRequestException("error.software.settings.invalid", "workerCapabilities");
         }
         requireJsonObject(toolManifest);
         SoftwarePolicySnapshot active = policyService.requireActiveForAdmission();
         workerRepository.save(new SoftwareInspectorWorker(workerId, capacity, memoryBytes,
-                policyRevision, now, toolManifest));
+                policyRevision, now, toolManifest, cacheLimitBytes));
         return active.revision();
     }
 
@@ -114,6 +116,8 @@ public class SoftwareInspectionTaskService {
             return null;
         }
         SoftwareInspectionTask task = due.getFirst();
+        if (task.getByteSize() > worker.getCacheLimitBytes() - 67108864L
+                - taskRepository.sumActiveCache(workerId, now)) { return null; }
         if (task.getStatus() == SoftwareInspectionTaskStatus.LEASED) {
             attemptRepository.save(new SoftwareInspectionAttempt(task.getId(), task.getAttemptCount(),
                     triggerFor(task), SoftwareInspectionOutcome.INFRA_FAILED,
@@ -126,7 +130,7 @@ public class SoftwareInspectionTaskService {
                 task.getObjectKey(), task.getFormat(), task.getPolicyRevision(),
                 task.getTotalTimeoutSeconds(), task.getSubprocessTimeoutSeconds(),
                 task.getSoftMemoryLimitBytes(), task.getMaxExtractedBytes(), task.getMaxExtractedEntries(),
-                task.getLeaseExpiresAt());
+                task.getLeaseExpiresAt(), task.getByteSize());
     }
 
     /** Extends the lease of a running attempt. Stale calls are rejected. */
@@ -275,7 +279,7 @@ public class SoftwareInspectionTaskService {
                               long softMemoryLimitBytes,
                               long maxExtractedBytes,
                               int maxExtractedEntries,
-                              Instant leaseExpiresAt) {
+                              Instant leaseExpiresAt, long byteSize) {
     }
 
     /** A worker's reported result for one attempt. */

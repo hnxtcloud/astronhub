@@ -1,6 +1,7 @@
 package com.iflytek.skillhub.task;
+import com.iflytek.skillhub.domain.software.service.*;
 
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

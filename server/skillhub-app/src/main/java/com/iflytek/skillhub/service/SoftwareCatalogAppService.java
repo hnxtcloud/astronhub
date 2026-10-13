@@ -1,7 +1,8 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.iflytek.skillhub.domain.software.SoftwareCategory;
-import com.iflytek.skillhub.domain.software.SoftwareCategoryService;
+import com.iflytek.skillhub.domain.software.service.SoftwareCategoryService;
 import com.iflytek.skillhub.domain.software.SoftwareTargetArch;
 import com.iflytek.skillhub.domain.software.SoftwareTargetOs;
 import com.iflytek.skillhub.dto.PageResponse;

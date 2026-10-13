@@ -1,19 +1,20 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
 import com.iflytek.skillhub.domain.software.SoftwareApplication;
-import com.iflytek.skillhub.domain.software.SoftwareApplicationService;
+import com.iflytek.skillhub.domain.software.service.SoftwareApplicationService;
 import com.iflytek.skillhub.domain.software.SoftwareCategory;
-import com.iflytek.skillhub.domain.software.SoftwareCategoryService;
+import com.iflytek.skillhub.domain.software.service.SoftwareCategoryService;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevisionRepository;
-import com.iflytek.skillhub.domain.software.SoftwarePackageService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePackageService;
 import com.iflytek.skillhub.domain.software.SoftwareRecommendation;
-import com.iflytek.skillhub.domain.software.SoftwareRecommendationService;
+import com.iflytek.skillhub.domain.software.service.SoftwareRecommendationService;
 import com.iflytek.skillhub.domain.software.SoftwareRelease;
 import com.iflytek.skillhub.domain.software.SoftwareReleaseRepository;
-import com.iflytek.skillhub.domain.software.SoftwareReleaseService;
+import com.iflytek.skillhub.domain.software.service.SoftwareReleaseService;
 import com.iflytek.skillhub.dto.software.SoftwareAppCreateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareAppUpdateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareCategoryCreateRequest;
@@ -48,6 +49,7 @@ public class SoftwareAdminAppService {
     private final SoftwarePackageRevisionRepository packageRevisionRepository;
     private final AuditLogService auditLogService;
     private final RequestIdAccessor requestIdAccessor;
+    private final com.iflytek.skillhub.repository.SoftwareInspectionQueryRepository inspectionQueries;
 
     public SoftwareAdminAppService(SoftwareApplicationService applicationService,
                                    SoftwareReleaseService releaseService,
@@ -57,7 +59,7 @@ public class SoftwareAdminAppService {
                                    SoftwareReleaseRepository releaseRepository,
                                    SoftwarePackageRevisionRepository packageRevisionRepository,
                                    AuditLogService auditLogService,
-                                   RequestIdAccessor requestIdAccessor) {
+                                   RequestIdAccessor requestIdAccessor, com.iflytek.skillhub.repository.SoftwareInspectionQueryRepository inspectionQueries) {
         this.applicationService = applicationService;
         this.releaseService = releaseService;
         this.packageService = packageService;
@@ -67,6 +69,7 @@ public class SoftwareAdminAppService {
         this.packageRevisionRepository = packageRevisionRepository;
         this.auditLogService = auditLogService;
         this.requestIdAccessor = requestIdAccessor;
+        this.inspectionQueries = inspectionQueries;
     }
 
     // ---- Applications -------------------------------------------------
@@ -199,19 +202,7 @@ public class SoftwareAdminAppService {
     }
 
     public java.util.Map<String, String> metadataPreview(Long packageId) {
-        SoftwarePackageRevision revision = packageService.requirePackage(packageId);
-        java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
-        if (revision.getRawVersionFields() != null) {
-            try {
-                var raw = AUDIT_MAPPER.readTree(revision.getRawVersionFields());
-                raw.fields().forEachRemaining(entry -> {
-                    if (entry.getValue().isValueNode()) fields.put(entry.getKey(), entry.getValue().asText());
-                });
-            } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
-                // Persisted parser evidence remains accessible through inspection history.
-            }
-        }
-        return fields;
+        return inspectionQueries.metadataPreview(packageId);
     }
 
     @Transactional
@@ -270,7 +261,7 @@ public class SoftwareAdminAppService {
 
     public List<SoftwareRecommendationResponse> listRecommendations(Long releaseId) {
         return recommendationService.findByRelease(releaseId).stream()
-                .map(this::toRecommendationResponse)
+                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toRecommendation)
                 .toList();
     }
 
@@ -313,14 +304,7 @@ public class SoftwareAdminAppService {
                 category.getSortOrder());
     }
 
-    private SoftwareRecommendationResponse toRecommendationResponse(SoftwareRecommendation recommendation) {
-        return new SoftwareRecommendationResponse(
-                recommendation.getId(), recommendation.getPackageRevisionId(),
-                recommendation.getTargetOs().name(), recommendation.getTargetArch().name(),
-                recommendation.getTargetDistro(), recommendation.getFormat().name(),
-                recommendation.getNote(), recommendation.getCreatedAt()
-        );
-    }
+
 
     private void recordAudit(String action, String targetType, Long targetId, String actorId,
                              AuditRequestContext auditContext, String detailJson) {

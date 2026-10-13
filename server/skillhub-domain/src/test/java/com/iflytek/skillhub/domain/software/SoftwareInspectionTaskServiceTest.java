@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +42,7 @@ class SoftwareInspectionTaskServiceTest {
         policyService = Mockito.mock(SoftwarePolicyService.class);
         workerRepository = Mockito.mock(SoftwareInspectorWorkerRepository.class);
         when(workerRepository.findById("worker-1")).thenReturn(Optional.of(new SoftwareInspectorWorker(
-                "worker-1", 16, 16L * 1024 * 1024 * 1024, 1, NOW, "{}")));
+                "worker-1", 16, 16L * 1024 * 1024 * 1024, 1, NOW, "{}", 12L * 1024 * 1024 * 1024)));
         packageService = Mockito.mock(SoftwarePackageService.class);
         when(policyService.findActive()).thenReturn(POLICY);
         when(policyService.requireActive()).thenReturn(POLICY);
@@ -55,7 +56,7 @@ class SoftwareInspectionTaskServiceTest {
     @Test
     void createForRevision_skipsExistingTasks() {
         when(taskRepository.findByPackageRevisionId(11L))
-                .thenReturn(Optional.of(new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI)));
+                .thenReturn(Optional.of(new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI, 1024L)));
         service.createForRevision(revision(11L, SoftwarePackageFormat.MSI));
         verify(taskRepository, never()).save(any());
     }
@@ -143,14 +144,14 @@ class SoftwareInspectionTaskServiceTest {
         when(workerRepository.findById("new-worker"))
                 .thenAnswer(ignored -> Optional.ofNullable(reports.get("new-worker")));
         when(taskRepository.findClaimable(1, NOW)).thenReturn(List.of(pendingTask(7L)));
-        assertThat(service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 0, "{}", NOW)).isEqualTo(1);
+        assertThat(service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 0, "{}", NOW, 12L * 1024 * 1024 * 1024)).isEqualTo(1);
         assertThat(service.claim("new-worker", NOW)).isNotNull();
         assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
         Mockito.doAnswer(invocation -> { reports.remove(invocation.getArgument(0)); return null; })
                 .when(workerRepository).deleteById("new-worker");
         service.retireWorker("new-worker", NOW.plusSeconds(181));
         assertThat(service.claim("new-worker", NOW.plusSeconds(181))).isNull();
-        service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 1, "{}", NOW.plusSeconds(182));
+        service.reportWorker("new-worker", 1, 512L * 1024 * 1024, 1, "{}", NOW.plusSeconds(182), 12L * 1024 * 1024 * 1024);
         when(taskRepository.findClaimable(1, NOW.plusSeconds(182))).thenReturn(List.of(pendingTask(8L)));
         assertThat(service.claim("new-worker", NOW.plusSeconds(182))).isNotNull();
     }
@@ -316,7 +317,7 @@ class SoftwareInspectionTaskServiceTest {
         assertThatThrownBy(() -> service.manualRetry(7L))
                 .hasMessageContaining("error.software.inspection.invalidState");
 
-        SoftwareInspectionTask failed = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI);
+        SoftwareInspectionTask failed = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI, 1024L);
         failed.applyOutcome(SoftwareInspectionOutcome.BASIC_FAILED, NOW, null);
         when(taskRepository.findByIdForUpdate(8L)).thenReturn(Optional.of(failed));
         int attemptsBeforeRetry = failed.getAttemptCount();
@@ -337,7 +338,7 @@ class SoftwareInspectionTaskServiceTest {
 
     @Test
     void manualRetry_resultSubmissionKeepsAttemptNumbersUnique() {
-        SoftwareInspectionTask failed = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI);
+        SoftwareInspectionTask failed = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI, 1024L);
         failed.claim("worker-1", "tok-1", POLICY, NOW, NOW.plusSeconds(120));
         failed.applyOutcome(SoftwareInspectionOutcome.BASIC_FAILED, NOW, null);
         assertThat(failed.getAttemptCount()).isEqualTo(1);
@@ -353,7 +354,7 @@ class SoftwareInspectionTaskServiceTest {
 
     @Test
     void reclaimExpiredLeases_exhaustsOnlySpentTasks() {
-        SoftwareInspectionTask spent = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI);
+        SoftwareInspectionTask spent = new SoftwareInspectionTask(10L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI, 1024L);
         spent.claim("worker-1", "t", POLICY, NOW.minusSeconds(600), NOW.minusSeconds(480));
         spent.applyOutcome(infraFailure(), NOW.minusSeconds(400), null);
         spent.claim("worker-1", "t2", POLICY, NOW.minusSeconds(300), NOW.minusSeconds(180));
@@ -361,7 +362,7 @@ class SoftwareInspectionTaskServiceTest {
         spent.claim("worker-1", "t3", POLICY, NOW.minusSeconds(90), NOW.minusSeconds(30));
         assignId(spent, 21L);
 
-        SoftwareInspectionTask withBudget = new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI);
+        SoftwareInspectionTask withBudget = new SoftwareInspectionTask(11L, 1L, 3, POLICY, "k", SoftwarePackageFormat.MSI, 1024L);
         withBudget.claim("worker-1", "t", POLICY, NOW.minusSeconds(600), NOW.minusSeconds(480));
         assignId(withBudget, 22L);
 
@@ -390,7 +391,7 @@ class SoftwareInspectionTaskServiceTest {
         SoftwareInspectionTask task = new SoftwareInspectionTask(
                 10L, 1L, 3,
                 new SoftwarePolicySnapshot(0, 1, SoftwarePolicyConfig.defaults(), "admin", NOW),
-                "software/packages/x/i.msi", SoftwarePackageFormat.MSI);
+                "software/packages/x/i.msi", SoftwarePackageFormat.MSI, 1024L);
         assignId(task, id);
         return task;
     }

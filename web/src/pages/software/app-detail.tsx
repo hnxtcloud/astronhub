@@ -73,6 +73,17 @@ export function SoftwareAppDetailPage() {
                 {release.releaseNotes}
               </p>
             ) : null}
+            {release.recommendations.length > 0 ? <section aria-label={t('softwareAppDetail.recommendations')} className="rounded border p-3">
+              <h3 className="font-medium">{t('softwareAppDetail.recommendations')}</h3>
+              <ul className="space-y-2">{release.recommendations.map(recommendation => {
+                const pkg = release.packages.find(item => item.id === recommendation.packageRevisionId)
+                return pkg ? <li key={recommendation.id} className="text-sm">
+                  <span>{pkg.fileName} · {recommendation.targetOs}/{recommendation.targetArch} {recommendation.targetDistro ?? ''} · {recommendation.format}</span>
+                  {recommendation.note ? <p className="whitespace-pre-line text-muted-foreground">{recommendation.note}</p> : null}
+                  {pkg.applicabilityNote ? <p className="whitespace-pre-line">{pkg.applicabilityNote}</p> : null}
+                </li> : null
+              })}</ul>
+            </section> : null}
             <Table>
               <TableHeader>
                 <TableRow>
@@ -96,6 +107,7 @@ export function SoftwareAppDetailPage() {
                       <TableCell className="text-sm">
                         {pkg.targetOs}/{pkg.targetArch}
                         {pkg.targetDistro ? ` (${pkg.targetDistro})` : ''}
+                        {pkg.applicabilityNote ? <p className="whitespace-pre-line text-muted-foreground">{pkg.applicabilityNote}</p> : null}
                       </TableCell>
                       <TableCell className="text-sm">
                         {(pkg.byteSize / (1024 * 1024)).toFixed(1)} MB

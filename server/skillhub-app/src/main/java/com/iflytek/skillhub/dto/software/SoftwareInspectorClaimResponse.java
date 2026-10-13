@@ -20,10 +20,11 @@ public record SoftwareInspectorClaimResponse(
         Long softMemoryLimitBytes,
         Long maxExtractedBytes,
         Integer maxExtractedEntries,
-        Instant leaseExpiresAt
+        Instant leaseExpiresAt,
+        Long byteSize
 ) {
     public static SoftwareInspectorClaimResponse empty() {
         return new SoftwareInspectorClaimResponse(false, null, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 }

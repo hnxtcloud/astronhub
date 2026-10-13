@@ -1915,7 +1915,13 @@
     }
   },
   "error": {
-    "software": { "settings": {"nodeCapabilitiesUnknown": "Node capabilities unknown. Wait for current reports before increasing the limit.", "nodeCapacityExceeded": "A node report is stale, unknown or below the requested limit.", "invalid": "A node report is stale, unknown or below the requested limit."} },
+    "software": {
+      "settings": {
+        "nodeCapabilitiesUnknown": "Node capabilities unknown. Wait for current reports before increasing the limit.",
+        "nodeCapacityExceeded": "A node report is stale, unknown or below the requested limit.",
+        "invalid": "A node report is stale, unknown or below the requested limit."
+      }
+    },
     "auth": {
       "local": {
         "invalidCredentials": "Incorrect username or password",
@@ -2534,7 +2540,11 @@
     "subtitle": "Download curated applications for your platform",
     "searchPlaceholder": "Search software…",
     "allCategories": "All categories",
-    "empty": "No software found"
+    "empty": "No software found",
+    "os": "Operating system",
+    "arch": "Architecture",
+    "allSystems": "All systems",
+    "allArchitectures": "All architectures"
   },
   "softwareAppDetail": {
     "backToCatalog": "Back to catalog",
@@ -2544,7 +2554,8 @@
     "platform": "Platform",
     "size": "Size",
     "actions": "Actions",
-    "download": "Download"
+    "download": "Download",
+    "recommendations": "Administrator recommendations"
   },
   "softwareAdmin": {
     "title": "Software management",
@@ -2642,21 +2653,18 @@
     "groupCleanup": "Temporary file cleanup",
     "groupInspection": "Package inspection",
     "groupDownload": "Downloads",
-
     "currentUsage": "Current storage usage",
     "impactTitle": "Current usage and candidate impact",
     "usageImpact": "Used {{used}} GiB · Reserved {{reserved}} GiB · Available under candidate quota {{available}} GiB",
     "quotaExceeded": "Committed usage exceeds the candidate quota by {{excess}} GiB. New uploads must wait for capacity.",
     "usageUnknown": "Storage accounting is unavailable; impact cannot be calculated.",
     "impactSnapshots": "Preview is a point-in-time estimate. Existing packages and admitted transfers are preserved; upload, download and inspection operations keep their snapshots.",
-
     "serviceNodes": "Service nodes",
     "nodeReportHelp": "Deployment-declared limits reported every 5 seconds; reports expire after 15 seconds. All nodes must support an expansion.",
     "noNodes": "No node reports. Capacity is unknown.",
     "nodeCapacity": "Reported request body limit: {{memory}} MiB",
     "unknownCapacity": "Capacity unknown",
     "retireNode": "Retire offline node",
-
     "title": "Software policy settings",
     "revision": "Revision",
     "changedBy": "Changed by",
@@ -2712,6 +2720,7 @@
     "online": "Online",
     "offline": "Offline",
     "lastSeen": "Last report",
+    "workerCacheCapacity": "Temporary cache: {{cache}} GiB; per-package ceiling at reported concurrency: {{ceiling}} GiB (64 MiB overhead reserved per task).",
     "workerCapacity": "Parallel capacity: {{count}}; memory budget: {{memory}} MiB",
     "retireReason": "Retirement reason",
     "retireWorker": "Retire offline worker"

@@ -24,6 +24,7 @@ from .parsers import InspectionVerdict
 
 _MEMORY_LOCK = threading.Lock()
 _RESERVED_MEMORY = 0
+_RESERVED_CACHE = 0
 
 
 def process_once(client: BackendClient, config: WorkerConfig,
@@ -46,10 +47,15 @@ def process_once(client: BackendClient, config: WorkerConfig,
 def _process_claimed(client: BackendClient, config: WorkerConfig,
                      claimed: ClaimedTask, work_dir: str) -> None:
     started_at = datetime.now(timezone.utc)
-    global _RESERVED_MEMORY
+    global _RESERVED_MEMORY, _RESERVED_CACHE
+    cache_reservation = claimed.byte_size + 64 * 1024 * 1024
     with _MEMORY_LOCK:
         admitted = claimed.soft_memory_limit_bytes <= getattr(config, 'memory_limit_bytes', 512 * 1024 * 1024) - _RESERVED_MEMORY
+        admitted = admitted and claimed.byte_size > 0 and cache_reservation <= min(
+            config.cache_limit_bytes - _RESERVED_CACHE,
+            shutil.disk_usage(work_dir).free - _RESERVED_CACHE)
         if admitted:
+            _RESERVED_CACHE += cache_reservation
             _RESERVED_MEMORY += claimed.soft_memory_limit_bytes
     if admitted:
         try:
@@ -57,8 +63,9 @@ def _process_claimed(client: BackendClient, config: WorkerConfig,
         finally:
             with _MEMORY_LOCK:
                 _RESERVED_MEMORY -= claimed.soft_memory_limit_bytes
+                _RESERVED_CACHE -= cache_reservation
     else:
-        verdict = InspectionVerdict('INFRA_FAILED', 'worker.insufficientDeclaredMemory')
+        verdict = InspectionVerdict('INFRA_FAILED', 'worker.insufficientResources')
     client.submit_result(
         claimed.task_id, config.worker_id, claimed.attempt_token,
         outcome=verdict.outcome, error_code=verdict.error_code,
@@ -98,7 +105,7 @@ def main() -> None:
         while True:
             try:
                 observed_revision = client.report_worker(config.worker_id, config.max_concurrent_tasks,
-                    config.memory_limit_bytes, observed_revision, manifest)
+                    config.memory_limit_bytes, observed_revision, manifest, config.cache_limit_bytes)
             except Exception:
                 pass  # backend marks stale reports offline and denies admission
             time.sleep(30)

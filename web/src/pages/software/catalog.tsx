@@ -19,12 +19,16 @@ export function SoftwareCatalogPage() {
   const [searchInput, setSearchInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [categoryCode, setCategoryCode] = useState('')
+  const [targetOs, setTargetOs] = useState('')
+  const [targetArch, setTargetArch] = useState('')
   const [page, setPage] = useState(0)
 
   const categories = useSoftwareCategories()
   const apps = usePublishedApps({
     keyword: keyword || undefined,
     categoryCode: categoryCode || undefined,
+    targetOs: targetOs || undefined,
+    targetArch: targetArch || undefined,
     page,
     size: 20,
   })
@@ -51,6 +55,18 @@ export function SoftwareCatalogPage() {
             }
           }}
         />
+        <label className="text-sm">{t('softwareCatalog.os')}
+          <select className="ml-2 rounded border bg-background p-2" value={targetOs} onChange={event => { setTargetOs(event.target.value); setPage(0) }}>
+            <option value="">{t('softwareCatalog.allSystems')}</option>
+            <option value="WINDOWS">Windows</option><option value="LINUX">Linux</option>
+          </select>
+        </label>
+        <label className="text-sm">{t('softwareCatalog.arch')}
+          <select className="ml-2 rounded border bg-background p-2" value={targetArch} onChange={event => { setTargetArch(event.target.value); setPage(0) }}>
+            <option value="">{t('softwareCatalog.allArchitectures')}</option>
+            {['X86', 'X86_64', 'ARM64', 'NOARCH'].map(arch => <option key={arch} value={arch}>{arch}</option>)}
+          </select>
+        </label>
         <div className="flex flex-wrap gap-2">
           <Button
             variant={categoryCode === '' ? 'default' : 'outline'}

@@ -1,7 +1,8 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.iflytek.skillhub.domain.software.SoftwareDownloadSession;
-import com.iflytek.skillhub.domain.software.SoftwareDownloadSessionService;
+import com.iflytek.skillhub.domain.software.service.SoftwareDownloadSessionService;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
 import com.iflytek.skillhub.dto.software.SoftwareDownloadSessionResponse;
 import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;

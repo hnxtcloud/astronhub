@@ -19,6 +19,11 @@ public interface SoftwareInspectionTaskJpaRepository
         com.iflytek.skillhub.domain.software.SoftwareInspectionTaskRepository {
 
     @Override
+    @Query(value = "SELECT COALESCE(SUM(byte_size + 67108864), 0) FROM software_inspection_task "
+            + "WHERE status = 'LEASED' AND lease_owner = :workerId AND lease_expires_at > :now", nativeQuery = true)
+    long sumActiveCache(@Param("workerId") String workerId, @Param("now") Instant now);
+
+    @Override
     @Query(value = "SELECT COUNT(*) FROM software_inspection_task WHERE status = 'PENDING'", nativeQuery = true)
     long countPending();
 

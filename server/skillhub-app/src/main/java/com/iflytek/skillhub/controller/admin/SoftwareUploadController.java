@@ -41,6 +41,7 @@ public class SoftwareUploadController extends BaseApiController {
         this.uploadAppService = uploadAppService;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Reserve quota and create a resumable upload session", description = "Stores a durable initiation intent before creating provider storage; failed initiation is reclaimed asynchronously.")
     @PostMapping
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareUploadSessionResponse> createSession(
@@ -50,6 +51,7 @@ public class SoftwareUploadController extends BaseApiController {
                 uploadAppService.createSession(request, principal.userId()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Get acknowledged upload chunks", description = "Returns durable progress for the session owner.")
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareUploadProgressResponse> progress(
@@ -63,6 +65,7 @@ public class SoftwareUploadController extends BaseApiController {
      * optional {@code X-Chunk-Sha256} header is only a cross-check and never
      * authoritative.
      */
+    @io.swagger.v3.oas.annotations.Operation(summary = "Upload a checksummed binary chunk", description = "Requires Content-Length. Repeating the same chunk and digest is idempotent; a conflicting digest is rejected.")
     @PutMapping("/{id}/chunks/{chunkNo}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareChunkReceiptResponse> putChunk(
@@ -81,6 +84,7 @@ public class SoftwareUploadController extends BaseApiController {
         return ok("response.success.updated", receipt);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Verify and complete a package upload", description = "Requires all chunks. Verifies stored bytes against acknowledged chunk hashes before creating the package revision.")
     @PostMapping("/{id}/complete")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareUploadCompleteResponse> complete(
@@ -89,6 +93,7 @@ public class SoftwareUploadController extends BaseApiController {
         return ok("response.success.updated", uploadAppService.complete(id, principal.userId()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Cancel an upload session", description = "Reclaims provider storage and releases its quota reservation.")
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareUploadSessionResponse> cancel(

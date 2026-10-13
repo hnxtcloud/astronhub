@@ -15,6 +15,8 @@ public interface SoftwareInspectionTaskRepository {
 
     long countPending();
 
+    long sumActiveCache(String workerId, Instant now);
+
     long sumActiveMemory(String workerId, Instant now);
 
     long countActiveLeases(String workerId, Instant now);

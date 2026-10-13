@@ -1,4 +1,6 @@
-package com.iflytek.skillhub.domain.software;
+package com.iflytek.skillhub.domain.software.service;
+
+import com.iflytek.skillhub.domain.software.*;
 
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
@@ -36,7 +38,8 @@ public class SoftwareApplicationService {
     @Transactional
     public SoftwareApplication updateProfile(Long applicationId, String name, String description,
                                              String iconObjectKey, String categoryCode, String actorId) {
-        SoftwareApplication application = requireApplication(applicationId);
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
         requireName(name);
         application.updateProfile(name.trim(), description, iconObjectKey, categoryCode);
         application.setUpdatedBy(actorId);
@@ -45,7 +48,8 @@ public class SoftwareApplicationService {
 
     @Transactional
     public SoftwareApplication publish(Long applicationId) {
-        SoftwareApplication application = requireApplication(applicationId);
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
         if (application.getStatus() != SoftwareApplicationStatus.DRAFT
                 && application.getStatus() != SoftwareApplicationStatus.TAKEN_DOWN) {
             throw new DomainBadRequestException("error.software.app.invalidTransition",
@@ -57,7 +61,8 @@ public class SoftwareApplicationService {
 
     @Transactional
     public SoftwareApplication takeDown(Long applicationId) {
-        SoftwareApplication application = requireApplication(applicationId);
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
         if (application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
             throw new DomainBadRequestException("error.software.app.invalidTransition",
                     application.getStatus(), SoftwareApplicationStatus.TAKEN_DOWN);
@@ -68,7 +73,8 @@ public class SoftwareApplicationService {
 
     @Transactional
     public SoftwareApplication restore(Long applicationId) {
-        SoftwareApplication application = requireApplication(applicationId);
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
         if (application.getStatus() != SoftwareApplicationStatus.TAKEN_DOWN) {
             throw new DomainBadRequestException("error.software.app.invalidTransition",
                     application.getStatus(), SoftwareApplicationStatus.PUBLISHED);

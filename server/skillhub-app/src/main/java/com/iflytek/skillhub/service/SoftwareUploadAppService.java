@@ -1,13 +1,14 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import com.iflytek.skillhub.domain.software.SoftwarePackageFormat;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
-import com.iflytek.skillhub.domain.software.SoftwarePackageService;
-import com.iflytek.skillhub.domain.software.SoftwareQuotaService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePackageService;
+import com.iflytek.skillhub.domain.software.service.SoftwareQuotaService;
 import com.iflytek.skillhub.domain.software.SoftwareTargetArch;
 import com.iflytek.skillhub.domain.software.SoftwareTargetOs;
 import com.iflytek.skillhub.domain.software.SoftwareUploadSession;
-import com.iflytek.skillhub.domain.software.SoftwareUploadSessionService;
+import com.iflytek.skillhub.domain.software.service.SoftwareUploadSessionService;
 import com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus;
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;
@@ -46,7 +47,8 @@ public class SoftwareUploadAppService {
     private final Clock clock;
     private final SoftwareUploadReclamationService reclamation;
     private final SoftwareTransferAuditService audit;
-    private final com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService;
+    private final SoftwareUploadInitiationService initiation;
+    private final com.iflytek.skillhub.domain.software.service.SoftwareReleaseService releaseService;
 
     public SoftwareUploadAppService(SoftwareUploadSessionService sessionService,
                                     SoftwareQuotaService quotaService,
@@ -56,7 +58,8 @@ public class SoftwareUploadAppService {
                                     Clock clock,
                                     SoftwareUploadReclamationService reclamation,
                                     SoftwareTransferAuditService audit,
-                                    com.iflytek.skillhub.domain.software.SoftwareReleaseService releaseService) {
+                                    SoftwareUploadInitiationService initiation,
+                                    com.iflytek.skillhub.domain.software.service.SoftwareReleaseService releaseService) {
         this.sessionService = sessionService;
         this.quotaService = quotaService;
         this.packageService = packageService;
@@ -65,10 +68,11 @@ public class SoftwareUploadAppService {
         this.clock = clock;
         this.reclamation = reclamation;
         this.audit = audit;
+        this.initiation = initiation;
         this.releaseService = releaseService;
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public SoftwareUploadSessionResponse createSession(SoftwareUploadSessionCreateRequest request,
                                                        String ownerUserId) {
         SoftwarePackageFormat format = parseFormat(request.format());
@@ -86,12 +90,9 @@ public class SoftwareUploadAppService {
                 blankToNull(request.targetDistro()), blankToNull(request.applicabilityNote()),
                 blankToNull(request.originalFullVersion()) == null ? "__pending_metadata__" : request.originalFullVersion(), request.byteSize(), objectKey, now);
         SoftwareUploadSession session = created.session();
-        String storageRef = transferStorage.initiateUpload(objectKey);
-        session.assignStorageSessionRef(storageRef);
-        audit.record(ownerUserId, "software.upload.create", "SOFTWARE_UPLOAD", session.getId(),
-                java.util.Map.of("applicationId", session.getApplicationId(), "releaseId", session.getReleaseId(),
-                        "byteSize", session.getExpectedByteSize(), "format", session.getFormat().name(),
-                        "policyRevision", session.getPolicyRevision()));
+        // The admission transaction commits the intent and quota before contacting storage.
+        // If initiation or its response is lost, reclamation discovers this durable object key.
+        session = initiation.initialize(session.getId(), ownerUserId);
         return toSessionResponse(session);
     }
 

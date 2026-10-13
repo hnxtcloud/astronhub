@@ -31,6 +31,7 @@ class ClaimedTask:
     max_extracted_bytes: int
     max_extracted_entries: int
     lease_expires_at: str
+    byte_size: int = 0
 
 
 class BackendClient:
@@ -57,11 +58,11 @@ class BackendClient:
             raise
 
     def report_worker(self, worker_id: str, capacity: int, memory_bytes: int,
-                      policy_revision: int, manifest: dict[str, str]) -> int:
+                      policy_revision: int, manifest: dict[str, str], cache_limit_bytes: int) -> int:
         response = self._request('POST', '/api/v1/internal/software/inspector/workers/heartbeat',
             {'workerId': worker_id, 'maxConcurrentInspections': capacity,
              'memoryLimitBytes': memory_bytes, 'reportedPolicyRevision': policy_revision,
-             'toolManifest': manifest}, timeout=10)
+             'toolManifest': manifest, 'cacheLimitBytes': cache_limit_bytes}, timeout=10)
         return response['activePolicyRevision']
 
     def claim(self, worker_id: str) -> ClaimedTask | None:
@@ -84,6 +85,7 @@ class BackendClient:
             max_extracted_bytes=payload["maxExtractedBytes"],
             max_extracted_entries=payload["maxExtractedEntries"],
             lease_expires_at=payload["leaseExpiresAt"],
+            byte_size=payload["byteSize"],
         )
 
     def heartbeat(self, task_id: int, worker_id: str, attempt_token: str) -> None:
@@ -108,6 +110,8 @@ class BackendClient:
                 if max_bytes is not None and written > max_bytes:
                     raise ValueError(f"content exceeds {max_bytes} bytes")
                 out.write(chunk)
+        if max_bytes is not None and written != max_bytes:
+            raise ValueError("content length differs from immutable task bytes")
         return target_path
 
     def submit_result(self, task_id: int, worker_id: str, attempt_token: str, *,

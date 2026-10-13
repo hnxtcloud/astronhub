@@ -26,6 +26,7 @@ public class JpaSoftwareInspectionQueryRepository implements SoftwareInspectionQ
             join SoftwarePackageRevision r on r.id = t.packageRevisionId
             """;
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     private final EntityManager entityManager;
 
     public JpaSoftwareInspectionQueryRepository(EntityManager entityManager) {
@@ -61,6 +62,39 @@ public class JpaSoftwareInspectionQueryRepository implements SoftwareInspectionQ
                 .setParameter("taskId", taskId)
                 .getResultList();
         return result.isEmpty() ? null : toSummary(result.getFirst());
+    }
+
+    @Override
+    public com.iflytek.skillhub.dto.software.SoftwareInspectionDetailResponse detail(Long taskId) {
+        var summary = findByTaskId(taskId);
+        if (summary == null) throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
+                "error.software.inspection.taskNotFound", taskId);
+        var attempts = entityManager.createQuery("select a from SoftwareInspectionAttempt a where a.taskId = :taskId order by a.attemptNo",
+                com.iflytek.skillhub.domain.software.SoftwareInspectionAttempt.class)
+                .setParameter("taskId", taskId).getResultList().stream().map(a ->
+                    new com.iflytek.skillhub.dto.software.SoftwareInspectionAttemptResponse(a.getAttemptNo(),
+                        a.getTrigger().name(), a.getOutcome().name(), a.getErrorCode(), parseJson(a.getRawVersionFields()),
+                        a.getParserName(), a.getParserVersion(), a.getStartedAt(), a.getFinishedAt())).toList();
+        return new com.iflytek.skillhub.dto.software.SoftwareInspectionDetailResponse(summary, attempts);
+    }
+
+    @Override
+    public java.util.Map<String, String> metadataPreview(Long packageId) {
+        var revision = entityManager.find(SoftwarePackageRevision.class, packageId);
+        if (revision == null) throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
+                "error.software.package.notFound", packageId);
+        java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
+        var raw = parseJson(revision.getRawVersionFields());
+        if (raw != null) raw.fields().forEachRemaining(entry -> {
+            if (entry.getValue().isValueNode()) fields.put(entry.getKey(), entry.getValue().asText());
+        });
+        return fields;
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode parseJson(String json) {
+        if (json == null || json.isBlank()) return null;
+        try { return JSON.readTree(json); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { return null; }
     }
 
     private SoftwareInspectionSummaryResponse toSummary(Object[] row) {

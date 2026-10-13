@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SoftwarePackageReadLeaseService {
     private final SoftwarePackageRevisionRepository packages;
+    private final SoftwareApplicationRepository applications;
     private final SoftwarePackageReadLeaseRepository leases;
     private final SoftwareTransferStorage storage;
     private final TransactionTemplate transactions;
@@ -25,25 +26,35 @@ public class SoftwarePackageReadLeaseService {
     private final ConcurrentHashMap<String, InputStream> active = new ConcurrentHashMap<>();
 
     public SoftwarePackageReadLeaseService(SoftwarePackageRevisionRepository packages,
-            SoftwarePackageReadLeaseRepository leases, SoftwareTransferStorage storage,
+            SoftwarePackageReadLeaseRepository leases, SoftwareTransferStorage storage, SoftwareApplicationRepository applications,
             TransactionTemplate transactions, Clock clock) {
-        this.packages = packages; this.leases = leases; this.storage = storage;
+        this.applications = applications; this.packages = packages; this.leases = leases; this.storage = storage;
         this.transactions = transactions; this.clock = clock;
     }
 
     public InputStream open(Long packageId, long offset, long length, boolean inspection) {
         String token = UUID.randomUUID().toString();
-        String key = transactions.execute(tx -> {
-            var revision = packages.findLockedById(packageId).orElseThrow();
-            if (revision.getStatus() == SoftwarePackageStatus.DELETING || revision.getStatus() == SoftwarePackageStatus.DELETED
-                    || (!inspection && revision.getStatus() != SoftwarePackageStatus.PUBLISHED)) {
-                throw new DomainBadRequestException("error.software.download.notPublished", revision.getStatus());
-            }
-            leases.save(new SoftwarePackageReadLease(token, packageId, Instant.now(clock).plusSeconds(120)));
-            return revision.getObjectKey();
-        });
+        java.util.concurrent.atomic.AtomicReference<InputStream> opened = new java.util.concurrent.atomic.AtomicReference<>();
         try {
-            InputStream stream = storage.readRange(key, offset, length);
+            InputStream stream = transactions.execute(tx -> {
+                var applicationId = packages.findApplicationIdById(packageId).orElseThrow();
+                // Governance and stream admission share the application -> package lock order.
+                var application = applications.findLockedById(applicationId).orElseThrow();
+                var revision = packages.findLockedById(packageId).orElseThrow();
+                if (!inspection && application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
+                    throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
+                            "error.software.app.notFound", application.getId());
+                }
+                if (revision.getStatus() == SoftwarePackageStatus.DELETING || revision.getStatus() == SoftwarePackageStatus.DELETED
+                        || (!inspection && revision.getStatus() != SoftwarePackageStatus.PUBLISHED)) {
+                    throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException("error.software.package.notFound", packageId);
+                }
+                leases.save(new SoftwarePackageReadLease(token, packageId, Instant.now(clock).plusSeconds(120)));
+                var admittedStream = storage.readRange(revision.getObjectKey(), offset, length);
+                opened.set(admittedStream);
+                return admittedStream;
+            });
+
             active.put(token, stream);
             return new FilterInputStream(stream) {
                 private boolean closed;
@@ -55,6 +66,7 @@ public class SoftwarePackageReadLeaseService {
                 }
             };
         } catch (RuntimeException failure) {
+            if (opened.get() != null) { try { opened.get().close(); } catch (IOException ignored) { } }
             transactions.executeWithoutResult(tx -> leases.deleteById(token));
             throw failure;
         }

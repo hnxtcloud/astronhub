@@ -51,6 +51,12 @@ import type {
   CapabilityCatalogItem,
   CapabilityCatalogPage,
   SoftwareCategory,
+  SoftwareDeletionStatus,
+  SoftwareDownloadSession,
+  SoftwareServiceNode,
+  SoftwareInspectorHealth,
+  SoftwareAppCreate,
+  SoftwareReleaseCreate,
   SoftwareAppSummary,
   SoftwareAppAdminSummary,
   SoftwareAppDetail,
@@ -1698,7 +1704,8 @@ export const notificationApi = {
 export const softwareApi = {
   // ---- portal catalog ----
   async listCategories(): Promise<SoftwareCategory[]> {
-    return fetchJson<SoftwareCategory[]>('/api/v1/software/categories')
+    const { data, error, response } = await client.GET('/api/v1/software/categories', { headers: {} })
+    return unwrapOpenApiResponse<SoftwareCategory[]>(data, error, response)
   },
   async listPublishedApps(params: {
     keyword?: string
@@ -1708,24 +1715,16 @@ export const softwareApi = {
     page?: number
     size?: number
   }): Promise<SpringPage<SoftwareAppSummary>> {
-    const query = new URLSearchParams()
-    if (params.keyword) query.set('keyword', params.keyword)
-    if (params.categoryCode) query.set('categoryCode', params.categoryCode)
-    if (params.targetOs) query.set('targetOs', params.targetOs)
-    if (params.targetArch) query.set('targetArch', params.targetArch)
-    query.set('page', String(params.page ?? 0))
-    query.set('size', String(params.size ?? 20))
-    return fetchJson<SpringPage<SoftwareAppSummary>>(
-      `/api/v1/software/apps?${query.toString()}`)
+    const { data, error, response } = await client.GET('/api/v1/software/apps', { params: { query: params }, headers: {} })
+    return unwrapOpenApiResponse<SpringPage<SoftwareAppSummary>>(data, error, response)
   },
   async getAppDetail(slug: string): Promise<SoftwareAppDetail> {
-    return fetchJson<SoftwareAppDetail>(`/api/v1/software/apps/${encodeURIComponent(slug)}`)
+    const { data, error, response } = await client.GET('/api/v1/software/apps/{slug}', { params: { path: { slug } }, headers: {} })
+    return unwrapOpenApiResponse<SoftwareAppDetail>(data, error, response)
   },
-  async createDownloadSession(packageId: number): Promise<{ sessionId: string; downloadUrl: string; expiresAt: string }> {
-    return fetchJson(`/api/v1/software/packages/${packageId}/download-sessions`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-    })
+  async createDownloadSession(packageId: number): Promise<SoftwareDownloadSession> {
+    const { data, error, response } = await client.POST('/api/v1/software/packages/{packageId}/download-sessions', { params: { path: { packageId } }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareDownloadSession>(data, error, response)
   },
 
   // ---- admin catalog ----
@@ -1735,97 +1734,68 @@ export const softwareApi = {
     page?: number
     size?: number
   }): Promise<SpringPage<SoftwareAppAdminSummary>> {
-    const query = new URLSearchParams()
-    if (params.keyword) query.set('keyword', params.keyword)
-    if (params.status) query.set('status', params.status)
-    query.set('page', String(params.page ?? 0))
-    query.set('size', String(params.size ?? 20))
-    return fetchJson<SpringPage<SoftwareAppAdminSummary>>(
-      `/api/v1/admin/software/apps?${query.toString()}`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/apps', { params: { query: params }, headers: {} })
+    return unwrapOpenApiResponse<SpringPage<SoftwareAppAdminSummary>>(data, error, response)
   },
-  async createApp(request: {
-    slug: string
-    name: string
-    description?: string
-    categoryCode?: string
-  }): Promise<SoftwareAppAdminSummary> {
-    return fetchJson<SoftwareAppAdminSummary>('/api/v1/admin/software/apps', {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(request),
-    })
+  async createApp(request: SoftwareAppCreate): Promise<SoftwareAppAdminSummary> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/apps', { body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
   },
   async setAppStatus(appId: number, action: 'publish' | 'takedown' | 'restore'): Promise<void> {
-    await fetchJson<unknown>(`/api/v1/admin/software/apps/${appId}/${action}`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-    })
+    const { data, error, response } = await client.POST(`/api/v1/admin/software/apps/{id}/${action}`, { params: { path: { id: appId } }, headers: await ensureCsrfHeaders() })
+    unwrapOpenApiResponse(data, error, response)
   },
   async listReleases(appId: number): Promise<SoftwareRelease[]> {
-    return fetchJson<SoftwareRelease[]>(`/api/v1/admin/software/apps/${appId}/releases`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/apps/{appId}/releases', { params: { path: { appId } }, headers: {} })
+    return unwrapOpenApiResponse<SoftwareRelease[]>(data, error, response)
   },
-  async createRelease(appId: number, request: {
-    displayVersion: string
-    releaseNotes?: string
-  }): Promise<SoftwareRelease> {
-    return fetchJson<SoftwareRelease>(`/api/v1/admin/software/apps/${appId}/releases`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(request),
-    })
+  async createRelease(appId: number, request: SoftwareReleaseCreate): Promise<SoftwareRelease> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/apps/{appId}/releases', { params: { path: { appId } }, body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareRelease>(data, error, response)
   },
-  async setPackageStatus(packageId: number, action: 'confirm' | 'publish' | 'takedown' | 'restore',
-                         rawVersionFields?: Record<string, unknown>): Promise<void> {
-    await fetchJson<unknown>(`/api/v1/admin/software/packages/${packageId}/${action}`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(rawVersionFields ? { rawVersionFields } : {}),
-    })
+  async setPackageStatus(packageId: number, action: 'confirm' | 'publish' | 'takedown' | 'restore'): Promise<void> {
+    const { data, error, response } = await client.POST(`/api/v1/admin/software/packages/{id}/${action}`, { params: { path: { id: packageId } }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    unwrapOpenApiResponse(data, error, response)
   },
 
-  async deletePackage(packageId: number, reason: string): Promise<unknown> {
-    return fetchJson(`/api/v1/admin/software/packages/${packageId}/delete`, {
-      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ reason }),
-    })
+  async deletePackage(packageId: number, reason: string): Promise<SoftwareDeletionStatus> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/packages/{id}/delete', { params: { path: { id: packageId } }, body: { reason }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareDeletionStatus>(data, error, response)
   },
-  async packageDeletionStatus(packageId: number): Promise<unknown> {
-    return fetchJson(`/api/v1/admin/software/packages/${packageId}/delete`)
+  async packageDeletionStatus(packageId: number): Promise<SoftwareDeletionStatus> {
+    const { data, error, response } = await client.GET('/api/v1/admin/software/packages/{id}/delete', { params: { path: { id: packageId } }, headers: {} })
+    return unwrapOpenApiResponse<SoftwareDeletionStatus>(data, error, response)
   },
-  async retireInspector(workerId: string, reason: string): Promise<unknown> {
-    return fetchJson(`/api/v1/admin/software/inspector/workers/${encodeURIComponent(workerId)}/retire`, {
-      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reason }),
-    })
+  async retireInspector(workerId: string, reason: string): Promise<void> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/inspector/workers/{workerId}/retire', { params: { path: { workerId } }, body: { reason }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<void>(data, error, response)
   },
-  async serviceNodes(): Promise<unknown> {
-    return fetchJson<unknown>('/api/v1/admin/software/settings/nodes')
-  },
-
-  async retireServiceNode(nodeId: string, reason: string): Promise<unknown> {
-    return fetchJson<unknown>(`/api/v1/admin/software/settings/nodes/${encodeURIComponent(nodeId)}/retire`, {
-      method: 'POST', body: JSON.stringify({ reason }),
-    })
+  async serviceNodes(): Promise<SoftwareServiceNode[]> {
+    const { data, error, response } = await client.GET('/api/v1/admin/software/settings/nodes', { headers: {} })
+    return unwrapOpenApiResponse<SoftwareServiceNode[]>(data, error, response)
   },
 
-  async inspectorHealth(): Promise<unknown> {
-    return fetchJson('/api/v1/admin/software/inspector/health')
+  async retireServiceNode(nodeId: string, reason: string): Promise<void> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/settings/nodes/{nodeId}/retire', { params: { path: { nodeId } }, body: { reason }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<void>(data, error, response)
+  },
+
+  async inspectorHealth(): Promise<SoftwareInspectorHealth> {
+    const { data, error, response } = await client.GET('/api/v1/admin/software/inspector/health', { headers: {} })
+    return unwrapOpenApiResponse<SoftwareInspectorHealth>(data, error, response)
   },
   async metadataPreview(packageId: number): Promise<Record<string, string>> {
-    return fetchJson<Record<string, string>>(`/api/v1/admin/software/packages/${packageId}/metadata-preview`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/packages/{id}/metadata-preview', { params: { path: { id: packageId } }, headers: {} })
+    return unwrapOpenApiResponse<Record<string, string>>(data, error, response)
   },
   async confirmPackageMetadata(packageId: number, request: SoftwarePackageMetadata): Promise<void> {
-    await fetchJson(`/api/v1/admin/software/packages/${packageId}/confirm-metadata`, {
-      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(request),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/packages/{id}/confirm-metadata', { params: { path: { id: packageId } }, body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<void>(data, error, response)
   },
   // ---- chunked upload ----
   async createUploadSession(request: SoftwareUploadSessionCreateRequest): Promise<SoftwareUploadSession> {
-    return fetchJson<SoftwareUploadSession>('/api/v1/admin/software/uploads', {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(request),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/uploads', { body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareUploadSession>(data, error, response)
   },
   async putChunk(sessionId: number, chunkNo: number, bytes: ArrayBuffer,
                  sha256Hex: string): Promise<SoftwareChunkReceipt> {
@@ -1840,19 +1810,16 @@ export const softwareApi = {
       })
   },
   async uploadProgress(sessionId: number): Promise<SoftwareUploadProgress> {
-    return fetchJson<SoftwareUploadProgress>(`/api/v1/admin/software/uploads/${sessionId}`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/uploads/{id}', { params: { path: { id: sessionId } }, headers: {} })
+    return unwrapOpenApiResponse<SoftwareUploadProgress>(data, error, response)
   },
   async completeUpload(sessionId: number): Promise<SoftwareUploadComplete> {
-    return fetchJson<SoftwareUploadComplete>(`/api/v1/admin/software/uploads/${sessionId}/complete`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/uploads/{id}/complete', { params: { path: { id: sessionId } }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareUploadComplete>(data, error, response)
   },
   async cancelUpload(sessionId: number): Promise<void> {
-    await fetchJson<unknown>(`/api/v1/admin/software/uploads/${sessionId}/cancel`, {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/uploads/{id}/cancel', { params: { path: { id: sessionId } }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<void>(data, error, response)
   },
 
   // ---- inspections ----
@@ -1861,60 +1828,42 @@ export const softwareApi = {
     page?: number
     size?: number
   }): Promise<SpringPage<SoftwareInspectionSummary>> {
-    const query = new URLSearchParams()
-    if (params.status) query.set('status', params.status)
-    query.set('page', String(params.page ?? 0))
-    query.set('size', String(params.size ?? 20))
-    return fetchJson<SpringPage<SoftwareInspectionSummary>>(
-      `/api/v1/admin/software/inspections?${query.toString()}`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/inspections', { params: { query: params }, headers: {} })
+    return unwrapOpenApiResponse<SpringPage<SoftwareInspectionSummary>>(data, error, response)
   },
   async inspectionDetail(taskId: number): Promise<SoftwareInspectionDetail> {
-    return fetchJson<SoftwareInspectionDetail>(`/api/v1/admin/software/inspections/${taskId}`)
+    const { data, error, response } = await client.GET('/api/v1/admin/software/inspections/{taskId}', { params: { path: { taskId } }, headers: {} })
+    return unwrapOpenApiResponse<SoftwareInspectionDetail>(data, error, response)
   },
   async retryInspection(taskId: number): Promise<SoftwareInspectionSummary> {
-    return fetchJson<SoftwareInspectionSummary>(
-      `/api/v1/admin/software/inspections/${taskId}/retry`, {
-        method: 'POST',
-        headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/inspections/{taskId}/retry', { params: { path: { taskId } }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareInspectionSummary>(data, error, response)
   },
   async confirmInspectionMetadata(taskId: number,
-                                  rawVersionFields: Record<string, unknown>): Promise<SoftwareInspectionSummary> {
-    return fetchJson<SoftwareInspectionSummary>(
-      `/api/v1/admin/software/inspections/${taskId}/confirm-metadata`, {
-        method: 'POST',
-        headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ rawVersionFields }),
-      })
+                                  rawVersionFields: Record<string, string>): Promise<SoftwareInspectionSummary> {
+    const { data, error, response } = await client.POST('/api/v1/admin/software/inspections/{taskId}/confirm-metadata', { params: { path: { taskId } }, body: { rawVersionFields }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareInspectionSummary>(data, error, response)
   },
 
   // ---- dynamic policy settings ----
   async getSettings(): Promise<SoftwareSettingsResponse> {
-    return fetchJson<SoftwareSettingsResponse>('/api/v1/admin/software/settings')
+    const { data, error, response } = await client.GET('/api/v1/admin/software/settings', { headers: {} })
+    return unwrapOpenApiResponse<SoftwareSettingsResponse>(data, error, response)
   },
   async updateSettings(request: SoftwareSettingsUpdateRequest): Promise<SoftwareSettingsResponse> {
-    return fetchJson<SoftwareSettingsResponse>('/api/v1/admin/software/settings', {
-      method: 'PUT',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(request),
-    })
+    const { data, error, response } = await client.PUT('/api/v1/admin/software/settings', { body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareSettingsResponse>(data, error, response)
   },
   async validateSettings(config: SoftwarePolicyConfigDto): Promise<SoftwareSettingsValidation> {
-    return fetchJson<SoftwareSettingsValidation>('/api/v1/admin/software/settings/validate', {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ config }),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/settings/validate', { body: { config }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareSettingsValidation>(data, error, response)
   },
   async settingsHistory(): Promise<SoftwarePolicyRevisionView[]> {
-    const page = await fetchJson<SpringPage<SoftwarePolicyRevisionView>>('/api/v1/admin/software/settings/history')
-    return page.items
+    const { data, error, response } = await client.GET('/api/v1/admin/software/settings/history')
+    return unwrapOpenApiResponse<SpringPage<SoftwarePolicyRevisionView>>(data, error, response).items
   },
   async rollbackSettings(fromRevision: number, changeReason: string, expectedRevision: number): Promise<SoftwareSettingsResponse> {
-    return fetchJson<SoftwareSettingsResponse>('/api/v1/admin/software/settings/rollback', {
-      method: 'POST',
-      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ fromRevision, expectedRevision, changeReason }),
-    })
+    const { data, error, response } = await client.POST('/api/v1/admin/software/settings/rollback', { body: { fromRevision, expectedRevision, changeReason }, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareSettingsResponse>(data, error, response)
   },
 }

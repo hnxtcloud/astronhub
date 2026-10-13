@@ -10,6 +10,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SoftwareReleaseJpaRepository
         extends JpaRepository<SoftwareRelease, Long>, SoftwareReleaseRepository {
+    @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM software_release WHERE id = :id FOR UPDATE", nativeQuery = true)
+    java.util.Optional<SoftwareRelease> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
+
 
     @Override
     Optional<SoftwareRelease> findByApplicationIdAndDisplayVersion(Long applicationId, String displayVersion);

@@ -1,11 +1,12 @@
 package com.iflytek.skillhub.service;
+import com.iflytek.skillhub.domain.software.service.*;
 
-import com.iflytek.skillhub.domain.software.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
-import com.iflytek.skillhub.domain.software.SoftwarePackageService;
-import com.iflytek.skillhub.domain.software.SoftwareQuotaService;
+import com.iflytek.skillhub.domain.software.service.SoftwarePackageService;
+import com.iflytek.skillhub.domain.software.service.SoftwareQuotaService;
 import com.iflytek.skillhub.domain.software.SoftwareUploadSession;
-import com.iflytek.skillhub.domain.software.SoftwareUploadSessionService;
+import com.iflytek.skillhub.domain.software.service.SoftwareUploadSessionService;
 import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ public class SoftwareUploadCompletionService {
     private final SoftwareUploadSessionService sessionService;
     private final SoftwareInspectionTaskService inspectionTaskService;
     private final SoftwareTransferAuditService audit;
+    private final com.iflytek.skillhub.domain.software.SoftwareUploadChunkRepository chunks;
     private final com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage;
 
     public SoftwareUploadCompletionService(SoftwarePackageService packageService,
@@ -33,13 +35,15 @@ public class SoftwareUploadCompletionService {
                                            SoftwareUploadSessionService sessionService,
                                            SoftwareInspectionTaskService inspectionTaskService,
                                            SoftwareTransferAuditService audit,
-                                           com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage) {
+                                           com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage,
+                                           com.iflytek.skillhub.domain.software.SoftwareUploadChunkRepository chunks) {
         this.packageService = packageService;
         this.quotaService = quotaService;
         this.sessionService = sessionService;
         this.inspectionTaskService = inspectionTaskService;
         this.audit = audit;
         this.storage = storage;
+        this.chunks = chunks;
     }
 
     /** The session row excludes concurrent completion and cleanup while provider bytes are verified. */
@@ -56,7 +60,34 @@ public class SoftwareUploadCompletionService {
             throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
                     "error.software.upload.completedLengthMismatch", result.byteSize(), session.getExpectedByteSize());
         }
+        verifyManifest(session);
         return finalizeCompletion(sessionId, result.sha256Hex(), result.byteSize());
+    }
+
+    /** Recovery trusts the acknowledged manifest, never just an existing object's length or new digest. */
+    private void verifyManifest(SoftwareUploadSession session) {
+        var manifest = chunks.findBySessionId(session.getId()).stream()
+                .sorted(java.util.Comparator.comparingInt(com.iflytek.skillhub.domain.software.SoftwareUploadChunk::getChunkNo)).toList();
+        try (var stream = storage.readRange(session.getObjectKey(), 0, session.getExpectedByteSize())) {
+            byte[] buffer = new byte[65536];
+            for (var chunk : manifest) {
+                var digest = java.security.MessageDigest.getInstance("SHA-256");
+                long remaining = chunk.getByteSize();
+                while (remaining > 0) {
+                    int n = stream.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                    if (n < 0) throw new java.io.IOException("Truncated completed upload");
+                    digest.update(buffer, 0, n); remaining -= n;
+                }
+                if (!java.util.HexFormat.of().formatHex(digest.digest()).equalsIgnoreCase(chunk.getSha256())) {
+                    throw new DomainConflictException("error.software.upload.chunkConflict", chunk.getChunkNo());
+                }
+            }
+            if (manifest.size() != session.totalChunks() || stream.read() != -1) {
+                throw new DomainConflictException("error.software.upload.chunkConflict", 0);
+            }
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException failure) {
+            throw new com.iflytek.skillhub.storage.StorageAccessException("verifyManifest", session.getObjectKey(), failure);
+        }
     }
 
     /**

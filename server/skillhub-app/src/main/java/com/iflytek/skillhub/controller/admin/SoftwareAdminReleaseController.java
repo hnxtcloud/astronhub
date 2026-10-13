@@ -48,6 +48,7 @@ public class SoftwareAdminReleaseController extends BaseApiController {
 
     // ---- Releases -----------------------------------------------------
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Create release (admin release)")
     @PostMapping("/apps/{appId}/releases")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareReleaseResponse> createRelease(
@@ -60,6 +61,7 @@ public class SoftwareAdminReleaseController extends BaseApiController {
         return ok("response.success.created", toRelease(release));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List releases (admin release)")
     @GetMapping("/apps/{appId}/releases")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwareReleaseResponse>> listReleases(@PathVariable Long appId) {
@@ -68,6 +70,7 @@ public class SoftwareAdminReleaseController extends BaseApiController {
                 .toList());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Update release (admin release)")
     @PutMapping("/releases/{id}")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwareReleaseResponse> updateRelease(
@@ -82,14 +85,16 @@ public class SoftwareAdminReleaseController extends BaseApiController {
 
     // ---- Packages -----------------------------------------------------
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List packages (admin release)")
     @GetMapping("/releases/{releaseId}/packages")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwarePackageResponse>> listPackages(@PathVariable Long releaseId) {
         return ok("response.success.read", adminAppService.listPackages(releaseId).stream()
-                .map(this::toPackage)
+                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toPackage)
                 .toList());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Confirm a validated package revision", description = "Requires known version, operating system, architecture and applicability notes before publication.")
     @PostMapping("/packages/{id}/confirm")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> confirmPackage(
@@ -98,24 +103,27 @@ public class SoftwareAdminReleaseController extends BaseApiController {
             HttpServletRequest httpRequest) {
         SoftwarePackageRevision revision = adminAppService.confirmPackage(id, principal.userId(),
                 AuditRequestContext.from(httpRequest));
-        return ok("response.success.updated", toPackage(revision));
+        return ok("response.success.updated", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(revision));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Metadata preview (admin release)")
     @GetMapping("/packages/{id}/metadata-preview")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<java.util.Map<String, String>> metadataPreview(@PathVariable Long id) {
         return ok("response.success.read", adminAppService.metadataPreview(id));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Confirm package identity and applicability", description = "Preserves the revision number when the package identity is unchanged.")
     @PostMapping("/packages/{id}/confirm-metadata")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> confirmMetadata(@PathVariable Long id,
             @Valid @RequestBody com.iflytek.skillhub.dto.software.SoftwarePackageMetadataRequest request,
             @AuthenticationPrincipal PlatformPrincipal principal, HttpServletRequest httpRequest) {
-        return ok("response.success.updated", toPackage(adminAppService.confirmPackageMetadata(
+        return ok("response.success.updated", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(adminAppService.confirmPackageMetadata(
                 id, request, principal.userId(), AuditRequestContext.from(httpRequest))));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Update package note (admin release)")
     @PutMapping("/packages/{id}/note")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> updatePackageNote(
@@ -125,9 +133,10 @@ public class SoftwareAdminReleaseController extends BaseApiController {
             HttpServletRequest httpRequest) {
         SoftwarePackageRevision revision = adminAppService.updatePackageNote(id, request, principal.userId(),
                 AuditRequestContext.from(httpRequest));
-        return ok("response.success.updated", toPackage(revision));
+        return ok("response.success.updated", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(revision));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Publish package (admin release)")
     @PostMapping("/packages/{id}/publish")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> publishPackage(
@@ -136,9 +145,10 @@ public class SoftwareAdminReleaseController extends BaseApiController {
             HttpServletRequest httpRequest) {
         SoftwarePackageRevision revision = adminAppService.publishPackage(id, principal.userId(),
                 AuditRequestContext.from(httpRequest));
-        return ok("response.success.published", toPackage(revision));
+        return ok("response.success.published", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(revision));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Take down package (admin release)")
     @PostMapping("/packages/{id}/takedown")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> takeDownPackage(
@@ -147,9 +157,10 @@ public class SoftwareAdminReleaseController extends BaseApiController {
             HttpServletRequest httpRequest) {
         SoftwarePackageRevision revision = adminAppService.takeDownPackage(id, principal.userId(),
                 AuditRequestContext.from(httpRequest));
-        return ok("response.success.updated", toPackage(revision));
+        return ok("response.success.updated", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(revision));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Restore package (admin release)")
     @PostMapping("/packages/{id}/restore")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<SoftwarePackageResponse> restorePackage(
@@ -158,11 +169,12 @@ public class SoftwareAdminReleaseController extends BaseApiController {
             HttpServletRequest httpRequest) {
         SoftwarePackageRevision revision = adminAppService.restorePackage(id, principal.userId(),
                 AuditRequestContext.from(httpRequest));
-        return ok("response.success.updated", toPackage(revision));
+        return ok("response.success.updated", com.iflytek.skillhub.repository.SoftwarePresentationMapper.toPackage(revision));
     }
 
     // ---- Recommendations ----------------------------------------------
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Set recommendations (admin release)")
     @PutMapping("/releases/{releaseId}/recommendations")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwareRecommendationResponse>> setRecommendations(
@@ -174,10 +186,11 @@ public class SoftwareAdminReleaseController extends BaseApiController {
                 adminAppService.setRecommendations(releaseId, request.recommendations(), principal.userId(),
                         AuditRequestContext.from(httpRequest));
         return ok("response.success.updated", saved.stream()
-                .map(this::toRecommendation)
+                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toRecommendation)
                 .toList());
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "List recommendations (admin release)")
     @GetMapping("/releases/{releaseId}/recommendations")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<List<SoftwareRecommendationResponse>> listRecommendations(
@@ -190,21 +203,7 @@ public class SoftwareAdminReleaseController extends BaseApiController {
                 release.getReleaseNotes(), null, 0, List.of(), List.of());
     }
 
-    private SoftwarePackageResponse toPackage(SoftwarePackageRevision revision) {
-        return new SoftwarePackageResponse(revision.getId(), revision.getRevisionNo(),
-                revision.getStatus().name(), revision.getTargetOs().name(), revision.getTargetArch().name(),
-                revision.getTargetDistro(), revision.getFormat().name(),
-                revision.getOriginalFullVersion(), revision.getFileName(), revision.getByteSize(),
-                revision.getSha256(), revision.getApplicabilityNote(), revision.getConfirmedBy(),
-                revision.getConfirmedAt(), revision.getPublishedAt());
-    }
 
-    private SoftwareRecommendationResponse toRecommendation(
-            com.iflytek.skillhub.domain.software.SoftwareRecommendation recommendation) {
-        return new SoftwareRecommendationResponse(recommendation.getId(),
-                recommendation.getPackageRevisionId(), recommendation.getTargetOs().name(),
-                recommendation.getTargetArch().name(), recommendation.getTargetDistro(),
-                recommendation.getFormat().name(), recommendation.getNote(),
-                recommendation.getCreatedAt());
-    }
+
+
 }

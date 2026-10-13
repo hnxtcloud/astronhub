@@ -1,4 +1,5 @@
 package com.iflytek.skillhub.domain.software;
+import com.iflytek.skillhub.domain.software.service.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -19,13 +20,13 @@ class SoftwareInspectorCapabilityServiceTest {
         var repository = mock(SoftwareInspectorWorkerRepository.class);
         var service = new SoftwareInspectorCapabilityService(repository);
         when(repository.findAll()).thenReturn(List.of(new SoftwareInspectorWorker("small", 2,
-                512L * 1024 * 1024, 1, java.time.Instant.now(), "{}")));
+                512L * 1024 * 1024, 1, java.time.Instant.now(), "{}", 12L * 1024 * 1024 * 1024)));
         assertThat(service.validateExpansion(SoftwarePolicyConfig.defaults(), twoTasks())).hasSize(1);
         when(repository.findAll()).thenReturn(List.of(new SoftwareInspectorWorker("offline", 2,
-                1024L * 1024 * 1024, 1, java.time.Instant.now().minusSeconds(181), "{}")));
+                1024L * 1024 * 1024, 1, java.time.Instant.now().minusSeconds(181), "{}", 12L * 1024 * 1024 * 1024)));
         assertThat(service.validateExpansion(SoftwarePolicyConfig.defaults(), twoTasks())).hasSize(1);
         when(repository.findAll()).thenReturn(List.of(new SoftwareInspectorWorker("ready", 2,
-                1024L * 1024 * 1024, 1, java.time.Instant.now(), "{}")));
+                1024L * 1024 * 1024, 1, java.time.Instant.now(), "{}", 12L * 1024 * 1024 * 1024)));
         assertThat(service.validateExpansion(SoftwarePolicyConfig.defaults(), twoTasks())).isEmpty();
     }
 
@@ -35,6 +36,15 @@ class SoftwareInspectorCapabilityServiceTest {
         when(repository.findAll()).thenReturn(List.of());
         assertThat(new SoftwareInspectorCapabilityService(repository)
                 .validateExpansion(twoTasks(), SoftwarePolicyConfig.defaults())).isEmpty();
+    }
+
+    @Test
+    void cacheBudgetMustCoverEveryConcurrentPackageAndScratchReservation() {
+        var repository = mock(SoftwareInspectorWorkerRepository.class);
+        var service = new SoftwareInspectorCapabilityService(repository);
+        when(repository.findAll()).thenReturn(List.of(new SoftwareInspectorWorker("disk-small", 2,
+                1024L * 1024 * 1024, 1, java.time.Instant.now(), "{}", 10L * 1024 * 1024 * 1024)));
+        assertThat(service.validateExpansion(SoftwarePolicyConfig.defaults(), twoTasks())).hasSize(1);
     }
 
     private SoftwarePolicyConfig twoTasks() {
