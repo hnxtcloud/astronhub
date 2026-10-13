@@ -50,6 +50,14 @@ public class SoftwarePolicyService {
         return toSnapshot(revision);
     }
 
+    /** Serializes policy publication and new admissions using one consistent first lock. */
+    @Transactional
+    public SoftwarePolicySnapshot requireActiveForAdmission() {
+        SoftwarePolicyState state = requireState();
+        return toSnapshot(revisionRepository.findById(state.getActiveRevisionId())
+                .orElseThrow(() -> new DomainBadRequestException("error.software.settings.notInitialized")));
+    }
+
     /**
      * Validates and persists a new policy revision. Fails with 409 when
      * {@code expectedRevision} does not match the active revision, so
@@ -136,7 +144,7 @@ public class SoftwarePolicyService {
     }
 
     private SoftwarePolicyState requireState() {
-        return stateRepository.findSingleton()
+        return stateRepository.findLockedSingleton()
                 .orElseThrow(() -> new DomainBadRequestException("error.software.settings.notInitialized"));
     }
 
