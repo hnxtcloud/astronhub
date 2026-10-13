@@ -2599,7 +2599,9 @@
     "deletePackage": "Permanently delete",
     "deleteReason": "Deletion reason",
     "deletePending": "Deletion requested. Storage cleanup is pending.",
-    "deleteComplete": "Storage cleanup completed."
+    "deleteComplete": "Storage cleanup completed.",
+    "pendingMetadata": "Awaiting metadata confirmation",
+    "selectTarget": "Select target"
   },
   "softwareInspections": {
     "title": "Package inspections",

@@ -160,6 +160,22 @@ public class SoftwarePackageRevision {
         updatedAt = Instant.now(Clock.systemUTC());
     }
 
+    public void updateDraftIdentity(Long releaseId, int revisionNo, SoftwareTargetOs targetOs,
+            SoftwareTargetArch targetArch, String targetDistro, String originalFullVersion,
+            String applicabilityNote) {
+        if (status != SoftwarePackageStatus.DRAFT || isConfirmed()) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainConflictException(
+                    "error.software.package.metadataImmutable");
+        }
+        this.releaseId = releaseId;
+        this.revisionNo = revisionNo;
+        this.targetOs = targetOs;
+        this.targetArch = targetArch;
+        this.targetDistro = targetDistro;
+        this.originalFullVersion = originalFullVersion;
+        this.applicabilityNote = applicabilityNote;
+    }
+
     /** Records administrator confirmation of the package metadata. */
     public void confirm(String confirmedBy) {
         this.confirmedBy = confirmedBy;

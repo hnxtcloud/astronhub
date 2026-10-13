@@ -63,6 +63,7 @@ import type {
   SoftwareInspectionSummary,
   SoftwareInspectionDetail,
   SoftwarePolicyConfigDto,
+  SoftwarePackageMetadata,
   SoftwareSettingsResponse,
   SoftwareSettingsUpdateRequest,
   SoftwareSettingsValidation,
@@ -1782,6 +1783,15 @@ export const softwareApi = {
     })
   },
 
+  async metadataPreview(packageId: number): Promise<Record<string, string>> {
+    return fetchJson<Record<string, string>>(`/api/v1/admin/software/packages/${packageId}/metadata-preview`)
+  },
+  async confirmPackageMetadata(packageId: number, request: SoftwarePackageMetadata): Promise<void> {
+    await fetchJson(`/api/v1/admin/software/packages/${packageId}/confirm-metadata`, {
+      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(request),
+    })
+  },
   // ---- chunked upload ----
   async createUploadSession(request: SoftwareUploadSessionCreateRequest): Promise<SoftwareUploadSession> {
     return fetchJson<SoftwareUploadSession>('/api/v1/admin/software/uploads', {

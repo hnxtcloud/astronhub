@@ -157,6 +157,20 @@ export function SoftwareSettingsPage() {
     return <p className="p-8 text-muted-foreground">{t('common.loading')}</p>
   }
 
+  const fieldRange = (key: keyof SoftwarePolicyConfigDto): [number, number] => {
+    const limits = settings.data.deploymentLimits
+    const positive = (value: unknown) => typeof value === 'number' && value > 0 ? value : Number.MAX_SAFE_INTEGER
+    const maxima: Partial<Record<keyof SoftwarePolicyConfigDto, number>> = {
+      maxActiveUploadsPerAdmin: 100, maxConcurrentInspectionsPerWorker: 16,
+      inspectionMaxExtractedEntries: 1000000, maxAutoInspectionAttempts: 10,
+      maxPackageBytes: positive(draft.totalQuotaBytes),
+      chunkSizeBytes: Math.min(positive(limits.proxyMaxBodyBytes), positive(draft.maxPackageBytes)),
+      inspectionSoftMemoryLimitBytes: positive(limits.workerAvailableMemoryBytes),
+      inspectionSubprocessTimeoutSeconds: positive(draft.inspectionTotalTimeoutSeconds),
+    }
+    return [key === 'chunkSizeBytes' ? 5242880 : 1, maxima[key] ?? Number.MAX_SAFE_INTEGER]
+  }
+
   const conflict = (update.error instanceof ApiError && update.error.status === 409) || (rollback.error instanceof ApiError && rollback.error.status === 409)
 
   return (
@@ -190,7 +204,8 @@ export function SoftwareSettingsPage() {
               <Input
                 id={`software-policy-${field.key}`}
                 type="number"
-                min={1}
+                min={fieldRange(field.key)[0] / (field.scale ?? 1)}
+                max={fieldRange(field.key)[1] / (field.scale ?? 1)}
                 step={field.scale ? "any" : 1}
                 readOnly={!canEdit}
                 value={draft[field.key] === '' ? '' : Number(draft[field.key]) / (field.scale ?? 1)}
@@ -199,7 +214,7 @@ export function SoftwareSettingsPage() {
               <p className="text-xs text-muted-foreground">
                 {field.scale ? field.unitKey : t(`softwareSettings.units.${field.unitKey}`)} · {t('softwareSettings.defaultValue', { value: DEFAULTS[field.key] / (field.scale ?? 1) })}
               </p>
-              <p className="text-xs text-muted-foreground">{t('softwareSettings.serverValidated')}</p>
+              <p className="text-xs text-muted-foreground">{t('softwareSettings.allowedRange', { min: fieldRange(field.key)[0] / (field.scale ?? 1), max: fieldRange(field.key)[1] / (field.scale ?? 1) })} {t('softwareSettings.serverValidated')}</p>
               <p className="text-xs text-muted-foreground">{t(field.key === 'totalQuotaBytes' ? 'softwareSettings.immediateQuota' : field.key === 'cleanupScanIntervalMinutes' ? 'softwareSettings.nextCleanup' : 'softwareSettings.newTasks')}</p>
               {violations
                 .filter((violation) => violation.field === field.key)

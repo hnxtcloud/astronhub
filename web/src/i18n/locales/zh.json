@@ -2598,7 +2598,9 @@
     "deletePackage": "永久删除",
     "deleteReason": "删除原因",
     "deletePending": "已提交删除，等待存储清理完成。",
-    "deleteComplete": "存储清理已完成。"
+    "deleteComplete": "存储清理已完成。",
+    "pendingMetadata": "待确认版本",
+    "selectTarget": "请选择适配目标"
   },
   "softwareInspections": {
     "title": "软件包检查",

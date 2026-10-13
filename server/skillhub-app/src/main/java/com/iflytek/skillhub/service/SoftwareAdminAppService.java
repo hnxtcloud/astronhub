@@ -169,6 +169,52 @@ public class SoftwareAdminAppService {
     }
 
     @Transactional
+    public SoftwarePackageRevision confirmPackageMetadata(Long packageId,
+            com.iflytek.skillhub.dto.software.SoftwarePackageMetadataRequest request,
+            String actorId, AuditRequestContext auditContext) {
+        SoftwarePackageRevision current = packageService.requirePackage(packageId);
+        String displayVersion = request.displayVersion().trim();
+        if (displayVersion.startsWith("__pending_metadata__")) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.software.release.versionReserved");
+        }
+        SoftwareRelease release = releaseRepository.findByApplicationIdAndDisplayVersion(
+                current.getApplicationId(), displayVersion).orElseGet(() -> releaseService.create(
+                        current.getApplicationId(), displayVersion, null, actorId));
+        com.iflytek.skillhub.domain.software.SoftwareTargetOs os;
+        com.iflytek.skillhub.domain.software.SoftwareTargetArch arch;
+        try {
+            os = com.iflytek.skillhub.domain.software.SoftwareTargetOs.valueOf(request.targetOs().toUpperCase(java.util.Locale.ROOT));
+            arch = com.iflytek.skillhub.domain.software.SoftwareTargetArch.valueOf(request.targetArch().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.software.package.metadataRequired");
+        }
+        packageService.updateDraftMetadata(packageId, release.getId(), os, arch,
+                request.targetDistro(), request.originalFullVersion().trim(), request.applicabilityNote().trim());
+        // Manual values are audited separately; immutable parser evidence is never overwritten.
+        SoftwarePackageRevision confirmed = packageService.confirm(packageId, actorId,
+                current.getRawVersionFields() == null ? "{\"manual\":true}" : null);
+        recordAudit("software.package.confirm", "SOFTWARE_PACKAGE", packageId, actorId, auditContext,
+                jsonField("confirmedMetadata", request));
+        return confirmed;
+    }
+
+    public java.util.Map<String, String> metadataPreview(Long packageId) {
+        SoftwarePackageRevision revision = packageService.requirePackage(packageId);
+        java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
+        if (revision.getRawVersionFields() != null) {
+            try {
+                var raw = AUDIT_MAPPER.readTree(revision.getRawVersionFields());
+                raw.fields().forEachRemaining(entry -> {
+                    if (entry.getValue().isValueNode()) fields.put(entry.getKey(), entry.getValue().asText());
+                });
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+                // Persisted parser evidence remains accessible through inspection history.
+            }
+        }
+        return fields;
+    }
+
+    @Transactional
     public SoftwarePackageRevision updatePackageNote(Long packageId, SoftwarePackageNoteRequest request,
                                                      String actorId, AuditRequestContext auditContext) {
         SoftwarePackageRevision revision = packageService.updateNote(packageId, request.applicabilityNote(),

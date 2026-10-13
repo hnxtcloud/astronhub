@@ -4,6 +4,7 @@ import type {
   SoftwareAppAdminSummary,
   SoftwareInspectionSummary,
   SoftwarePolicyConfigDto,
+  SoftwarePackageMetadata,
   SoftwareUploadSessionCreateRequest,
 } from '@/api/types'
 
@@ -275,3 +276,11 @@ export function useRollbackSoftwareSettings() {
 }
 
 export type { SoftwareAppAdminSummary, SoftwareInspectionSummary }
+
+export function usePackageMetadataPreview(packageId: number) {
+  return useQuery({ queryKey: [...SOFTWARE_KEY, 'metadata', packageId], queryFn: () => softwareApi.metadataPreview(packageId) })
+}
+export function useConfirmPackageMetadata() {
+  const invalidate = useInvalidateInspections()
+  return useMutation({ mutationFn: ({ packageId, metadata }: { packageId: number; metadata: SoftwarePackageMetadata }) => softwareApi.confirmPackageMetadata(packageId, metadata), onSuccess: invalidate })
+}
