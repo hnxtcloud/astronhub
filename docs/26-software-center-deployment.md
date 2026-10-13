@@ -14,7 +14,7 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
 |-----------|----------|-------|
 | Backend | `server/` Spring Boot app | Serves portal/admin APIs, chunked upload, download sessions, persistent inspection tasks, dynamic policy |
 | Inspector worker | `inspector/` Docker image (python:3.12-slim + msitools/rpm) | Claims persistent tasks over the restricted internal API; no DB/admin credentials |
-| Database | PostgreSQL 16 | Flyway `V47__software_center.sql`, `V48__software_center_transfer.sql`, `V49__software_center_inspection.sql` |
+| Database | PostgreSQL 16 | Flyway `V67__software_center.sql`, `V68__software_center_transfer.sql`, `V69__software_center_inspection.sql` |
 | Object storage | Local FS or S3/MinIO | `skillhub.storage.provider=local` (default) or `s3` |
 | Reverse proxy | Nginx / LB | Must not clip upload chunks (see §3) |
 

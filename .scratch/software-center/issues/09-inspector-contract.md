@@ -4,7 +4,7 @@ Parent: ../map.md
 Type: implementation
 Status: open
 Assignee:
-Blocked by: 08
+Blocked by:
 Spec: ../spec.md
 
 ## Work

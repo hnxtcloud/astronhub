@@ -55,9 +55,9 @@ class SoftwareCenterMigrationH2Test {
                         CONSTRAINT uk_role_permission UNIQUE (role_id, permission_id)
                     )""");
 
-            statement.execute(shimmed("db/migration/V47__software_center.sql"));
-            statement.execute(shimmed("db/migration/V48__software_center_transfer.sql"));
-            statement.execute(shimmed("db/migration/V49__software_center_inspection.sql"));
+            statement.execute(shimmed("db/migration/V67__software_center.sql"));
+            statement.execute(shimmed("db/migration/V68__software_center_transfer.sql"));
+            statement.execute(shimmed("db/migration/V69__software_center_inspection.sql"));
 
             for (String table : new String[] {
                     "software_category", "software_application", "software_release",
