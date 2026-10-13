@@ -41,6 +41,8 @@ public class SoftwareDownloadController extends BaseApiController {
         this.downloadAppService = downloadAppService;
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Create an authenticated software download session",
+            description = "Requires a published application and package. The session belongs to the current user; every download request revalidates ownership, expiry and publication.")
     @PostMapping("/packages/{packageId}/download-sessions")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<SoftwareDownloadSessionResponse> createDownloadSession(
@@ -50,6 +52,24 @@ public class SoftwareDownloadController extends BaseApiController {
                 downloadAppService.createSession(packageId, principal.userId()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "Download package bytes or read download headers",
+            description = "GET streams application/octet-stream; HEAD returns the same selected status and headers without a response body. Supports a single byte Range and an ETag If-Range validator. A nonmatching If-Range returns the full-object 200 response. Every request requires the session owner and current publication state.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                description = "Full object for GET; headers only for HEAD. Includes ETag, Accept-Ranges, Content-Length and Content-Disposition.",
+                content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/octet-stream",
+                        schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary"))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "206",
+                description = "Selected byte range for GET; headers only for HEAD. Content-Range identifies start, end and total object length.",
+                content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/octet-stream",
+                        schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary"))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "416",
+                description = "Unsatisfiable range. Content-Range is bytes */<object length>; no response body.",
+                content = @io.swagger.v3.oas.annotations.media.Content),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                description = "Session absent, expired or owned by another user, or application/package unavailable.",
+                content = @io.swagger.v3.oas.annotations.media.Content)
+    })
     @RequestMapping(value = "/downloads/{sessionId}", method = {org.springframework.web.bind.annotation.RequestMethod.GET,
             org.springframework.web.bind.annotation.RequestMethod.HEAD})
     @PreAuthorize("isAuthenticated()")
