@@ -2686,6 +2686,15 @@
     "nextCleanup": "Applies to the next cleanup scan. Existing expiry dates are retained.",
     "readOnly": "Effective limits. Only a super administrator can edit these settings.",
     "refreshDraft": "Discard edits and load current revision",
-    "serverValidated": "The server also validates deployment capacity and related fields."
+    "serverValidated": "The server also validates deployment capacity and related fields.",
+    "workerHealth": "Inspector health",
+    "pendingTasks": "Pending inspections: {{count}}",
+    "workerOffline": "Inspector offline. Uploaded files wait until a worker recovers.",
+    "online": "Online",
+    "offline": "Offline",
+    "lastSeen": "Last report",
+    "workerCapacity": "Parallel capacity: {{count}}; memory budget: {{memory}} MiB",
+    "retireReason": "Retirement reason",
+    "retireWorker": "Retire offline worker"
   }
 }

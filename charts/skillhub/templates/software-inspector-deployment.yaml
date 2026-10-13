@@ -28,6 +28,9 @@ spec:
             - name: SKILLHUB_SOFTWARE_INSPECTOR_TOKEN
               valueFrom:
                 secretKeyRef: {name: {{ .Values.softwareInspector.existingSecret | quote }}, key: token}
+            - name: INSPECTOR_WORKER_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
             - name: INSPECTOR_WORK_DIR
               value: /tmp/inspector
             - name: PYTHONDONTWRITEBYTECODE

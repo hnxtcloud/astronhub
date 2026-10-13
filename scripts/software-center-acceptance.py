@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--downloads', type=int, default=1)
     parser.add_argument('--inspection-timeout', type=int, default=1000)
     parser.add_argument('--label', default='local')
+    parser.add_argument('--cleanup', action='store_true', help='After streaming, verify takedown and permanent-deletion tombstones')
     parser.add_argument('--coexist', action='store_true', help='Publish one seed, then repeat downloads while a second upload/inspection round runs')
     args = parser.parse_args()
     jar = http.cookiejar.CookieJar()
@@ -134,7 +135,27 @@ def main():
     else:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.downloads) as pool:
             downloads = list(pool.map(download, range(args.downloads)))
-    print(json.dumps({'label': args.label, 'coexist': args.coexist, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': time.monotonic() - started, 'transfers': downloads, 'packages': packages}, indent=2))
+    download_seconds = time.monotonic() - started
+    if args.cleanup:
+        for package in packages:
+            identifier = package['packageId']
+            previous = api(f'/api/v1/software/packages/{identifier}/download-sessions', 'POST')['downloadUrl']
+            if previous.startswith(base): previous = previous[len(base):]
+            api(f'/api/v1/admin/software/packages/{identifier}/takedown', 'POST')
+            try:
+                request(previous, headers={'Range': 'bytes=0-15'})
+                raise AssertionError('Taken down package still downloadable')
+            except urllib.error.HTTPError as error:
+                assert error.code in (403, 404, 409), error.code
+            api(f'/api/v1/admin/software/packages/{identifier}/delete', 'POST', {'reason': 'Acceptance fixture cleanup'})
+            deadline = time.monotonic() + 300
+            while True:
+                deletion = api(f'/api/v1/admin/software/packages/{identifier}/delete')
+                if deletion['status'] == 'COMPLETED': break
+                if time.monotonic() >= deadline: raise TimeoutError('Deletion did not complete; inspect retained package IDs')
+                time.sleep(1)
+            package['deleted'] = True
+    print(json.dumps({'label': args.label, 'coexist': args.coexist, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': download_seconds, 'transfers': downloads, 'packages': packages}, indent=2))
 
 
 if __name__ == '__main__':

@@ -2683,6 +2683,15 @@
     "nextCleanup": "对下一次清理扫描生效，不改变已有过期时间。",
     "readOnly": "当前有效限制，仅超级管理员可修改。",
     "refreshDraft": "放弃编辑并加载当前修订",
-    "serverValidated": "服务端还会校验部署容量和字段间约束。"
+    "serverValidated": "服务端还会校验部署容量和字段间约束。",
+    "workerHealth": "解析服务状态",
+    "pendingTasks": "等待解析：{{count}}",
+    "workerOffline": "解析服务离线，上传的文件将等待服务恢复。",
+    "online": "在线",
+    "offline": "离线",
+    "lastSeen": "最近报告",
+    "workerCapacity": "并行能力：{{count}}；内存预算：{{memory}} MiB",
+    "retireReason": "退役原因",
+    "retireWorker": "退役离线节点"
   }
 }

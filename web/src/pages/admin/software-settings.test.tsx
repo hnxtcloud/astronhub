@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
 import { cleanup, render, fireEvent } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'

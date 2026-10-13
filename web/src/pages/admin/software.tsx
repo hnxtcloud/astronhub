@@ -1,3 +1,4 @@
+import { SoftwareDeletionControl } from '@/features/software/management-controls'
 import { KeyboardEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -375,6 +376,7 @@ function AppReleaseManager(props: {
                       </TableCell>
                       <TableCell className="text-sm">{statusLabel(pkg.status)}</TableCell>
                       <TableCell className="space-x-2 text-right">
+                        <SoftwareDeletionControl packageId={pkg.id} status={pkg.status} />
                         <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>
                           {t('softwareAdmin.uploadPackage')}
                         </Button>

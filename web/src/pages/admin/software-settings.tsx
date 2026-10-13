@@ -1,3 +1,4 @@
+import { SoftwareInspectorHealth } from '@/features/software/management-controls'
 import { useState } from 'react'
 import { useAuth } from '@/features/auth/use-auth'
 import { ApiError } from '@/shared/lib/api-error'
@@ -194,6 +195,7 @@ export function SoftwareSettingsPage() {
         </Card>
       ) : null}
 
+      <SoftwareInspectorHealth />
       <Card className="space-y-4 p-4">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {POLICY_FIELDS.map((field) => (

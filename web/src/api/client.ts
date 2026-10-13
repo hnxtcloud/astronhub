@@ -1783,6 +1783,23 @@ export const softwareApi = {
     })
   },
 
+  async deletePackage(packageId: number, reason: string): Promise<unknown> {
+    return fetchJson(`/api/v1/admin/software/packages/${packageId}/delete`, {
+      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ reason }),
+    })
+  },
+  async packageDeletionStatus(packageId: number): Promise<unknown> {
+    return fetchJson(`/api/v1/admin/software/packages/${packageId}/delete`)
+  },
+  async retireInspector(workerId: string, reason: string): Promise<unknown> {
+    return fetchJson(`/api/v1/admin/software/inspector/workers/${encodeURIComponent(workerId)}/retire`, {
+      method: 'POST', headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reason }),
+    })
+  },
+  async inspectorHealth(): Promise<unknown> {
+    return fetchJson('/api/v1/admin/software/inspector/health')
+  },
   async metadataPreview(packageId: number): Promise<Record<string, string>> {
     return fetchJson<Record<string, string>>(`/api/v1/admin/software/packages/${packageId}/metadata-preview`)
   },
