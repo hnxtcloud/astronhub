@@ -739,3 +739,47 @@ export interface NotificationPreferenceItem {
 export interface NotificationUnreadCount {
   count: number
 }
+
+
+// ---- Software center -------------------------------------------------------
+
+/** Mirrors the backend PageResponse envelope (not Spring's Page). */
+export interface SpringPage<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+/** The backend emits complete records; nullable presentation fields remain explicit. */
+type SoftwareDto<Name extends keyof components['schemas'], Nullable extends keyof components['schemas'][Name] = never> = {
+  [K in keyof components['schemas'][Name]]-?: K extends Nullable ? NonNullable<components['schemas'][Name][K]> | null : NonNullable<components['schemas'][Name][K]>
+}
+export type SoftwareCategory = SoftwareDto<'SoftwareCategoryResponse'>
+export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName'>
+export type SoftwareAppAdminSummary = SoftwareAppSummary & Pick<SoftwareDto<'SoftwareAppAdminSummaryResponse'>, 'status' | 'updatedAt'>
+export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
+export type SoftwareRelease = Omit<SoftwareDto<'SoftwareReleaseResponse', 'releaseNotes' | 'publishedAt'>, 'packages'> & { packages: SoftwarePackage[] }
+export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName'>, 'releases'> & { releases: SoftwareRelease[] }
+export type SoftwareUploadSessionCreateRequest = components['schemas']['SoftwareUploadSessionCreateRequest']
+export type SoftwareUploadSession = SoftwareDto<'SoftwareUploadSessionResponse', 'targetDistro'>
+export type SoftwareUploadedChunk = NonNullable<components['schemas']['SoftwareUploadProgressResponse']['chunks']>[number]
+export type SoftwareUploadProgress = SoftwareDto<'SoftwareUploadProgressResponse'>
+export type SoftwareChunkReceipt = SoftwareDto<'SoftwareChunkReceiptResponse'>
+export type SoftwareUploadComplete = SoftwareDto<'SoftwareUploadCompleteResponse', 'packageRevisionId' | 'revisionNo'>
+export type SoftwareInspectionSummary = SoftwareDto<'SoftwareInspectionSummaryResponse', 'leaseOwner' | 'leaseExpiresAt' | 'nextAttemptNotBefore'>
+export type SoftwareInspectionAttemptView = SoftwareDto<'SoftwareInspectionAttemptResponse', 'errorCode' | 'rawVersionFields' | 'parserName' | 'parserVersion' | 'startedAt' | 'finishedAt'>
+export type SoftwareInspectionDetail = { task: SoftwareInspectionSummary; attempts: SoftwareInspectionAttemptView[] }
+export type SoftwarePolicyConfigDto = SoftwareDto<'SoftwarePolicyConfigDto'>
+export type SoftwareSettingsResponse = Omit<SoftwareDto<'SoftwareSettingsResponse'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwareSettingsUpdateRequest = Omit<SoftwareDto<'SoftwareSettingsUpdateRequest'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwareSettingsValidation = SoftwareDto<'SoftwareSettingsValidationResponse'>
+export type SoftwarePolicyRevisionView = Omit<SoftwareDto<'SoftwarePolicyRevisionResponse'>, 'config'> & { config: SoftwarePolicyConfigDto }
+export type SoftwarePackageMetadata = components['schemas']['SoftwarePackageMetadataRequest']
+
+export type SoftwareDeletionStatus = SoftwareDto<'DeletionStatus', 'completedAt' | 'lastError'>
+export type SoftwareDownloadSession = SoftwareDto<'SoftwareDownloadSessionResponse'>
+export type SoftwareServiceNode = SoftwareDto<'SoftwareServiceNodeResponse'>
+export type SoftwareInspectorHealth = SoftwareDto<'SoftwareInspectorHealthResponse'>
+export type SoftwareAppCreate = components['schemas']['SoftwareAppCreateRequest']
+export type SoftwareReleaseCreate = components['schemas']['SoftwareReleaseCreateRequest']

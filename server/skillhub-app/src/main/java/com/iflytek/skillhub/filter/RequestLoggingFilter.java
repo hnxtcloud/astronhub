@@ -10,8 +10,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.ContentCachingRequestWrapper;
-import org.springframework.web.util.ContentCachingResponseWrapper;
 
 import java.io.IOException;
 import java.util.Locale;
@@ -38,21 +36,17 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             return;
         }
 
-        ContentCachingRequestWrapper cachedRequest = new ContentCachingRequestWrapper(request);
-        ContentCachingResponseWrapper cachedResponse = new ContentCachingResponseWrapper(response);
-
         long startTime = System.currentTimeMillis();
 
         try {
-            filterChain.doFilter(cachedRequest, cachedResponse);
+            filterChain.doFilter(request, response);
         } finally {
             long duration = System.currentTimeMillis() - startTime;
-            logRequest(cachedRequest, cachedResponse, duration);
-            cachedResponse.copyBodyToResponse();
+            logRequest(request, response, duration);
         }
     }
 
-    private void logRequest(ContentCachingRequestWrapper request, ContentCachingResponseWrapper response, long duration) {
+    private void logRequest(HttpServletRequest request, HttpServletResponse response, long duration) {
         String requestUri = request.getRequestURI();
         String queryString = request.getQueryString();
         String fullUrl = queryString != null ? requestUri + "?" + sanitizeQueryString(queryString) : requestUri;

@@ -1,7 +1,8 @@
 package com.iflytek.skillhub.domain.shared.exception;
 
 /**
- * Domain exception used when a concurrent request prevents a safe state change.
+ * Domain exception used when a concurrent update conflicts with the expected
+ * state, such as an optimistic revision mismatch.
  */
 public class DomainConflictException extends LocalizedDomainException {
 

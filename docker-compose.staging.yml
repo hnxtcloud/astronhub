@@ -10,11 +10,18 @@
 # Docker Compose merges both files so these services are available by hostname.
 
 services:
+  software-inspector:
+    environment:
+      SKILLHUB_BASE_URL: http://server:8080
+
   server:
+    networks: [default, inspector_internal]
     image: skillhub-server:staging
     ports:
       - "8080:8080"
     environment:
+      SOFTWARE_NODE_ID: ${SOFTWARE_NODE_ID:-software-server-staging}
+      SKILLHUB_SOFTWARE_INSPECTOR_TOKEN: ${SKILLHUB_SOFTWARE_INSPECTOR_TOKEN:-}
       SPRING_PROFILES_ACTIVE: docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/skillhub
       SPRING_DATASOURCE_USERNAME: skillhub

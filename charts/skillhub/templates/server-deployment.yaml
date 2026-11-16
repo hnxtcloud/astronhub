@@ -69,6 +69,17 @@ spec:
             - containerPort: {{ .Values.server.service.port }}
               name: http
           env:
+            - name: SOFTWARE_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- if .Values.softwareInspector.enabled }}
+            - name: SKILLHUB_SOFTWARE_INSPECTOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.softwareInspector.existingSecret | quote }}
+                  key: token
+            {{- end }}
             - name: SPRING_PROFILES_ACTIVE
               {{- $profiles := .Values.springProfilesActive }}
               {{- if and .Values.redis.enabled .Values.redis.sentinel.enabled }}

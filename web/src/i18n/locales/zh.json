@@ -7,7 +7,10 @@
   },
   "common": {
     "expand": "展开详情",
-    "collapse": "收起详情"
+    "collapse": "收起详情",
+    "loading": "加载中…",
+    "cancel": "取消",
+    "save": "保存"
   },
   "catalog": {
     "eyebrow": "星枢能力目录",
@@ -18,7 +21,12 @@
     "loading": "正在加载目录…",
     "error": "目录加载失败，请稍后重试。",
     "empty": "当前筛选下还没有已发布条目。",
-    "types": { "all": "全部", "skill": "Skills", "plugin": "Plugins", "mcp": "MCP" }
+    "types": {
+      "all": "全部",
+      "skill": "Skills",
+      "plugin": "Plugins",
+      "mcp": "MCP"
+    }
   },
   "nav": {
     "landing": "首页",
@@ -35,7 +43,8 @@
     "plugins": "插件",
     "mcp": "MCP",
     "suites": "技能套件",
-    "login": "登录"
+    "login": "登录",
+    "software": "软件中心"
   },
   "landing": {
     "hero": {
@@ -48,9 +57,15 @@
     "scope": {
       "title": "能力范围",
       "description": "三类能力并列呈现，分别维护各自的协议与生命周期。",
-      "skill": { "description": "可复用的 Agent 指令、脚本与资源包" },
-      "plugin": { "description": "面向 Claude Code、Codex、Pi 等运行时的扩展" },
-      "mcp": { "description": "展示组织内可用的 MCP Server 及连接信息" }
+      "skill": {
+        "description": "可复用的 Agent 指令、脚本与资源包"
+      },
+      "plugin": {
+        "description": "面向 Claude Code、Codex、Pi 等运行时的扩展"
+      },
+      "mcp": {
+        "description": "展示组织内可用的 MCP Server 及连接信息"
+      }
     },
     "features": {
       "secure": {
@@ -241,9 +256,18 @@
         "copied": "已复制",
         "copyErrorTitle": "复制失败",
         "modes": {
-          "agent": { "title": "Agent 自动接入", "description": "配置一次 Registry，按需发现技能" },
-          "cli": { "title": "CLI 命令行", "description": "搜索、获取和发布技能" },
-          "web": { "title": "Web 界面", "description": "可视化浏览、阅读并下载技能" }
+          "agent": {
+            "title": "Agent 自动接入",
+            "description": "配置一次 Registry，按需发现技能"
+          },
+          "cli": {
+            "title": "CLI 命令行",
+            "description": "搜索、获取和发布技能"
+          },
+          "web": {
+            "title": "Web 界面",
+            "description": "可视化浏览、阅读并下载技能"
+          }
         },
         "agent": {
           "tablist": "Agent 接入演示",
@@ -256,12 +280,19 @@
           "instructionSuffix": "，并按照说明完成 SkillHub Skills Registry 的配置。",
           "copyInstruction": "复制指令",
           "copyErrorDescription": "请手动选择并复制这条 Registry 配置指令。",
-          "steps": { "read": "读取文档", "configure": "配置 Registry", "discover": "按需发现技能" },
+          "steps": {
+            "read": "读取文档",
+            "configure": "配置 Registry",
+            "discover": "按需发现技能"
+          },
           "prompt": "帮我查下合肥今天的天气",
           "discovery": {
-            "intentTitle": "识别任务意图", "intentDescription": "需要实时天气与出行建议",
-            "searchTitle": "检索 SkillHub Registry", "searchDescription": "匹配 @global/weather · v1.3.0",
-            "readTitle": "读取技能说明", "readDescription": "确认输入格式和调用方式"
+            "intentTitle": "识别任务意图",
+            "intentDescription": "需要实时天气与出行建议",
+            "searchTitle": "检索 SkillHub Registry",
+            "searchDescription": "匹配 @global/weather · v1.3.0",
+            "readTitle": "读取技能说明",
+            "readDescription": "确认输入格式和调用方式"
           },
           "answerLead": "合肥今天多云，26°C",
           "answerTail": "，下午可能有短时阵雨，外出建议携带雨具。"
@@ -275,12 +306,21 @@
           "docs": "CLI 文档"
         },
         "web": {
-          "marketplace": "技能市场", "publicSkills": "公开技能", "search": "搜索技能",
-          "status": "公开 · 可用", "summary": "查询实时天气、未来预报和出行信息",
-          "download": "下载 ZIP", "readTitle": "先阅读，再使用",
+          "marketplace": "技能市场",
+          "publicSkills": "公开技能",
+          "search": "搜索技能",
+          "status": "公开 · 可用",
+          "summary": "查询实时天气、未来预报和出行信息",
+          "download": "下载 ZIP",
+          "readTitle": "先阅读，再使用",
           "readDescription": "阅读 SKILL.md 中的用途、输入要求和执行方式，确认适合当前任务后再获取完整技能包。",
-          "version": "版本", "files": "文件", "format": "格式",
-          "browse": "浏览与搜索", "preview": "内容预览", "versions": "文件与版本", "favorites": "收藏和订阅"
+          "version": "版本",
+          "files": "文件",
+          "format": "格式",
+          "browse": "浏览与搜索",
+          "preview": "内容预览",
+          "versions": "文件与版本",
+          "favorites": "收藏和订阅"
         }
       }
     }
@@ -490,7 +530,7 @@
     "viewSubscriptions": "查看我的订阅",
     "mySkillsTitle": "我的技能",
     "openMySkills": "查看我的技能",
-    "mySkillsPreviewDescription": "展示最近的 5 个技能，可进入详情或前往\u201C我的技能\u201D查看全部。",
+    "mySkillsPreviewDescription": "展示最近的 5 个技能，可进入详情或前往“我的技能”查看全部。",
     "mySkillsPreviewEmpty": "你还没有发布任何技能",
     "credentials": "访问凭证",
     "openTokens": "查看 API Tokens",
@@ -1661,7 +1701,10 @@
       "notifications": "通知设置",
       "accounts": "账号合并",
       "logout": "退出登录",
-      "namespacesAdmin": "命名空间管理"
+      "namespacesAdmin": "命名空间管理",
+      "softwareAdmin": "软件管理",
+      "softwareInspections": "软件包检查",
+      "softwareSettings": "软件策略设置"
     }
   },
   "footer": {
@@ -1871,6 +1914,13 @@
     }
   },
   "error": {
+    "software": {
+      "settings": {
+        "nodeCapabilitiesUnknown": "节点能力未知，请等待有效报告后再扩大限制。",
+        "nodeCapacityExceeded": "节点报告过期、能力未知或不支持候选上限。",
+        "invalid": "节点报告过期、能力未知或不支持候选上限。"
+      }
+    },
     "auth": {
       "local": {
         "invalidCredentials": "用户名或密码错误",
@@ -2483,5 +2533,195 @@
       "VERSION_UNAVAILABLE": "版本不可用",
       "VISIBILITY_INCOMPATIBLE": "可见性不兼容"
     }
+  },
+  "softwareCatalog": {
+    "title": "软件中心",
+    "subtitle": "下载面向你平台的应用程序",
+    "searchPlaceholder": "搜索软件…",
+    "allCategories": "全部分类",
+    "empty": "暂无软件",
+    "os": "操作系统",
+    "arch": "架构",
+    "allSystems": "全部系统",
+    "allArchitectures": "全部架构"
+  },
+  "softwareAppDetail": {
+    "backToCatalog": "返回目录",
+    "notFound": "应用不存在",
+    "noReleases": "暂无已发布版本",
+    "package": "安装包",
+    "platform": "平台",
+    "size": "大小",
+    "actions": "操作",
+    "download": "下载",
+    "recommendations": "管理员推荐"
+  },
+  "softwareAdmin": {
+    "title": "软件管理",
+    "createApp": "新建应用",
+    "createAppDescription": "在软件目录中登记一个应用。",
+    "searchPlaceholder": "按名称或 slug 搜索…",
+    "allStatuses": "全部状态",
+    "empty": "暂无应用",
+    "app": "应用",
+    "category": "分类",
+    "status": {
+      "DRAFT": "草稿",
+      "PUBLISHED": "已发布",
+      "TAKEN_DOWN": "已下架"
+    },
+    "updatedAt": "更新时间",
+    "actions": "操作",
+    "manage": "版本",
+    "publish": "发布",
+    "takedown": "下架",
+    "restore": "恢复",
+    "slug": "标识（slug）",
+    "name": "名称",
+    "description": "描述",
+    "noCategory": "未分类",
+    "releasesOf": "{{name}} 的版本",
+    "createRelease": "新建版本",
+    "createReleaseDescription": "将多个包构建归入同一个展示版本。",
+    "displayVersion": "展示版本号",
+    "releaseNotes": "发布说明",
+    "noReleases": "暂无版本",
+    "file": "文件",
+    "platform": "平台",
+    "packageStatus": "状态",
+    "noPackages": "该版本尚未上传安装包",
+    "uploadPackage": "上传安装包",
+    "uploadPackageDescription": "文件将分块传输，随后由检查 worker 解析。",
+    "upload": "上传",
+    "format": "格式",
+    "targetOs": "目标操作系统",
+    "targetArch": "处理器架构",
+    "targetDistro": "目标发行版",
+    "originalFullVersion": "原始完整版本号",
+    "applicabilityNote": "适用性说明",
+    "confirmPackage": "确认",
+    "confirmPackageDescription": "确认 {{file}} 的元数据，确认后才能发布。",
+    "rawVersionFields": "原始版本字段（JSON，可选）",
+    "rawFieldsHint": "仅在检查未提取到内容时填写；已有值不会被覆盖。",
+    "rawFieldsInvalid": "必须是 JSON 对象",
+    "resume": "继续上传",
+    "resumeHint": "上传任务 #{{id}} 已保存。请重新选择相同文件，校验后继续。",
+    "resumeMismatch": "所选文件与已上传内容不一致，请选择原文件。",
+    "deletePackage": "永久删除",
+    "deleteReason": "删除原因",
+    "deletePending": "已提交删除，等待存储清理完成。",
+    "deleteComplete": "存储清理已完成。",
+    "pendingMetadata": "待确认版本",
+    "selectTarget": "请选择适配目标"
+  },
+  "softwareInspections": {
+    "title": "软件包检查",
+    "allStatuses": "全部状态",
+    "empty": "暂无检查任务",
+    "task": "任务",
+    "file": "文件",
+    "status": {
+      "PENDING": "等待中",
+      "LEASED": "检查中",
+      "SUCCEEDED": "已成功",
+      "BASIC_FAILED": "基础校验失败",
+      "METADATA_FAILED": "元数据提取失败",
+      "EXHAUSTED": "已耗尽"
+    },
+    "attempts": "尝试次数",
+    "updatedAt": "更新时间",
+    "actions": "操作",
+    "detail": "详情",
+    "retry": "重试",
+    "confirmMetadata": "确认元数据",
+    "confirmMetadataDescription": "为 {{file}} 补填版本字段并确认安装包。",
+    "detailTitle": "任务 #{{taskId}}",
+    "manualRetries": "手动",
+    "policyRevision": "策略版本",
+    "nextAttempt": "下次尝试",
+    "leaseOwner": "租约持有者",
+    "attemptHistory": "尝试历史",
+    "noAttempts": "暂无尝试记录",
+    "trigger": "触发方式",
+    "outcome": "结果",
+    "errorCode": "错误码"
+  },
+  "softwareSettings": {
+    "minimumRange": "至少 {{min}}，其他约束由服务端校验。",
+    "groupUpload": "上传与容量",
+    "groupCleanup": "临时文件清理",
+    "groupInspection": "安装包解析",
+    "groupDownload": "下载",
+    "currentUsage": "当前存储占用",
+    "impactTitle": "当前占用与候选配置影响",
+    "usageImpact": "已用 {{used}} GiB · 预留 {{reserved}} GiB · 候选配额可用 {{available}} GiB",
+    "quotaExceeded": "当前已用加预留超出候选配额 {{excess}} GiB，新的上传需等待容量释放。",
+    "usageUnknown": "容量账本不可用，暂时无法计算影响。",
+    "impactSnapshots": "预览仅反映此刻状态。已存包和已接纳传输继续保留；已有上传、下载和解析任务继续使用各自快照。",
+    "serviceNodes": "服务节点",
+    "nodeReportHelp": "节点每 5 秒上报部署声明的上限，15 秒未上报视为过期。扩大限制须满足所有节点共同能力。",
+    "noNodes": "暂无节点报告，能力未知。",
+    "nodeCapacity": "已报告的请求体上限：{{memory}} MiB",
+    "unknownCapacity": "能力未知",
+    "retireNode": "注销离线节点",
+    "title": "软件策略设置",
+    "revision": "修订号",
+    "changedBy": "修改人",
+    "changedAt": "修改时间",
+    "revisionConflict": "策略已被他人修改，请刷新后重新提交。",
+    "changeReason": "变更原因",
+    "changeReasonPlaceholder": "为什么修改此策略？",
+    "validate": "校验",
+    "save": "保存修改",
+    "saveSuccess": "策略已更新",
+    "history": "修订历史",
+    "rollback": "回滚",
+    "rollbackTitle": "回滚到 #{{revision}}",
+    "rollbackDescription": "将创建一个复制所选修订的新修订。",
+    "rollbackSuccess": "策略已回滚",
+    "currentRevision": "当前",
+    "actions": "操作",
+    "fields": {
+      "maxPackageBytes": "单个安装包大小上限",
+      "totalQuotaBytes": "存储总配额",
+      "maxActiveUploadsPerAdmin": "每管理员并发上传数上限",
+      "chunkSizeBytes": "上传分块大小",
+      "uploadIdleTimeoutMinutes": "上传空闲超时",
+      "failedTempRetentionHours": "失败临时文件保留期",
+      "cleanupScanIntervalMinutes": "清理扫描间隔",
+      "maxConcurrentInspectionsPerWorker": "每 worker 并发检查数上限",
+      "inspectionTotalTimeoutSeconds": "检查总超时",
+      "inspectionSubprocessTimeoutSeconds": "子进程超时",
+      "inspectionSoftMemoryLimitBytes": "检查内存上限",
+      "inspectionMaxExtractedBytes": "解压总大小上限",
+      "inspectionMaxExtractedEntries": "解压条目数上限",
+      "maxAutoInspectionAttempts": "自动尝试次数上限",
+      "downloadSessionIdleTimeoutMinutes": "下载会话空闲超时"
+    },
+    "units": {
+      "bytes": "字节",
+      "count": "个",
+      "minutes": "分钟",
+      "hours": "小时",
+      "seconds": "秒"
+    },
+    "defaultValue": "默认值：{{value}}",
+    "allowedRange": "允许范围：{{min}} 至 {{max}}",
+    "newTasks": "对新会话或新解析尝试生效，正在执行的任务保留原策略。",
+    "immediateQuota": "立即用于新容量预留，不删除已有文件，不取消已预留任务。",
+    "nextCleanup": "对下一次清理扫描生效，不改变已有过期时间。",
+    "readOnly": "当前有效限制，仅超级管理员可修改。",
+    "refreshDraft": "放弃编辑并加载当前修订",
+    "serverValidated": "服务端还会校验部署容量和字段间约束。",
+    "workerHealth": "解析服务状态",
+    "pendingTasks": "等待解析：{{count}}",
+    "workerOffline": "解析服务离线，上传的文件将等待服务恢复。",
+    "online": "在线",
+    "offline": "离线",
+    "lastSeen": "最近报告",
+    "workerCacheCapacity": "临时缓存：{{cache}} GiB；按上报并发数计算的单包上限：{{ceiling}} GiB（每任务预留 64 MiB 开销）。",
+    "workerCapacity": "并行能力：{{count}}；内存预算：{{memory}} MiB",
+    "retireReason": "退役原因",
+    "retireWorker": "退役离线节点"
   }
 }

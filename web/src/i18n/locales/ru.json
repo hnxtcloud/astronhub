@@ -7,7 +7,10 @@
   },
   "common": {
     "expand": "Развернуть подробности",
-    "collapse": "Свернуть подробности"
+    "collapse": "Свернуть подробности",
+    "loading": "Загрузка…",
+    "cancel": "Отмена",
+    "save": "Сохранить"
   },
   "catalog": {
     "eyebrow": "Каталог возможностей AstronHub",
@@ -18,7 +21,12 @@
     "loading": "Каталог загружается…",
     "error": "Не удалось загрузить каталог. Повторите попытку позже.",
     "empty": "Опубликованных записей с такими фильтрами нет.",
-    "types": { "all": "Все", "skill": "Skills", "plugin": "Plugins", "mcp": "MCP" }
+    "types": {
+      "all": "Все",
+      "skill": "Skills",
+      "plugin": "Plugins",
+      "mcp": "MCP"
+    }
   },
   "nav": {
     "landing": "Главная",
@@ -35,7 +43,8 @@
     "plugins": "Плагины",
     "mcp": "MCP",
     "suites": "Наборы навыков",
-    "login": "Вход"
+    "login": "Вход",
+    "software": "Программы"
   },
   "landing": {
     "hero": {
@@ -48,9 +57,15 @@
     "scope": {
       "title": "Область возможностей",
       "description": "Три равноправные области, каждая со своим протоколом и жизненным циклом.",
-      "skill": { "description": "Повторно используемые инструкции, скрипты и ресурсы для Agent" },
-      "plugin": { "description": "Расширения для Claude Code, Codex, Pi и других сред" },
-      "mcp": { "description": "Доступные MCP Servers и сведения о подключении" }
+      "skill": {
+        "description": "Повторно используемые инструкции, скрипты и ресурсы для Agent"
+      },
+      "plugin": {
+        "description": "Расширения для Claude Code, Codex, Pi и других сред"
+      },
+      "mcp": {
+        "description": "Доступные MCP Servers и сведения о подключении"
+      }
     },
     "features": {
       "secure": {
@@ -241,9 +256,18 @@
         "copied": "Скопировано",
         "copyErrorTitle": "Не удалось скопировать",
         "modes": {
-          "agent": { "title": "Интеграция Agent", "description": "Настройте Registry один раз и находите скиллы по мере необходимости" },
-          "cli": { "title": "CLI", "description": "Ищите, устанавливайте и публикуйте скиллы" },
-          "web": { "title": "Веб-интерфейс", "description": "Просматривайте, читайте и загружайте скиллы" }
+          "agent": {
+            "title": "Интеграция Agent",
+            "description": "Настройте Registry один раз и находите скиллы по мере необходимости"
+          },
+          "cli": {
+            "title": "CLI",
+            "description": "Ищите, устанавливайте и публикуйте скиллы"
+          },
+          "web": {
+            "title": "Веб-интерфейс",
+            "description": "Просматривайте, читайте и загружайте скиллы"
+          }
         },
         "agent": {
           "tablist": "Демонстрация интеграции Agent",
@@ -256,12 +280,19 @@
           "instructionSuffix": "и следуйте ей для настройки SkillHub Skills Registry.",
           "copyInstruction": "Копировать инструкцию",
           "copyErrorDescription": "Выделите и скопируйте инструкцию настройки Registry вручную.",
-          "steps": { "read": "Прочитать руководство", "configure": "Настроить Registry", "discover": "Находить скиллы по запросу" },
+          "steps": {
+            "read": "Прочитать руководство",
+            "configure": "Настроить Registry",
+            "discover": "Находить скиллы по запросу"
+          },
           "prompt": "Какая сегодня погода в Хэфэе?",
           "discovery": {
-            "intentTitle": "Определить задачу", "intentDescription": "Нужны погода и совет для поездки",
-            "searchTitle": "Поиск в SkillHub Registry", "searchDescription": "Найден @global/weather · v1.3.0",
-            "readTitle": "Прочитать инструкции", "readDescription": "Проверить входные данные и способ вызова"
+            "intentTitle": "Определить задачу",
+            "intentDescription": "Нужны погода и совет для поездки",
+            "searchTitle": "Поиск в SkillHub Registry",
+            "searchDescription": "Найден @global/weather · v1.3.0",
+            "readTitle": "Прочитать инструкции",
+            "readDescription": "Проверить входные данные и способ вызова"
           },
           "answerLead": "Сегодня в Хэфэе облачно, 26°C",
           "answerTail": ", днём возможен кратковременный дождь. Рекомендуется взять зонт."
@@ -275,12 +306,21 @@
           "docs": "Документация CLI"
         },
         "web": {
-          "marketplace": "Каталог скиллов", "publicSkills": "Публичные скиллы", "search": "Поиск скиллов",
-          "status": "Публичный · Доступен", "summary": "Погода, прогнозы и рекомендации для поездок",
-          "download": "Скачать ZIP", "readTitle": "Сначала прочитайте",
+          "marketplace": "Каталог скиллов",
+          "publicSkills": "Публичные скиллы",
+          "search": "Поиск скиллов",
+          "status": "Публичный · Доступен",
+          "summary": "Погода, прогнозы и рекомендации для поездок",
+          "download": "Скачать ZIP",
+          "readTitle": "Сначала прочитайте",
           "readDescription": "Изучите назначение, входные данные и способ выполнения в SKILL.md перед загрузкой полного пакета.",
-          "version": "Версия", "files": "Файлы", "format": "Формат",
-          "browse": "Просмотр и поиск", "preview": "Предпросмотр", "versions": "Файлы и версии", "favorites": "Избранное и подписки"
+          "version": "Версия",
+          "files": "Файлы",
+          "format": "Формат",
+          "browse": "Просмотр и поиск",
+          "preview": "Предпросмотр",
+          "versions": "Файлы и версии",
+          "favorites": "Избранное и подписки"
         }
       }
     }
@@ -1573,6 +1613,13 @@
     "close": "Закрыть"
   },
   "error": {
+    "software": {
+      "settings": {
+        "nodeCapabilitiesUnknown": "Возможности узлов неизвестны. Дождитесь актуальных отчётов.",
+        "nodeCapacityExceeded": "Отчёт устарел, возможности неизвестны или ниже запрошенного лимита.",
+        "invalid": "Отчёт устарел, возможности неизвестны или ниже запрошенного лимита."
+      }
+    },
     "auth": {
       "local": {
         "invalidCredentials": "Неверное имя пользователя или пароль",
@@ -1981,7 +2028,10 @@
       "profile": "Профиль",
       "notifications": "Уведомления",
       "accounts": "Объединение учётных записей",
-      "logout": "Выйти"
+      "logout": "Выйти",
+      "softwareAdmin": "Управление программами",
+      "softwareInspections": "Проверки пакетов",
+      "softwareSettings": "Настройки политики ПО"
     }
   },
   "suite": {
@@ -2486,5 +2536,195 @@
     "title": "Что-то пошло не так",
     "description": "На этой странице произошла ошибка. Можно вернуться назад или перезагрузить раздел.",
     "reset": "Попробовать снова"
+  },
+  "softwareCatalog": {
+    "title": "Центр программ",
+    "subtitle": "Загружайте проверенные приложения для вашей платформы",
+    "searchPlaceholder": "Поиск программ…",
+    "allCategories": "Все категории",
+    "empty": "Программы не найдены",
+    "os": "Операционная система",
+    "arch": "Архитектура",
+    "allSystems": "Все системы",
+    "allArchitectures": "Все архитектуры"
+  },
+  "softwareAppDetail": {
+    "backToCatalog": "Назад в каталог",
+    "notFound": "Приложение не найдено",
+    "noReleases": "Опубликованных версий пока нет",
+    "package": "Пакет",
+    "platform": "Платформа",
+    "size": "Размер",
+    "actions": "Действия",
+    "download": "Скачать",
+    "recommendations": "Рекомендации администратора"
+  },
+  "softwareAdmin": {
+    "title": "Управление программами",
+    "createApp": "Новое приложение",
+    "createAppDescription": "Зарегистрируйте приложение в каталоге программ.",
+    "searchPlaceholder": "Поиск по названию или slug…",
+    "allStatuses": "Все статусы",
+    "empty": "Приложений пока нет",
+    "app": "Приложение",
+    "category": "Категория",
+    "status": {
+      "DRAFT": "Черновик",
+      "PUBLISHED": "Опубликован",
+      "TAKEN_DOWN": "Снят"
+    },
+    "updatedAt": "Обновлено",
+    "actions": "Действия",
+    "manage": "Версии",
+    "publish": "Опубликовать",
+    "takedown": "Снять",
+    "restore": "Вернуть",
+    "slug": "Слаг",
+    "name": "Название",
+    "description": "Описание",
+    "noCategory": "Без категории",
+    "releasesOf": "Версии «{{name}}»",
+    "createRelease": "Новая версия",
+    "createReleaseDescription": "Объедините сборки пакетов под одной отображаемой версией.",
+    "displayVersion": "Отображаемая версия",
+    "releaseNotes": "Примечания к версии",
+    "noReleases": "Версий пока нет",
+    "file": "Файл",
+    "platform": "Платформа",
+    "packageStatus": "Статус",
+    "noPackages": "Для этой версии пакеты не загружены",
+    "uploadPackage": "Загрузить пакет",
+    "uploadPackageDescription": "Файл передаётся по частям, затем разбирается инспектором.",
+    "upload": "Загрузить",
+    "format": "Формат",
+    "targetOs": "Целевая ОС",
+    "targetArch": "Архитектура",
+    "targetDistro": "Целевой дистрибутив",
+    "originalFullVersion": "Исходная полная версия",
+    "applicabilityNote": "Примечание о применимости",
+    "confirmPackage": "Подтвердить",
+    "confirmPackageDescription": "Подтвердите метаданные для {{file}}. После подтверждения пакет можно опубликовать.",
+    "rawVersionFields": "Исходные поля версии (JSON, необязательно)",
+    "rawFieldsHint": "Заполняйте только если проверка ничего не извлекла. Существующие значения не перезаписываются.",
+    "rawFieldsInvalid": "Должен быть JSON-объектом",
+    "resume": "Resume upload",
+    "resumeHint": "Upload #{{id}} is saved. Select the same file to verify its bytes and resume.",
+    "resumeMismatch": "The selected file differs from the saved upload. Select the original file.",
+    "deletePackage": "Permanently delete",
+    "deleteReason": "Deletion reason",
+    "deletePending": "Deletion requested. Storage cleanup is pending.",
+    "deleteComplete": "Storage cleanup completed.",
+    "pendingMetadata": "Awaiting metadata confirmation",
+    "selectTarget": "Select target"
+  },
+  "softwareInspections": {
+    "title": "Проверки пакетов",
+    "allStatuses": "Все статусы",
+    "empty": "Нет задач проверки",
+    "task": "Задача",
+    "file": "Файл",
+    "status": {
+      "PENDING": "Ожидает",
+      "LEASED": "Проверяется",
+      "SUCCEEDED": "Успешно",
+      "BASIC_FAILED": "Ошибка базовой проверки",
+      "METADATA_FAILED": "Ошибка извлечения метаданных",
+      "EXHAUSTED": "Исчерпана"
+    },
+    "attempts": "Попытки",
+    "updatedAt": "Обновлено",
+    "actions": "Действия",
+    "detail": "Детали",
+    "retry": "Повторить",
+    "confirmMetadata": "Подтвердить метаданные",
+    "confirmMetadataDescription": "Заполните поля версии для {{file}} и подтвердите пакет.",
+    "detailTitle": "Задача #{{taskId}}",
+    "manualRetries": "вручную",
+    "policyRevision": "Ревизия политики",
+    "nextAttempt": "Следующая попытка",
+    "leaseOwner": "Владелец аренды",
+    "attemptHistory": "История попыток",
+    "noAttempts": "Попытки не записаны",
+    "trigger": "Триггер",
+    "outcome": "Результат",
+    "errorCode": "Код ошибки"
+  },
+  "softwareSettings": {
+    "minimumRange": "Не менее {{min}}; дополнительные проверки на сервере.",
+    "groupUpload": "Загрузка и ёмкость",
+    "groupCleanup": "Очистка временных файлов",
+    "groupInspection": "Анализ пакетов",
+    "groupDownload": "Скачивание",
+    "currentUsage": "Текущее использование хранилища",
+    "impactTitle": "Использование и влияние изменений",
+    "usageImpact": "Использовано {{used}} ГиБ · Зарезервировано {{reserved}} ГиБ · Доступно {{available}} ГиБ",
+    "quotaExceeded": "Использование превышает новую квоту на {{excess}} ГиБ. Новые загрузки ожидают свободного места.",
+    "usageUnknown": "Учёт хранилища недоступен.",
+    "impactSnapshots": "Предварительная оценка на текущий момент. Существующие пакеты и операции сохраняются и используют свои снимки конфигурации.",
+    "serviceNodes": "Узлы сервиса",
+    "nodeReportHelp": "Отчёт каждые 5 секунд, срок действия 15 секунд. Все узлы должны поддерживать увеличение.",
+    "noNodes": "Нет отчётов узлов. Возможности неизвестны.",
+    "nodeCapacity": "Лимит тела запроса: {{memory}} МиБ",
+    "unknownCapacity": "Возможности неизвестны",
+    "retireNode": "Удалить отключённый узел",
+    "title": "Настройки политики ПО",
+    "revision": "Ревизия",
+    "changedBy": "Изменил",
+    "changedAt": "Изменено",
+    "revisionConflict": "Политика изменена другим пользователем. Обновите страницу и повторите правку.",
+    "changeReason": "Причина изменения",
+    "changeReasonPlaceholder": "Почему меняется политика?",
+    "validate": "Проверить",
+    "save": "Сохранить",
+    "saveSuccess": "Политика обновлена",
+    "history": "История ревизий",
+    "rollback": "Откатить",
+    "rollbackTitle": "Откатить к #{{revision}}",
+    "rollbackDescription": "Создаёт новую ревизию, копирующую выбранную.",
+    "rollbackSuccess": "Политика откачена",
+    "currentRevision": "Текущая",
+    "actions": "Действия",
+    "fields": {
+      "maxPackageBytes": "Максимальный размер пакета",
+      "totalQuotaBytes": "Общая квота хранилища",
+      "maxActiveUploadsPerAdmin": "Макс. активных загрузок на администратора",
+      "chunkSizeBytes": "Размер фрагмента загрузки",
+      "uploadIdleTimeoutMinutes": "Тайм-аут простоя загрузки",
+      "failedTempRetentionHours": "Хранение временных файлов после сбоя",
+      "cleanupScanIntervalMinutes": "Интервал сканирования очистки",
+      "maxConcurrentInspectionsPerWorker": "Макс. одновременных проверок на воркера",
+      "inspectionTotalTimeoutSeconds": "Общий тайм-аут проверки",
+      "inspectionSubprocessTimeoutSeconds": "Тайм-аут подпроцесса",
+      "inspectionSoftMemoryLimitBytes": "Лимит памяти проверки",
+      "inspectionMaxExtractedBytes": "Макс. извлечённый объём",
+      "inspectionMaxExtractedEntries": "Макс. число извлечённых записей",
+      "maxAutoInspectionAttempts": "Макс. автоматических попыток",
+      "downloadSessionIdleTimeoutMinutes": "Тайм-аут простоя сессии скачивания"
+    },
+    "units": {
+      "bytes": "байт",
+      "count": "шт.",
+      "minutes": "минут",
+      "hours": "часов",
+      "seconds": "секунд"
+    },
+    "defaultValue": "Default: {{value}}",
+    "allowedRange": "Range: {{min}}–{{max}}",
+    "newTasks": "Applies to new sessions or inspection attempts. Active work keeps its approved policy.",
+    "immediateQuota": "Applies to new reservations immediately. Existing files and reservations are retained.",
+    "nextCleanup": "Applies to the next cleanup scan. Existing expiry dates are retained.",
+    "readOnly": "Effective limits. Only a super administrator can edit these settings.",
+    "refreshDraft": "Discard edits and load current revision",
+    "serverValidated": "The server also validates deployment capacity and related fields.",
+    "workerHealth": "Inspector health",
+    "pendingTasks": "Pending inspections: {{count}}",
+    "workerOffline": "Inspector offline. Uploaded files wait until a worker recovers.",
+    "online": "Online",
+    "offline": "Offline",
+    "lastSeen": "Last report",
+    "workerCacheCapacity": "Временный кэш: {{cache}} ГиБ; предел пакета при заявленной параллельности: {{ceiling}} ГиБ (64 МиБ зарезервировано на задачу).",
+    "workerCapacity": "Parallel capacity: {{count}}; memory budget: {{memory}} MiB",
+    "retireReason": "Retirement reason",
+    "retireWorker": "Retire offline worker"
   }
 }

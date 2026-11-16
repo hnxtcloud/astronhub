@@ -7,7 +7,10 @@
   },
   "common": {
     "expand": "Expand details",
-    "collapse": "Collapse details"
+    "collapse": "Collapse details",
+    "loading": "Loading…",
+    "cancel": "Cancel",
+    "save": "Save"
   },
   "catalog": {
     "eyebrow": "AstronHub capability catalog",
@@ -18,7 +21,12 @@
     "loading": "Loading catalog…",
     "error": "The catalog could not be loaded. Try again later.",
     "empty": "No published entries match the current filters.",
-    "types": { "all": "All", "skill": "Skills", "plugin": "Plugins", "mcp": "MCP" }
+    "types": {
+      "all": "All",
+      "skill": "Skills",
+      "plugin": "Plugins",
+      "mcp": "MCP"
+    }
   },
   "nav": {
     "landing": "Home",
@@ -35,7 +43,8 @@
     "plugins": "Plugins",
     "mcp": "MCP",
     "suites": "Skill Suites",
-    "login": "Login"
+    "login": "Login",
+    "software": "Software"
   },
   "landing": {
     "hero": {
@@ -48,9 +57,15 @@
     "scope": {
       "title": "Capability scope",
       "description": "Three peer domains, each retaining its own protocol and lifecycle.",
-      "skill": { "description": "Reusable instructions, scripts, and resources for Agents" },
-      "plugin": { "description": "Extensions for runtimes such as Claude Code, Codex, and Pi" },
-      "mcp": { "description": "Available MCP Servers and their connection information" }
+      "skill": {
+        "description": "Reusable instructions, scripts, and resources for Agents"
+      },
+      "plugin": {
+        "description": "Extensions for runtimes such as Claude Code, Codex, and Pi"
+      },
+      "mcp": {
+        "description": "Available MCP Servers and their connection information"
+      }
     },
     "features": {
       "secure": {
@@ -241,9 +256,18 @@
         "copied": "Copied",
         "copyErrorTitle": "Copy failed",
         "modes": {
-          "agent": { "title": "Agent integration", "description": "Configure the Registry once and discover skills as needed" },
-          "cli": { "title": "CLI", "description": "Search, install, and publish skills" },
-          "web": { "title": "Web interface", "description": "Browse, read, and download skills visually" }
+          "agent": {
+            "title": "Agent integration",
+            "description": "Configure the Registry once and discover skills as needed"
+          },
+          "cli": {
+            "title": "CLI",
+            "description": "Search, install, and publish skills"
+          },
+          "web": {
+            "title": "Web interface",
+            "description": "Browse, read, and download skills visually"
+          }
         },
         "agent": {
           "tablist": "Agent integration demo",
@@ -256,12 +280,19 @@
           "instructionSuffix": "and follow it to configure the SkillHub Skills Registry.",
           "copyInstruction": "Copy instruction",
           "copyErrorDescription": "Select and copy the Registry setup instruction manually.",
-          "steps": { "read": "Read the guide", "configure": "Configure Registry", "discover": "Discover skills on demand" },
+          "steps": {
+            "read": "Read the guide",
+            "configure": "Configure Registry",
+            "discover": "Discover skills on demand"
+          },
           "prompt": "What is the weather in Hefei today?",
           "discovery": {
-            "intentTitle": "Identify the task", "intentDescription": "Real-time weather and travel advice are needed",
-            "searchTitle": "Search SkillHub Registry", "searchDescription": "Match @global/weather · v1.3.0",
-            "readTitle": "Read skill instructions", "readDescription": "Confirm the input and invocation contract"
+            "intentTitle": "Identify the task",
+            "intentDescription": "Real-time weather and travel advice are needed",
+            "searchTitle": "Search SkillHub Registry",
+            "searchDescription": "Match @global/weather · v1.3.0",
+            "readTitle": "Read skill instructions",
+            "readDescription": "Confirm the input and invocation contract"
           },
           "answerLead": "Hefei is cloudy today, 26°C",
           "answerTail": ", with possible brief showers this afternoon. Carrying rain gear is recommended."
@@ -275,12 +306,21 @@
           "docs": "CLI docs"
         },
         "web": {
-          "marketplace": "Skill marketplace", "publicSkills": "Public skills", "search": "Search skills",
-          "status": "Public · Available", "summary": "Real-time weather, forecasts, and travel information",
-          "download": "Download ZIP", "readTitle": "Read before using",
+          "marketplace": "Skill marketplace",
+          "publicSkills": "Public skills",
+          "search": "Search skills",
+          "status": "Public · Available",
+          "summary": "Real-time weather, forecasts, and travel information",
+          "download": "Download ZIP",
+          "readTitle": "Read before using",
           "readDescription": "Review the purpose, inputs, and execution instructions in SKILL.md before downloading the complete package.",
-          "version": "Version", "files": "Files", "format": "Format",
-          "browse": "Browse and search", "preview": "Content preview", "versions": "Files and versions", "favorites": "Stars and subscriptions"
+          "version": "Version",
+          "files": "Files",
+          "format": "Format",
+          "browse": "Browse and search",
+          "preview": "Content preview",
+          "versions": "Files and versions",
+          "favorites": "Stars and subscriptions"
         }
       }
     }
@@ -1662,7 +1702,10 @@
       "notifications": "Notification Settings",
       "accounts": "Account Merge",
       "logout": "Logout",
-      "namespacesAdmin": "Namespace management"
+      "namespacesAdmin": "Namespace management",
+      "softwareAdmin": "Software management",
+      "softwareInspections": "Package inspections",
+      "softwareSettings": "Software policy settings"
     }
   },
   "footer": {
@@ -1872,6 +1915,13 @@
     }
   },
   "error": {
+    "software": {
+      "settings": {
+        "nodeCapabilitiesUnknown": "Node capabilities unknown. Wait for current reports before increasing the limit.",
+        "nodeCapacityExceeded": "A node report is stale, unknown or below the requested limit.",
+        "invalid": "A node report is stale, unknown or below the requested limit."
+      }
+    },
     "auth": {
       "local": {
         "invalidCredentials": "Incorrect username or password",
@@ -2484,5 +2534,195 @@
       "VERSION_UNAVAILABLE": "Version unavailable",
       "VISIBILITY_INCOMPATIBLE": "Visibility incompatible"
     }
+  },
+  "softwareCatalog": {
+    "title": "Software Center",
+    "subtitle": "Download curated applications for your platform",
+    "searchPlaceholder": "Search software…",
+    "allCategories": "All categories",
+    "empty": "No software found",
+    "os": "Operating system",
+    "arch": "Architecture",
+    "allSystems": "All systems",
+    "allArchitectures": "All architectures"
+  },
+  "softwareAppDetail": {
+    "backToCatalog": "Back to catalog",
+    "notFound": "Application not found",
+    "noReleases": "No releases published yet",
+    "package": "Package",
+    "platform": "Platform",
+    "size": "Size",
+    "actions": "Actions",
+    "download": "Download",
+    "recommendations": "Administrator recommendations"
+  },
+  "softwareAdmin": {
+    "title": "Software management",
+    "createApp": "New application",
+    "createAppDescription": "Register an application in the software catalog.",
+    "searchPlaceholder": "Search by name or slug…",
+    "allStatuses": "All statuses",
+    "empty": "No applications yet",
+    "app": "Application",
+    "category": "Category",
+    "status": {
+      "DRAFT": "Draft",
+      "PUBLISHED": "Published",
+      "TAKEN_DOWN": "Taken down"
+    },
+    "updatedAt": "Updated",
+    "actions": "Actions",
+    "manage": "Releases",
+    "publish": "Publish",
+    "takedown": "Take down",
+    "restore": "Restore",
+    "slug": "Slug",
+    "name": "Name",
+    "description": "Description",
+    "noCategory": "No category",
+    "releasesOf": "Releases of {{name}}",
+    "createRelease": "New release",
+    "createReleaseDescription": "Group package builds under one displayed version.",
+    "displayVersion": "Displayed version",
+    "releaseNotes": "Release notes",
+    "noReleases": "No releases yet",
+    "file": "File",
+    "platform": "Platform",
+    "packageStatus": "Status",
+    "noPackages": "No packages uploaded for this release",
+    "uploadPackage": "Upload package",
+    "uploadPackageDescription": "The file is transferred in chunks, then parsed by the inspection worker.",
+    "upload": "Upload",
+    "format": "Format",
+    "targetOs": "Target OS",
+    "targetArch": "Architecture",
+    "targetDistro": "Target distro",
+    "originalFullVersion": "Original full version",
+    "applicabilityNote": "Applicability note",
+    "confirmPackage": "Confirm",
+    "confirmPackageDescription": "Confirm metadata for {{file}}. Confirmed revisions can be published.",
+    "rawVersionFields": "Raw version fields (JSON, optional)",
+    "rawFieldsHint": "Fill in only when inspection extracted nothing. Existing values are never overwritten.",
+    "rawFieldsInvalid": "Must be a JSON object",
+    "resume": "Resume upload",
+    "resumeHint": "Upload #{{id}} is saved. Select the same file to verify its bytes and resume.",
+    "resumeMismatch": "The selected file differs from the saved upload. Select the original file.",
+    "deletePackage": "Permanently delete",
+    "deleteReason": "Deletion reason",
+    "deletePending": "Deletion requested. Storage cleanup is pending.",
+    "deleteComplete": "Storage cleanup completed.",
+    "pendingMetadata": "Awaiting metadata confirmation",
+    "selectTarget": "Select target"
+  },
+  "softwareInspections": {
+    "title": "Package inspections",
+    "allStatuses": "All statuses",
+    "empty": "No inspection tasks",
+    "task": "Task",
+    "file": "File",
+    "status": {
+      "PENDING": "Pending",
+      "LEASED": "Inspecting",
+      "SUCCEEDED": "Succeeded",
+      "BASIC_FAILED": "Basic validation failed",
+      "METADATA_FAILED": "Metadata extraction failed",
+      "EXHAUSTED": "Exhausted"
+    },
+    "attempts": "Attempts",
+    "updatedAt": "Updated",
+    "actions": "Actions",
+    "detail": "Detail",
+    "retry": "Retry",
+    "confirmMetadata": "Confirm metadata",
+    "confirmMetadataDescription": "Fill in version fields for {{file}} and confirm the package.",
+    "detailTitle": "Task #{{taskId}}",
+    "manualRetries": "manual",
+    "policyRevision": "Policy revision",
+    "nextAttempt": "Next attempt",
+    "leaseOwner": "Lease owner",
+    "attemptHistory": "Attempt history",
+    "noAttempts": "No attempts recorded",
+    "trigger": "Trigger",
+    "outcome": "Outcome",
+    "errorCode": "Error code"
+  },
+  "softwareSettings": {
+    "minimumRange": "At least {{min}}; additional checks apply on the server.",
+    "groupUpload": "Upload and capacity",
+    "groupCleanup": "Temporary file cleanup",
+    "groupInspection": "Package inspection",
+    "groupDownload": "Downloads",
+    "currentUsage": "Current storage usage",
+    "impactTitle": "Current usage and candidate impact",
+    "usageImpact": "Used {{used}} GiB · Reserved {{reserved}} GiB · Available under candidate quota {{available}} GiB",
+    "quotaExceeded": "Committed usage exceeds the candidate quota by {{excess}} GiB. New uploads must wait for capacity.",
+    "usageUnknown": "Storage accounting is unavailable; impact cannot be calculated.",
+    "impactSnapshots": "Preview is a point-in-time estimate. Existing packages and admitted transfers are preserved; upload, download and inspection operations keep their snapshots.",
+    "serviceNodes": "Service nodes",
+    "nodeReportHelp": "Deployment-declared limits reported every 5 seconds; reports expire after 15 seconds. All nodes must support an expansion.",
+    "noNodes": "No node reports. Capacity is unknown.",
+    "nodeCapacity": "Reported request body limit: {{memory}} MiB",
+    "unknownCapacity": "Capacity unknown",
+    "retireNode": "Retire offline node",
+    "title": "Software policy settings",
+    "revision": "Revision",
+    "changedBy": "Changed by",
+    "changedAt": "Changed at",
+    "revisionConflict": "The policy was changed by someone else. Reload and re-apply your edit.",
+    "changeReason": "Change reason",
+    "changeReasonPlaceholder": "Why is this policy changing?",
+    "validate": "Validate",
+    "save": "Save changes",
+    "saveSuccess": "Policy updated",
+    "history": "Revision history",
+    "rollback": "Roll back",
+    "rollbackTitle": "Roll back to #{{revision}}",
+    "rollbackDescription": "Creates a new revision copying the selected one.",
+    "rollbackSuccess": "Policy rolled back",
+    "currentRevision": "Current",
+    "actions": "Actions",
+    "fields": {
+      "maxPackageBytes": "Max package size",
+      "totalQuotaBytes": "Total storage quota",
+      "maxActiveUploadsPerAdmin": "Max active uploads per admin",
+      "chunkSizeBytes": "Upload chunk size",
+      "uploadIdleTimeoutMinutes": "Upload idle timeout",
+      "failedTempRetentionHours": "Failed temp retention",
+      "cleanupScanIntervalMinutes": "Cleanup scan interval",
+      "maxConcurrentInspectionsPerWorker": "Max concurrent inspections per worker",
+      "inspectionTotalTimeoutSeconds": "Inspection total timeout",
+      "inspectionSubprocessTimeoutSeconds": "Subprocess timeout",
+      "inspectionSoftMemoryLimitBytes": "Inspection memory limit",
+      "inspectionMaxExtractedBytes": "Max extracted size",
+      "inspectionMaxExtractedEntries": "Max extracted entries",
+      "maxAutoInspectionAttempts": "Max auto attempts",
+      "downloadSessionIdleTimeoutMinutes": "Download session idle timeout"
+    },
+    "units": {
+      "bytes": "bytes",
+      "count": "count",
+      "minutes": "minutes",
+      "hours": "hours",
+      "seconds": "seconds"
+    },
+    "defaultValue": "Default: {{value}}",
+    "allowedRange": "Range: {{min}}–{{max}}",
+    "newTasks": "Applies to new sessions or inspection attempts. Active work keeps its approved policy.",
+    "immediateQuota": "Applies to new reservations immediately. Existing files and reservations are retained.",
+    "nextCleanup": "Applies to the next cleanup scan. Existing expiry dates are retained.",
+    "readOnly": "Effective limits. Only a super administrator can edit these settings.",
+    "refreshDraft": "Discard edits and load current revision",
+    "serverValidated": "The server also validates deployment capacity and related fields.",
+    "workerHealth": "Inspector health",
+    "pendingTasks": "Pending inspections: {{count}}",
+    "workerOffline": "Inspector offline. Uploaded files wait until a worker recovers.",
+    "online": "Online",
+    "offline": "Offline",
+    "lastSeen": "Last report",
+    "workerCacheCapacity": "Temporary cache: {{cache}} GiB; per-package ceiling at reported concurrency: {{ceiling}} GiB (64 MiB overhead reserved per task).",
+    "workerCapacity": "Parallel capacity: {{count}}; memory budget: {{memory}} MiB",
+    "retireReason": "Retirement reason",
+    "retireWorker": "Retire offline worker"
   }
 }
