@@ -300,7 +300,25 @@ spring:
             # OAUTH2_FEISHU_PROTOCOL_VERSION supports v2 and v3; default is v3.
             token-uri: ${OAUTH2_FEISHU_TOKEN_URI:https://accounts.feishu.cn/oauth/v3/token}
             user-info-uri: ${OAUTH2_FEISHU_USER_INFO_URI:${OAUTH2_FEISHU_BASE_URI:https://open.feishu.cn}/open-apis/authen/v1/user_info}
+          xtauth:
+            # 自建统一认证 (xt-auth)：标准 OIDC Provider，endpoint 位于 <origin>/api/auth。
+            # 手动端点配置避免 issuer-uri 在启动期触发 discovery 网络请求；配置 issuer-uri
+            # 可额外启用 id_token 的 iss 校验，但代价是启动依赖 xt-auth 可达。
+            authorization-uri: ${OAUTH2_XTAUTH_BASE_URI:https://auth.example.com/api/auth}/oauth2/authorize
+            token-uri: ${OAUTH2_XTAUTH_BASE_URI:https://auth.example.com/api/auth}/oauth2/token
+            user-info-uri: ${OAUTH2_XTAUTH_BASE_URI:https://auth.example.com/api/auth}/oauth2/userinfo
+            jwk-set-uri: ${OAUTH2_XTAUTH_JWKS_URI:${OAUTH2_XTAUTH_BASE_URI:https://auth.example.com/api/auth}/jwks}
+            user-name-attribute: sub
 ```
+
+xt-auth (统一认证) 是标准 OIDC Provider，登录走 `CustomOidcUserService` 的通用 OIDC
+分支，不需要 claims 提取代码。它是唯一要求为 confidential client 提供 PKCE S256 的
+Provider：Spring Security 仅对 `client-authentication-method: none` 的注册自动应用
+PKCE，因此 `XtAuthAuthorizationRequestCustomizer` 复用 Spring 的 PKCE applier 生成
+`code_challenge` 并以 `code_verifier` attribute 传递，token 交换由标准 converter 原样
+回传。subject 取 OIDC `sub`，要求 xt-auth 侧保证用户标识跨登录稳定；xt-auth 只对
+用户确认过的 contact email 导出 `email_verified=true`，占位邮箱恒为未验证，
+因此与 `EMAIL_DOMAIN` 准入策略兼容（占位邮箱登录会被拒）。
 
 Spring Security OAuth2 Client 原生支持多 Provider 并存，新增 Provider 只需：
 1. `application.yml` 添加 registration 与 provider 配置
@@ -316,7 +334,7 @@ Spring Security OAuth2 Client 原生支持多 Provider 并存，新增 Provider 
 
 | 偏离环节 | 策略接口 | 现有实现 |
 |---|---|---|
-| 授权请求参数 | `ProviderAuthorizationRequestCustomizer` | 钉钉补 `scope=openid` 与 `prompt=consent` |
+| 授权请求参数 | `ProviderAuthorizationRequestCustomizer` | 钉钉补 `scope=openid` 与 `prompt=consent`；xt-auth 为 confidential client 补 PKCE S256 |
 | token 交换 | `ProviderTokenResponseClient` | 钉钉用 JSON body 而非表单 |
 | userinfo 加载 | `ProviderOAuth2UserService` | 飞书拆信封；钉钉用自定义 token header |
 
@@ -434,10 +452,17 @@ public class OAuthClaimsExtractor {
 
 同一个员工通过不同 OAuth Provider 登录时，可能产生多个 `user_account`。
 
-一期策略：默认关闭自动合并，仅支持管理员手动合并。
+默认不按邮箱自动合并。当前自助合并要求两个账号分别完成身份确认：
+发起账号创建 30 分钟内有效的请求；待合并账号在自己的已认证会话中查看合并目标并批准；
+最后发起账号在批准后 30 分钟内确认迁移；任一账号可在完成前撤销请求。
+请求 ID 只用于定位请求，不是第二个账号的所有权凭据。
+确认合并时，对两个账号行按 ID 顺序加锁并重新检查状态，防止多个已批准请求并发完成。
+待合并账号已签发的 API Token 在合并时吊销，不转移给主账号；否则旧 Token 会继承主账号权限。
+主账号原有 Token 不变，需要自动化访问的调用方应重新签发 Token。
+账号合并页面当前仍未开放，`/settings/accounts` 保持重定向；上述流程由 API 强制执行。
 
 - 一期 GitHub-only：不需要自动合并，每个 Provider 登录独立创建用户
-- 多 Provider 上线时，再引入显式绑定/合并流程（用户主动发起 + 邮箱验证确认）
+- 多 Provider 场景使用显式绑定/合并流程；单独验证邮箱不能证明同时控制两个账号
 - 管理员可在后台手动合并两个 user_account（合并 identity_binding、迁移 skill ownership、合并角色取并集）
 
 合并操作规则：

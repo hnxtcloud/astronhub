@@ -7,5 +7,6 @@ package com.iflytek.skillhub.domain.software;
 public enum SoftwareTargetOs {
     WINDOWS,
     LINUX,
-    UNKNOWN
+    UNKNOWN,
+    MACOS
 }

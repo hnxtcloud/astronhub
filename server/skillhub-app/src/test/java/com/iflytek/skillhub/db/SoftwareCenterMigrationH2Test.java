@@ -12,7 +12,7 @@ import java.sql.Statement;
 import org.junit.jupiter.api.Test;
 
 /**
- * Applies V47 (software center) against H2 in PostgreSQL compatibility mode,
+ * Applies V70–V73 (software center) against H2 in PostgreSQL compatibility mode,
  * with the prerequisite auth tables from V1 stubbed in. The full migration
  * chain cannot run on H2 because early skill migrations use PostgreSQL-only
  * full-text types (tsvector), so this test scopes the smoke check to the new
@@ -23,6 +23,36 @@ class SoftwareCenterMigrationH2Test {
 
     private static final String URL = "jdbc:h2:mem:migration-check-%d;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
             .formatted(System.nanoTime());
+
+    @Test
+    void downloadSessionTimestampMigration_preservesLastActivityAndDefaultsNewRows() throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE");
+            statement.execute("""
+                    CREATE TABLE software_download_session (
+                        id VARCHAR(64) PRIMARY KEY,
+                        last_activity_at TIMESTAMP WITH TIME ZONE NOT NULL
+                    )""");
+            statement.execute("""
+                    INSERT INTO software_download_session VALUES
+                    ('legacy', TIMESTAMP WITH TIME ZONE '2026-09-29 01:00:00+00')""");
+
+            statement.execute(readMigration("db/migration/V73__software_download_session_updated_at.sql"));
+
+            ResultSet legacy = statement.executeQuery("""
+                    SELECT updated_at, last_activity_at FROM software_download_session WHERE id = 'legacy'""");
+            assertThat(legacy.next()).isTrue();
+            assertThat(legacy.getObject(1)).isEqualTo(legacy.getObject(2));
+
+            statement.execute("""
+                    INSERT INTO software_download_session (id, last_activity_at) VALUES ('new', CURRENT_TIMESTAMP)""");
+            ResultSet inserted = statement.executeQuery("""
+                    SELECT updated_at FROM software_download_session WHERE id = 'new'""");
+            assertThat(inserted.next()).isTrue();
+            assertThat(inserted.getObject(1)).isNotNull();
+        }
+    }
 
     @Test
     void softwareCenterMigration_applies_andSeedsExpectedState() throws Exception {
@@ -55,9 +85,10 @@ class SoftwareCenterMigrationH2Test {
                         CONSTRAINT uk_role_permission UNIQUE (role_id, permission_id)
                     )""");
 
-            statement.execute(shimmed("db/migration/V67__software_center.sql"));
-            statement.execute(shimmed("db/migration/V68__software_center_transfer.sql"));
-            statement.execute(shimmed("db/migration/V69__software_center_inspection.sql"));
+            statement.execute(shimmed("db/migration/V70__software_center.sql"));
+            statement.execute(shimmed("db/migration/V71__software_center_transfer.sql"));
+            statement.execute(shimmed("db/migration/V72__software_center_inspection.sql"));
+            statement.execute(readMigration("db/migration/V73__software_download_session_updated_at.sql"));
 
             for (String table : new String[] {
                     "software_category", "software_application", "software_release",

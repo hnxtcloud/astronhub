@@ -4,6 +4,8 @@
 
 Accepted on 2026-08-27 after a design-tree interview. The canonical domain language is maintained in [CONTEXT.md](../CONTEXT.md).
 
+The confirmed intranet implementation amendment is [Plugin management](27-plugin-management-implementation-plan.md), dated 2026-10-14. It adds server-managed internal Git/npm publication, manual archive import and independent dependency uploads. For this implementation, its explicit offline rules and public-channel restrictions take precedence over the broader distribution-source options below. Application update feeds remain a separate software-center domain, specified in [Software release update channels](28-software-release-update-channels.md).
+
 ## Context
 
 The current product is a mature Skill registry whose domain model, API, CLI compatibility layer, lifecycle, search, and documentation are strongly coupled to SkillHub terminology. The product is expanding into AstronHub（星枢）, a self-hosted registry and discovery platform for three kinds of Agent capability:
@@ -379,6 +381,7 @@ Recommended resource families:
 
 /api/v1/mcp-servers
 /api/v1/mcp-servers/{namespace}/{slug}
+/api/v1/mcp-servers/{namespace}/{slug}/connection-profiles
 /api/v1/mcp-servers/{namespace}/{slug}/revisions
 /api/v1/mcp-servers/{namespace}/{slug}/revisions/{revision}
 /api/v1/mcp-servers/{namespace}/{slug}/revisions/{revision}/profiles
@@ -389,6 +392,8 @@ Recommended resource families:
 Controllers remain transport-only. Native APIs use the existing response envelope, String user identities, CSRF/session behavior, and OpenAPI generation process.
 
 Exact write, review, governance, import, and compatibility routes are defined in implementation tickets while preserving these resource names and domain boundaries.
+
+The current read-only `connection-profiles` endpoint returns the latest visible published revision number, description, and connection templates. It shares the catalog visibility checks and does not expose draft profiles, source snapshots, or credential values. The web detail page copies a common `mcpServers` JSON template for STDIO, Streamable HTTP, and legacy SSE; CUSTOM profiles require manual configuration. This does not establish a live MCP connection.
 
 ## Persistence Model
 

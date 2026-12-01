@@ -47,6 +47,8 @@ import {
 } from '@/features/software/use-software-queries'
 
 import type { SoftwareAppAdminSummary, SoftwarePackage, SoftwareRelease } from '@/api/types'
+import { SoftwareUpdateManager, SoftwareUpdateSourceManager } from '@/features/software/software-update-manager'
+import { SoftwarePublisherManager } from '@/features/software/software-publisher-manager'
 
 const ALL_STATUS = '__all__'
 
@@ -61,8 +63,9 @@ const TARGET_ARCHES = ['X86_64', 'ARM64', 'X86', 'NOARCH']
  */
 export function AdminSoftwarePage() {
   const { t, i18n } = useTranslation()
-  const [search, setSearch] = useState('')
-  const [searchInput, setSearchInput] = useState('')
+  const initial = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+  const [search, setSearch] = useState(initial.get('slug') ?? '')
+  const [searchInput, setSearchInput] = useState(initial.get('slug') ?? '')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
   const [createAppOpen, setCreateAppOpen] = useState(false)
@@ -79,6 +82,7 @@ export function AdminSoftwarePage() {
   const setAppStatus = useSetSoftwareAppStatus()
 
   const apps = data?.items ?? []
+  const activeApp = selectedApp ?? apps.find(app => app.id === Number(initial.get('appId')))
   const totalElements = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(totalElements / 20))
 
@@ -197,8 +201,8 @@ export function AdminSoftwarePage() {
         ) : null}
       </Card>
 
-      {selectedApp ? (
-        <AppReleaseManager appId={selectedApp.id} appName={selectedApp.name} formatDate={formatDate} />
+      {activeApp ? (
+        <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name} formatDate={formatDate} />
       ) : null}
 
       <CreateAppDialog
@@ -300,6 +304,7 @@ function CreateAppDialog(props: {
 
 function AppReleaseManager(props: {
   appId: number
+  appSlug: string
   appName: string
   formatDate: (iso: string) => string
 }) {
@@ -331,6 +336,9 @@ function AppReleaseManager(props: {
         </Button>
       </div>
 
+      <SoftwareUpdateSourceManager appId={props.appId} appSlug={props.appSlug} />
+      <SoftwarePublisherManager key={props.appId} appId={props.appId} />
+
       {releases.isLoading ? (
         <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : allReleases.length === 0 ? (
@@ -344,6 +352,7 @@ function AppReleaseManager(props: {
                 {release.publishedAt ? props.formatDate(release.publishedAt) : ''}
               </div>
             </div>
+            <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>{t('softwareAdmin.uploadPackage')}</Button>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -441,6 +450,7 @@ function AppReleaseManager(props: {
                 )}
               </TableBody>
             </Table>
+            <SoftwareUpdateManager release={release} />
           </div>
         ))
       )}

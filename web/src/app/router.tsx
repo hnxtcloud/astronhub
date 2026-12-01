@@ -93,7 +93,11 @@ const PrivacyPolicyPage = createLazyRouteComponent(() => import('@/pages/privacy
 const SearchPage = createLazyRouteComponent(() => import('@/pages/search'), 'SearchPage')
 const CatalogPage = createLazyRouteComponent(() => import('@/pages/capability-catalog'), 'CatalogPage')
 const PluginCatalogPage = createLazyRouteComponent(() => import('@/pages/capability-catalog'), 'PluginCatalogPage')
+const PluginDetailPage = createLazyRouteComponent(() => import('@/pages/plugin-detail'), 'PluginDetailPage')
+const PluginManagementPage = createLazyRouteComponent(() => import('@/pages/dashboard/plugins'), 'PluginManagementPage')
+const McpManagementPage = createLazyRouteComponent(() => import('@/pages/dashboard/mcp-servers'), 'McpManagementPage')
 const McpCatalogPage = createLazyRouteComponent(() => import('@/pages/capability-catalog'), 'McpCatalogPage')
+const McpServerDetailPage = createLazyRouteComponent(() => import('@/pages/mcp-server-detail'), 'McpServerDetailPage')
 const SuitesPage = createLazyRouteComponent(() => import('@/pages/suites'), 'SuitesPage')
 const SuiteDetailPage = createLazyRouteComponent(() => import('@/pages/suite-detail'), 'SuiteDetailPage')
 const TermsOfServicePage = createLazyRouteComponent(() => import('@/pages/terms'), 'TermsOfServicePage')
@@ -105,6 +109,7 @@ const dashboardRouteOptions = { silentFallback: true } satisfies LazyRouteOption
 const DashboardPage = createLazyRouteComponent(() => import('@/pages/dashboard'), 'DashboardPage', dashboardRouteOptions)
 const MySkillsPage = createLazyRouteComponent(() => import('@/pages/dashboard/my-skills'), 'MySkillsPage', dashboardRouteOptions)
 const PublishPage = createLazyRouteComponent(() => import('@/pages/dashboard/publish'), 'PublishPage', dashboardRouteOptions)
+const PublicationsPage = createLazyRouteComponent(() => import('@/pages/dashboard/publications'), 'PublicationsPage', dashboardRouteOptions)
 const SuiteCreatePage = createLazyRouteComponent(
   () => import('@/pages/dashboard/suite-editor'),
   'SuiteCreatePage',
@@ -208,6 +213,11 @@ const AuditLogPage = createRoleProtectedRouteComponent(
 const AdminLabelsPage = createRoleProtectedRouteComponent(
   () => import('@/pages/admin/labels'),
   'AdminLabelsPage',
+  ['SUPER_ADMIN'],
+)
+const SystemConfigPage = createRoleProtectedRouteComponent(
+  () => import('@/pages/admin/system-config'),
+  'SystemConfigPage',
   ['SUPER_ADMIN'],
 )
 const AdminNamespacesPage = createRoleProtectedRouteComponent(
@@ -340,6 +350,11 @@ const termsRoute = createRoute({
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'catalog',
+  validateSearch: (search: Record<string, unknown>): { q?: string; type?: string; page?: number } => ({
+    q: typeof search.q === 'string' ? search.q : undefined,
+    type: typeof search.type === 'string' && ['ALL', 'SKILL', 'PLUGIN', 'MCP', 'SOFTWARE'].includes(search.type) ? search.type : undefined,
+    page: Number.isSafeInteger(Number(search.page)) && Number(search.page) >= 0 ? Number(search.page) : 0,
+  }),
   component: CatalogPage,
 })
 
@@ -349,10 +364,22 @@ const pluginsRoute = createRoute({
   component: PluginCatalogPage,
 })
 
+const pluginDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'plugins/$namespace/$slug',
+  component: PluginDetailPage,
+})
+
 const mcpServersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'mcp-servers',
   component: McpCatalogPage,
+})
+
+const mcpServerDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'mcp-servers/$namespace/$slug',
+  component: McpServerDetailPage,
 })
 
 const namespaceRoute = createRoute({
@@ -411,8 +438,18 @@ const dashboardPublishRoute = createRoute({
     visibility?: string
     resubmitSkill?: string
     resubmitVersion?: string
+    task?: string
+    appId?: number
+    projectId?: number
+    slug?: string
+    name?: string
   } => ({
     namespace: typeof search.namespace === 'string' && search.namespace ? search.namespace : undefined,
+    task: typeof search.task === 'string' && search.task ? search.task : undefined,
+    appId: Number.isSafeInteger(Number(search.appId)) && Number(search.appId) > 0 ? Number(search.appId) : undefined,
+    projectId: Number.isSafeInteger(Number(search.projectId)) && Number(search.projectId) > 0 ? Number(search.projectId) : undefined,
+    slug: typeof search.slug === 'string' ? search.slug : undefined,
+    name: typeof search.name === 'string' ? search.name.slice(0, 200) : undefined,
     visibility: typeof search.visibility === 'string' && search.visibility ? search.visibility : undefined,
     resubmitSkill: typeof search.resubmitSkill === 'string' && search.resubmitSkill
       ? search.resubmitSkill
@@ -691,6 +728,13 @@ const adminLabelsRoute = createRoute({
   component: AdminLabelsPage,
 })
 
+const systemConfigRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'admin/system-config',
+  beforeLoad: requireAuth,
+  component: SystemConfigPage,
+})
+
 const adminNamespacesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'admin/namespaces',
@@ -718,6 +762,8 @@ const softwareAppDetailRoute = createRoute({
 const adminSoftwareRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'admin/software',
+  validateSearch: (search: Record<string, unknown>): { appId?: number; slug?: string } => ({ appId: Number(search.appId) || undefined,
+    slug: typeof search.slug === 'string' ? search.slug : undefined }),
   beforeLoad: requireAuth,
   component: AdminSoftwarePage,
 })
@@ -736,7 +782,33 @@ const adminSoftwareSettingsRoute = createRoute({
   component: SoftwareSettingsPage,
 })
 
+const pluginManagementRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'dashboard/plugins',
+  validateSearch: (search: Record<string, unknown>): { projectId?: number } => ({ projectId: Number(search.projectId) || undefined }),
+  beforeLoad: requireAuth,
+  component: PluginManagementPage,
+})
+
+const mcpManagementRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'dashboard/mcp-servers',
+  validateSearch: (search: Record<string, unknown>): { entryId?: number } => ({ entryId: Number(search.entryId) || undefined }),
+  beforeLoad: requireAuth,
+  component: McpManagementPage,
+})
+
+const publicationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'dashboard/publications',
+  beforeLoad: requireAuth,
+  component: PublicationsPage,
+})
+
 const routeTree = rootRoute.addChildren([
+  publicationsRoute,
+  pluginManagementRoute,
+  mcpManagementRoute,
   landingRoute,
   skillsRoute,
   loginRoute,
@@ -749,7 +821,9 @@ const routeTree = rootRoute.addChildren([
   termsRoute,
   catalogRoute,
   pluginsRoute,
+  pluginDetailRoute,
   mcpServersRoute,
+  mcpServerDetailRoute,
   namespaceRoute,
   skillDetailRoute,
   skillVersionCompareRoute,
@@ -785,6 +859,7 @@ const routeTree = rootRoute.addChildren([
   adminUsersRoute,
   adminAuditLogRoute,
   adminLabelsRoute,
+  systemConfigRoute,
   adminNamespacesRoute,
   softwareCatalogRoute,
   softwareAppDetailRoute,

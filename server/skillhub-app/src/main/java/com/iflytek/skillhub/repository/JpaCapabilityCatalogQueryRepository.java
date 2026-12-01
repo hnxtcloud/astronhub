@@ -1,5 +1,7 @@
 package com.iflytek.skillhub.repository;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.domain.mcp.McpConnectionProfile;
 import com.iflytek.skillhub.domain.mcp.McpConnectionProfileRepository;
 import com.iflytek.skillhub.domain.mcp.McpEntryRevision;
@@ -10,9 +12,13 @@ import com.iflytek.skillhub.domain.plugin.PluginDistribution;
 import com.iflytek.skillhub.domain.plugin.PluginDistributionRepository;
 import com.iflytek.skillhub.domain.plugin.PluginProject;
 import com.iflytek.skillhub.domain.plugin.PluginRelease;
+import com.iflytek.skillhub.domain.software.SoftwareApplication;
 import com.iflytek.skillhub.dto.PageResponse;
 import com.iflytek.skillhub.dto.catalog.CapabilityCatalogItem;
 import com.iflytek.skillhub.dto.catalog.CapabilityType;
+import com.iflytek.skillhub.dto.catalog.McpConnectionProfilesResponse;
+import com.iflytek.skillhub.dto.catalog.McpConnectionProfilesResponse.McpConnectionProfileResponse;
+import com.iflytek.skillhub.dto.catalog.McpConnectionProfilesResponse.McpVariableResponse;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.util.ArrayList;
@@ -23,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Builds catalog read models across capability, namespace, and published-version tables.
@@ -40,7 +47,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
             + " and p.latestReleaseId is not null"
             + " and (:platformAdmin = true"
             + " or p.visibility = com.iflytek.skillhub.domain.plugin.PluginVisibility.PUBLIC"
-            + " or p.ownerId = :userId"
+            + " or (p.ownerId = :userId and p.namespaceId in :namespaceIds)"
             + " or (p.visibility = com.iflytek.skillhub.domain.plugin.PluginVisibility.PRIVATE"
             + " and p.namespaceId in :adminNamespaceIds)"
             + " or (p.visibility = com.iflytek.skillhub.domain.plugin.PluginVisibility.NAMESPACE_ONLY"
@@ -68,16 +75,19 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
     private final PluginDistributionRepository pluginDistributionRepository;
     private final McpConnectionProfileRepository mcpConnectionProfileRepository;
     private final SkillCatalogQuerySource skillCatalogQuerySource;
+    private final ObjectMapper objectMapper;
 
     public JpaCapabilityCatalogQueryRepository(
             EntityManager entityManager,
             PluginDistributionRepository pluginDistributionRepository,
             McpConnectionProfileRepository mcpConnectionProfileRepository,
-            SkillCatalogQuerySource skillCatalogQuerySource) {
+            SkillCatalogQuerySource skillCatalogQuerySource,
+            ObjectMapper objectMapper) {
         this.entityManager = entityManager;
         this.pluginDistributionRepository = pluginDistributionRepository;
         this.mcpConnectionProfileRepository = mcpConnectionProfileRepository;
         this.skillCatalogQuerySource = skillCatalogQuerySource;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -104,7 +114,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 "select p, n, r" + PLUGIN_FROM + " and n.slug = :namespace and p.slug = :slug", Object[].class);
         bind(query, "", userId, namespaceRoles, isPluginAdmin(platformRoles));
         query.setParameter("namespace", namespace).setParameter("slug", slug).setMaxResults(1);
-        return query.getResultStream().findFirst()
+        return query.getResultList().stream().findFirst()
                 .map(row -> toPlugin((PluginProject) row[0], (Namespace) row[1], (PluginRelease) row[2]));
     }
 
@@ -128,18 +138,105 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
     public Optional<CapabilityCatalogItem> findMcpServer(
             String namespace, String slug, String userId,
             Map<Long, NamespaceRole> namespaceRoles, Set<String> platformRoles) {
+        return findMcpRow(namespace, slug, userId, namespaceRoles, platformRoles)
+                .map(row -> toMcp((McpServerEntry) row[0], (Namespace) row[1], (McpEntryRevision) row[2]));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<McpConnectionProfilesResponse> findMcpConnectionProfiles(
+            String namespace, String slug, String userId,
+            Map<Long, NamespaceRole> namespaceRoles, Set<String> platformRoles) {
+        return findMcpRow(namespace, slug, userId, namespaceRoles, platformRoles).map(row -> {
+            McpEntryRevision revision = (McpEntryRevision) row[2];
+            return new McpConnectionProfilesResponse(
+                    revision.getRevisionNumber(), revision.getDescription(), revision.getPublishedAt(),
+                    mcpConnectionProfileRepository.findByRevisionIdOrderByProfileKey(revision.getId()).stream()
+                            .map(this::toMcpProfile).toList());
+        });
+    }
+
+    private Optional<Object[]> findMcpRow(
+            String namespace, String slug, String userId,
+            Map<Long, NamespaceRole> namespaceRoles, Set<String> platformRoles) {
         TypedQuery<Object[]> query = entityManager.createQuery(
                 "select e, n, r" + MCP_FROM + " and n.slug = :namespace and e.slug = :slug", Object[].class);
         bind(query, "", userId, namespaceRoles, isMcpAdmin(platformRoles));
         query.setParameter("namespace", namespace).setParameter("slug", slug).setMaxResults(1);
-        return query.getResultStream().findFirst()
-                .map(row -> toMcp((McpServerEntry) row[0], (Namespace) row[1], (McpEntryRevision) row[2]));
+        return query.getResultList().stream().findFirst();
+    }
+
+    private McpConnectionProfileResponse toMcpProfile(McpConnectionProfile profile) {
+        List<String> arguments = new ArrayList<>();
+        List<McpVariableResponse> variables = new ArrayList<>();
+        boolean valid = true;
+        try {
+            for (JsonNode argument : profileArray(profile.getArgumentsJson())) {
+                if (!argument.isTextual()) throw new IllegalArgumentException("Invalid argument");
+                arguments.add(argument.asText());
+            }
+            for (JsonNode variable : profileArray(profile.getVariablesJson())) {
+                String name = variable.path("name").asText("");
+                if (!name.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new IllegalArgumentException("Invalid variable name");
+                boolean secret = variable.path("secret").asBoolean(false);
+                JsonNode defaultValue = variable.has("defaultValue") ? variable.get("defaultValue") : variable.get("default");
+                variables.add(new McpVariableResponse(name, variable.path("description").asText(null),
+                        variable.path("required").asBoolean(false), secret,
+                        secret || defaultValue == null || defaultValue.isNull() ? null : defaultValue.asText(),
+                        variable.path("validationHint").asText(null)));
+            }
+        } catch (java.io.IOException | IllegalArgumentException exception) {
+            // Malformed stored templates remain visible, but cannot be copied as a working configuration.
+            valid = false;
+            arguments = List.of();
+            variables = List.of();
+        }
+        valid = valid && switch (profile.getTransportType()) {
+            case STDIO -> profile.getCommandTemplate() != null && !profile.getCommandTemplate().isBlank();
+            case STREAMABLE_HTTP, LEGACY_HTTP_SSE -> profile.getEndpointTemplate() != null && !profile.getEndpointTemplate().isBlank();
+            case CUSTOM -> false;
+        };
+        return new McpConnectionProfileResponse(profile.getProfileKey(), profile.getDisplayName(),
+                profile.getTransportType(), profile.getEndpointTemplate(), profile.getCommandTemplate(),
+                arguments, variables, valid);
+    }
+
+    private JsonNode profileArray(String value) throws java.io.IOException {
+        if (value == null || value.isBlank()) return objectMapper.createArrayNode();
+        JsonNode parsed = objectMapper.readTree(value);
+        if (parsed == null || !parsed.isArray()) throw new IllegalArgumentException("Expected template array");
+        return parsed;
+    }
+
+    @Override
+    public PageResponse<CapabilityCatalogItem> findSoftware(String keyword, int page, int size, String userId) {
+        // The software portal is session-only; unified anonymous search must preserve this boundary.
+        if (userId == null || userId.isBlank()) return new PageResponse<>(List.of(), 0, page, size);
+        String query = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
+        String from = " from SoftwareApplication a where a.status = com.iflytek.skillhub.domain.software.SoftwareApplicationStatus.PUBLISHED"
+                + " and (:keyword = '' or lower(a.name) like :pattern or lower(a.slug) like :pattern or lower(coalesce(a.description, '')) like :pattern)";
+        var rows = entityManager.createQuery("select a" + from + " order by a.updatedAt desc, a.id desc", SoftwareApplication.class)
+                .setParameter("keyword", query).setParameter("pattern", "%" + query + "%")
+                .setFirstResult(page * size).setMaxResults(size).getResultList();
+        long total = entityManager.createQuery("select count(a)" + from, Long.class)
+                .setParameter("keyword", query).setParameter("pattern", "%" + query + "%").getSingleResult();
+        var items = rows.stream().map(app -> new CapabilityCatalogItem(CapabilityType.SOFTWARE, app.getId(),
+                "software:" + app.getSlug(), null, app.getSlug(), app.getName(), app.getDescription(),
+                "AUTHENTICATED", app.getStatus().name(), null, List.of(), app.getDownloadCount(), app.getUpdatedAt())).toList();
+        return new PageResponse<>(items, total, page, size);
     }
 
     @Override
     public PageResponse<CapabilityCatalogItem> findAll(
             String keyword, int page, int size, String userId,
             Map<Long, NamespaceRole> namespaceRoles, Set<String> platformRoles) {
+        return findAll(keyword, page, size, userId, namespaceRoles, platformRoles, true);
+    }
+
+    @Override
+    public PageResponse<CapabilityCatalogItem> findAll(
+            String keyword, int page, int size, String userId,
+            Map<Long, NamespaceRole> namespaceRoles, Set<String> platformRoles, boolean includeSoftware) {
         int candidateSize = (page + 1) * size;
         PageResponse<CapabilityCatalogItem> skills = skillCatalogQuerySource.findSkillsForCatalog(
                 keyword, 0, candidateSize, userId, namespaceRoles);
@@ -147,18 +244,20 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 keyword, 0, candidateSize, userId, namespaceRoles, platformRoles);
         PageResponse<CapabilityCatalogItem> mcpServers = findMcpServers(
                 keyword, 0, candidateSize, userId, namespaceRoles, platformRoles);
+        PageResponse<CapabilityCatalogItem> software = findSoftware(keyword, 0, candidateSize, includeSoftware ? userId : null);
 
         List<CapabilityCatalogItem> merged = new ArrayList<>();
         merged.addAll(skills.items());
         merged.addAll(plugins.items());
         merged.addAll(mcpServers.items());
+        merged.addAll(software.items());
         merged.sort(Comparator.comparing(
                 CapabilityCatalogItem::updatedAt,
-                Comparator.nullsLast(Comparator.reverseOrder())));
+                Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(CapabilityCatalogItem::coordinate));
         int from = Math.min(page * size, merged.size());
         int to = Math.min(from + size, merged.size());
         return new PageResponse<>(merged.subList(from, to),
-                skills.total() + plugins.total() + mcpServers.total(), page, size);
+                skills.total() + plugins.total() + mcpServers.total() + software.total(), page, size);
     }
 
     private void bind(TypedQuery<?> query, String keyword, String userId,

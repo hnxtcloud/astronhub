@@ -14,7 +14,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class RouteSecurityPolicyRegistryTest {
 
     private static final Set<String> ALL_SCOPES =
-            Set.of("skill:read", "skill:publish", "skill:delete", "token:manage");
+            Set.of("skill:read", "skill:publish", "skill:delete", "token:manage", "software:publish");
 
     private final RouteSecurityPolicyRegistry registry = new RouteSecurityPolicyRegistry();
 
@@ -342,6 +342,11 @@ class RouteSecurityPolicyRegistryTest {
         assertTrue(registry.authorizeApiToken("GET", "/api/v1/plugins/global/demo", Set.of()).allowed());
         assertTrue(registry.authorizeApiToken("GET", "/api/v1/mcp-servers", Set.of()).allowed());
         assertTrue(registry.authorizeApiToken("GET", "/api/v1/mcp-servers/global/demo", Set.of()).allowed());
+        assertEquals(RouteSecurityPolicyRegistry.AccessLevel.PERMIT_ALL,
+                registry.accessLevel("GET", "/api/v1/mcp-servers/global/demo/connection-profiles"));
+        assertEquals(RouteSecurityPolicyRegistry.AccessLevel.AUTHENTICATED,
+                registry.accessLevel("POST", "/api/v1/mcp-servers/global/demo/connection-profiles"));
+        assertTrue(registry.authorizeApiToken("GET", "/api/v1/mcp-servers/global/demo/connection-profiles", Set.of()).allowed());
         assertTrue(registry.authorizeApiToken("GET", "/api/v1/catalog/search", Set.of()).allowed());
     }
 
@@ -375,7 +380,12 @@ class RouteSecurityPolicyRegistryTest {
             if (policy.accessLevel() == RouteSecurityPolicyRegistry.AccessLevel.ROLE_PROTECTED) {
                 continue;
             }
-            if (!policy.pattern().startsWith("/api/")) {
+            // Match the surfaces processed by ApiTokenAuthenticationFilter and
+            // ApiTokenScopeFilter. GitLab update reads under /api/v4 are an
+            // independently governed anonymous surface, not token authentication.
+            if (!policy.pattern().startsWith("/api/v1/")
+                    && !policy.pattern().startsWith("/api/web/")
+                    && !policy.pattern().startsWith("/api/cli/")) {
                 continue;
             }
             String key = RouteSecurityPolicyRegistry.routeKey(policy.method(), policy.pattern());

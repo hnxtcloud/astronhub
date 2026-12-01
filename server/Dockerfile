@@ -14,10 +14,13 @@ COPY skillhub-notification/pom.xml skillhub-notification/
 COPY skillhub-app/pom.xml skillhub-app/
 COPY mvnw .
 COPY .mvn .mvn
-RUN ./mvnw dependency:go-offline -B
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 COPY . .
-RUN ./mvnw package -DskipTests -B
+# The build context may contain host target/ directories (also used by
+# Dockerfile.dev). Clean them so the image always contains the current sources
+# and migration resources rather than stale compiled artifacts.
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw clean package -DskipTests -B
 
 # ---- Runtime Stage ----
 # The Noble variant publishes a linux/riscv64 image; the Alpine JRE currently
@@ -25,7 +28,7 @@ RUN ./mvnw package -DskipTests -B
 FROM eclipse-temurin:21-jre-noble
 # Keep the Alpine image's numeric IDs so existing storage volumes remain writable.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends wget && \
+    apt-get install -y --no-install-recommends wget git ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd --system --gid 101 app && \
     useradd --system --uid 100 --gid app --create-home app

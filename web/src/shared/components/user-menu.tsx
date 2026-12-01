@@ -30,6 +30,7 @@ export function UserMenu({ user, triggerClassName }: UserMenuProps) {
   const [isClickOpen, setIsClickOpen] = useState(false)
 
   const hasRole = (role: string) => user.platformRoles?.includes(role) ?? false
+  const isSkillAdmin = hasRole('SKILL_ADMIN') || hasRole('SUPER_ADMIN')
   const isUserAdmin = hasRole('USER_ADMIN') || hasRole('SUPER_ADMIN')
   const isAuditor = hasRole('AUDITOR') || hasRole('SUPER_ADMIN')
   const isSoftwareAdmin = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
@@ -143,11 +144,8 @@ export function UserMenu({ user, triggerClassName }: UserMenuProps) {
             role="menu"
             className="overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
           >
-            <Link to="/dashboard/skills" className={menuItemClassName} onClick={closeMenu}>
-              {t('user.menu.mySkills')}
-            </Link>
-            <Link to="/dashboard/suites" className={menuItemClassName} onClick={closeMenu}>
-              {t('user.menu.mySuites')}
+            <Link to="/dashboard/publications" className={menuItemClassName} onClick={closeMenu}>
+              {t('publication.mine')}
             </Link>
             <Link to="/dashboard" className={menuItemClassName} onClick={closeMenu}>
               {t('user.menu.dashboard')}
@@ -162,7 +160,17 @@ export function UserMenu({ user, triggerClassName }: UserMenuProps) {
                 {t('user.menu.reviews')}
               </Link>
             ) : null}
-            {canReview || isSoftwareAdmin || isUserAdmin || isAuditor || isSuperAdmin ? <div className="-mx-1 my-1 h-px bg-muted" /> : null}
+            {isSkillAdmin ? (
+              <Link to="/dashboard/promotions" className={menuItemClassName} onClick={closeMenu}>
+                {t('user.menu.promotions')}
+              </Link>
+            ) : null}
+            {isSkillAdmin ? (
+              <Link to="/dashboard/reports" className={menuItemClassName} onClick={closeMenu}>
+                {t('user.menu.reports')}
+              </Link>
+            ) : null}
+            {canReview || isUserAdmin || isAuditor || isSoftwareAdmin || isSuperAdmin ? <div className="-mx-1 my-1 h-px bg-muted" /> : null}
             {isUserAdmin ? (
               <Link to="/admin/users" className={menuItemClassName} onClick={closeMenu}>
                 {t('user.menu.users')}
@@ -186,6 +194,11 @@ export function UserMenu({ user, triggerClassName }: UserMenuProps) {
             {isSuperAdmin ? (
               <Link to="/admin/labels" className={menuItemClassName} onClick={closeMenu}>
                 {t('user.menu.labels')}
+              </Link>
+            ) : null}
+            {isSuperAdmin ? (
+              <Link to="/admin/system-config" className={menuItemClassName} onClick={closeMenu}>
+                {t('user.menu.systemConfig')}
               </Link>
             ) : null}
             {isSuperAdmin ? (

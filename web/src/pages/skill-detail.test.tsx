@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { renderToStaticMarkup } from 'react-dom/server'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MouseEvent, ReactNode } from 'react'
 import type { SkillFile } from '@/api/types'
@@ -19,6 +19,12 @@ const useSkillVersionsMock = vi.fn()
 const useSkillFilesMock = vi.fn()
 const useSkillReadmeMock = vi.fn()
 const useSkillFileMock = vi.fn()
+const usePromotionSourceStateMock = vi.fn()
+const submitPromotionMock = vi.fn()
+const submitRevocationMock = vi.fn()
+const directRevocationMock = vi.fn()
+const useRevocationHistoryMock = vi.fn()
+const routeParams = { namespace: 'global', slug: 'demo-skill' }
 const searchMock = vi.hoisted(() => ({ value: { returnTo: '/dashboard/skills', version: undefined as string | undefined } }))
 let authState: {
   user: { userId: string; platformRoles: string[] } | null
@@ -30,7 +36,7 @@ let authState: {
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock,
-  useParams: () => ({ namespace: 'global', slug: 'demo-skill' }),
+  useParams: () => routeParams,
   useRouterState: () => ({ pathname: '/space/global/demo-skill', searchStr: '', hash: '' }),
   useSearch: () => searchMock.value,
   Link: ({
@@ -227,7 +233,14 @@ vi.mock('@/shared/hooks/use-label-queries', () => ({
 }))
 
 vi.mock('@/shared/hooks/use-user-queries', () => ({
-  useSubmitPromotion: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSubmitPromotion: () => ({ mutateAsync: submitPromotionMock, isPending: false }),
+  usePromotionSourceState: (...args: unknown[]) => usePromotionSourceStateMock(...args),
+}))
+
+vi.mock('@/features/promotion/use-promotion-revocations', () => ({
+  usePromotionRevocationHistory: (...args: unknown[]) => useRevocationHistoryMock(...args),
+  useSubmitPromotionRevocation: () => ({ mutateAsync: submitRevocationMock, isPending: false }),
+  useDirectPromotionRevocation: () => ({ mutateAsync: directRevocationMock, isPending: false }),
 }))
 
 import { SkillDetailPage } from './skill-detail'
@@ -274,6 +287,13 @@ describe('SkillDetailPage', () => {
   afterEach(() => cleanup())
 
   beforeEach(() => {
+    routeParams.namespace = 'global'
+    routeParams.slug = 'demo-skill'
+    submitPromotionMock.mockReset()
+    submitRevocationMock.mockReset()
+    directRevocationMock.mockReset()
+    useRevocationHistoryMock.mockReturnValue({ data: [], isLoading: false, error: null })
+    usePromotionSourceStateMock.mockReturnValue({ data: undefined, isLoading: false, error: null })
     searchMock.value = { returnTo: '/dashboard/skills', version: undefined }
     navigateMock.mockReset()
     useSkillFilesMock.mockReset()
@@ -312,6 +332,147 @@ describe('SkillDetailPage', () => {
     useSkillFilesMock.mockReturnValue({ data: [] })
     useSkillReadmeMock.mockReturnValue({ data: '# Demo', error: null })
     useSkillFileMock.mockReturnValue({ data: null, isLoading: false, error: null })
+  })
+
+  it('offers a published team version for review against the current global version', async () => {
+    routeParams.namespace = 'team-ai'
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canSubmitPromotion: true }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'UPDATE', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: null },
+      isLoading: false,
+      error: null,
+    })
+    submitPromotionMock.mockResolvedValue(undefined)
+
+    render(<SkillDetailPage />)
+
+    expect(usePromotionSourceStateMock).toHaveBeenCalledWith(1, true)
+    expect(screen.getByText('skillDetail.promotionGlobalCurrent')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'skillDetail.submitGlobalUpdate' }))
+    const dialog = screen.getByRole('dialog', { name: 'skillDetail.globalUpdateConfirmTitle' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skillDetail.submitGlobalUpdate' }))
+    await waitFor(() => expect(submitPromotionMock).toHaveBeenCalledWith({ sourceSkillId: 1, sourceVersionId: 10 }))
+  })
+
+  it('shows a pending request without another submission action', () => {
+    routeParams.namespace = 'team-ai'
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canSubmitPromotion: false }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'PENDING', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: 7 },
+      isLoading: false,
+      error: null,
+    })
+
+    render(<SkillDetailPage />)
+
+    expect(screen.getByText('skillDetail.promotionPending')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'skillDetail.submitGlobalUpdate' })).toBeNull()
+  })
+
+  it('submits a revocation request for the linked global skill', async () => {
+    routeParams.namespace = 'team-ai'
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canSubmitPromotion: true }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'UPDATE', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: null },
+      isLoading: false,
+      error: null,
+    })
+    submitRevocationMock.mockResolvedValue(undefined)
+
+    render(<SkillDetailPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'skillDetail.requestRevocation' }))
+    const dialog = screen.getByRole('dialog', { name: 'skillDetail.revocationConfirmTitle' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'skillDetail.revocationReasonLabel' }), { target: { value: 'No longer safe' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skillDetail.requestRevocation' }))
+    await waitFor(() => expect(submitRevocationMock).toHaveBeenCalledWith({ sourceSkillId: 1, reason: 'No longer safe' }))
+  })
+
+  it('blocks duplicate revocation and global update actions while revocation is pending', () => {
+    routeParams.namespace = 'team-ai'
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canSubmitPromotion: true }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'UPDATE', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: null },
+      isLoading: false,
+      error: null,
+    })
+    useRevocationHistoryMock.mockReturnValue({
+      data: [{ id: 7, status: 'PENDING', submittedAt: '2026-06-18T12:00:00Z' }],
+      isLoading: false,
+      error: null,
+    })
+
+    render(<SkillDetailPage />)
+
+    expect(screen.getByText('skillDetail.revocationPending')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'skillDetail.requestRevocation' })).toBeNull()
+    expect((screen.getByRole('button', { name: 'skillDetail.submitGlobalUpdate' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps revocation available when the source has no published versions left', () => {
+    routeParams.namespace = 'team-ai'
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canSubmitPromotion: false, publishedVersion: undefined, headlineVersion: undefined }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    useSkillVersionsMock.mockReturnValue({ data: [] })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'UPDATE', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: null },
+      isLoading: false,
+      error: null,
+    })
+
+    render(<SkillDetailPage />)
+
+    expect(screen.getByRole('button', { name: 'skillDetail.requestRevocation' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'skillDetail.submitGlobalUpdate' })).toBeNull()
+  })
+
+  it('offers direct revocation to a platform administrator outside the source team', async () => {
+    routeParams.namespace = 'team-ai'
+    hasRoleMock.mockImplementation((role: string) => role === 'SKILL_ADMIN')
+    useSkillDetailMock.mockReturnValue({
+      data: createSkill({ namespace: 'team-ai', canManageLifecycle: false, canSubmitPromotion: false }),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+    })
+    usePromotionSourceStateMock.mockReturnValue({
+      data: { requestKind: 'UPDATE', targetSkillId: 42, targetCurrentVersion: '1.3.0', pendingPromotionId: null },
+      isLoading: false,
+      error: null,
+    })
+    directRevocationMock.mockResolvedValue(undefined)
+
+    render(<SkillDetailPage />)
+
+    expect(usePromotionSourceStateMock).toHaveBeenCalledWith(1, true)
+    fireEvent.click(screen.getByRole('button', { name: 'skillDetail.directRevocation' }))
+    const dialog = screen.getByRole('dialog', { name: 'skillDetail.revocationConfirmTitle' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skillDetail.directRevocation' }))
+    await waitFor(() => expect(directRevocationMock).toHaveBeenCalledWith({ sourceSkillId: 1, reason: '' }))
   })
 
   it('loads the exact version requested by a Suite member link', () => {
@@ -390,7 +551,21 @@ describe('SkillDetailPage', () => {
     expect(html).not.toContain('skillDetail.deleteSkill')
   })
 
-  it('shows a visible suite that uses this skill as its entry', () => {
+  it('lets an anonymous visitor download a team-namespace public skill without login', () => {
+    routeParams.namespace = 'team-ai'
+    authState = {
+      user: null,
+      hasRole: vi.fn(() => false),
+    }
+
+    render(<SkillDetailPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'skillDetail.download' }))
+
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('does not advertise a legacy suite even when the skill was its entry', () => {
     useSkillDetailMock.mockReturnValue({
       data: createSkill({
         entryForSuites: [{
@@ -413,152 +588,22 @@ describe('SkillDetailPage', () => {
 
     const html = renderToStaticMarkup(<SkillDetailPage />)
 
-    expect(html).toContain('skillDetail.suiteMembershipTitle')
-    expect(html).toContain('skillDetail.suiteMembershipEntryRole')
-    expect(html).toContain('Research Workflow')
-    expect(html).toContain('@team-ai/research-workflow@2.0.0')
-    expect(html).toContain('skillDetail.suiteEntryMemberCount')
+    expect(html).not.toContain('skillDetail.suiteMembershipTitle')
+    expect(html).not.toContain('skillDetail.suiteMembershipEntryRole')
+    expect(html).not.toContain('Research Workflow')
+    expect(html).not.toContain('@team-ai/research-workflow@2.0.0')
+    expect(html).not.toContain('skillDetail.suiteEntryMemberCount')
   })
 
-  it('shows the empty membership state when the skill is in no visible suite', () => {
+  it('omits the retired membership section for standalone skills', () => {
     const html = renderToStaticMarkup(<SkillDetailPage />)
 
-    expect(html).toContain('skillDetail.suiteMembershipTitle')
-    expect(html).toContain('skillDetail.suiteMembershipEmpty')
+    expect(html).not.toContain('skillDetail.suiteMembershipTitle')
+    expect(html).not.toContain('skillDetail.suiteMembershipEmpty')
   })
 
-  it('shows ordinary membership, visible siblings, protected counts, and remaining pages', () => {
-    useSkillDetailMock.mockReturnValue({
-      data: createSkill({
-        memberOfSuites: {
-          items: [{
-            suiteId: 8,
-            namespace: 'team-ai',
-            slug: 'analysis-pack',
-            displayName: 'Analysis Pack',
-            version: '3.0.0',
-            memberCount: 12,
-            currentSkillEntry: false,
-            visibleSiblingMembers: [{
-              skillId: 22,
-              namespace: 'team-ai',
-              slug: 'entry-skill',
-              displayName: 'Entry Skill',
-              version: '1.0.0',
-              entry: true,
-              available: true,
-            }],
-            restrictedMemberCount: 2,
-            omittedVisibleMemberCount: 1,
-          }],
-          total: 21,
-          page: 0,
-          size: 20,
-        },
-      }),
-      isLoading: false,
-      isFetching: false,
-      error: null,
-    })
 
-    const html = renderToStaticMarkup(<SkillDetailPage />)
 
-    expect(html).toContain('Analysis Pack')
-    expect(html).toContain('skillDetail.suiteMembershipMemberRole')
-    expect(html).toContain('Entry Skill')
-    expect(html).toContain('skillDetail.suiteMembershipRestricted')
-    expect(html).toContain('skillDetail.suiteMembershipOmitted')
-    expect(html).toContain('skillDetail.suiteMembershipMore')
-  })
-
-  it('renders every visible suite when a skill belongs to multiple suites', () => {
-    useSkillDetailMock.mockReturnValue({
-      data: createSkill({
-        memberOfSuites: {
-          items: [
-            {
-              suiteId: 8,
-              namespace: 'team-ai',
-              slug: 'analysis-pack',
-              displayName: 'Analysis Pack',
-              version: '3.0.0',
-              memberCount: 2,
-              currentSkillEntry: false,
-              visibleSiblingMembers: [],
-              restrictedMemberCount: 0,
-              omittedVisibleMemberCount: 0,
-            },
-            {
-              suiteId: 9,
-              namespace: 'global',
-              slug: 'research-starter',
-              displayName: 'Research Starter',
-              version: '1.0.0',
-              memberCount: 3,
-              currentSkillEntry: true,
-              visibleSiblingMembers: [],
-              restrictedMemberCount: 0,
-              omittedVisibleMemberCount: 0,
-            },
-          ],
-          total: 2,
-          page: 0,
-          size: 20,
-        },
-      }),
-      isLoading: false,
-      isFetching: false,
-      error: null,
-    })
-
-    const html = renderToStaticMarkup(<SkillDetailPage />)
-
-    expect(html).toContain('Analysis Pack')
-    expect(html).toContain('Research Starter')
-    expect(html).toContain('@team-ai/analysis-pack@3.0.0')
-    expect(html).toContain('@global/research-starter@1.0.0')
-  })
-
-  it('renders an unavailable sibling as text instead of a skill link', () => {
-    useSkillDetailMock.mockReturnValue({
-      data: createSkill({
-        memberOfSuites: {
-          items: [{
-            suiteId: 8,
-            namespace: 'team-ai',
-            slug: 'analysis-pack',
-            displayName: 'Analysis Pack',
-            version: '3.0.0',
-            memberCount: 2,
-            currentSkillEntry: false,
-            visibleSiblingMembers: [{
-              skillId: 22,
-              namespace: 'team-ai',
-              slug: 'paused-skill',
-              displayName: 'Paused Skill',
-              version: '1.0.0',
-              entry: true,
-              available: false,
-            }],
-            restrictedMemberCount: 0,
-            omittedVisibleMemberCount: 0,
-          }],
-          total: 1,
-          page: 0,
-          size: 20,
-        },
-      }),
-      isLoading: false,
-      isFetching: false,
-      error: null,
-    })
-
-    const html = renderToStaticMarkup(<SkillDetailPage />)
-
-    expect(html).toContain('Paused Skill')
-    expect(html).toContain('title="skillDetail.suiteMembershipUnavailable"')
-    expect(html).not.toContain('/space/team-ai/paused-skill')
-  })
 
   it('wraps a long skill name instead of widening the mobile page', () => {
     useSkillDetailMock.mockReturnValue({

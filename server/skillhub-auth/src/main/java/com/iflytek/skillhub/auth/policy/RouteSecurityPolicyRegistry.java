@@ -17,6 +17,15 @@ import org.springframework.util.AntPathMatcher;
 public class RouteSecurityPolicyRegistry {
 
     private static final List<RouteAuthorizationPolicy> AUTHORIZATION_POLICIES = List.of(
+            RouteAuthorizationPolicy.authenticated(null, "/api/web/publications/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/updates/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/updates/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v4/projects/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/api/v4/projects/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/releases/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/releases/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/*/*/-/raw/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/*/*/-/raw/**"),
             RouteAuthorizationPolicy.permitAll(null, "/api/v1/health"),
             RouteAuthorizationPolicy.permitAll(null, "/api/v1/search"),
             RouteAuthorizationPolicy.permitAll(null, "/api/v1/resolve/**"),
@@ -69,10 +78,19 @@ public class RouteSecurityPolicyRegistry {
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/skills/*/*/tags/*/files"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/skills/*/*/tags/*/file"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/labels"),
+            RouteAuthorizationPolicy.authenticated(null, "/api/v1/plugin-management/**"),
+            RouteAuthorizationPolicy.authenticated(null, "/api/v1/mcp-management/**"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions/*"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions/*/files"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions/*/file"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions/*/download"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/plugins/*/*/versions/*/install"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers/*/*"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers/*/*/connection-profiles"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/catalog/search"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/web/skills"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/web/skills/*/*"),
@@ -156,6 +174,7 @@ public class RouteSecurityPolicyRegistry {
             // Software center: catalog browsing and downloads require login;
             // admin routes additionally enforce SOFTWARE_ADMIN via @PreAuthorize.
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/software/**"),
+            RouteAuthorizationPolicy.authenticated(null, "/api/v1/software-publishing/apps/**"),
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/admin/software/**"),
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/admin/**"),
             // Internal inspector task API: no user session exists here. The
@@ -175,6 +194,7 @@ public class RouteSecurityPolicyRegistry {
     );
 
     private static final List<ApiTokenPolicy> API_TOKEN_POLICIES = List.of(
+            ApiTokenPolicy.require(null, "/api/v1/software-publishing/apps/**", "software:publish"),
             ApiTokenPolicy.allow(null, "/api/v1/health"),
             ApiTokenPolicy.allow(null, "/api/v1/auth/providers"),
             ApiTokenPolicy.allow(null, "/api/v1/auth/methods"),
@@ -309,10 +329,13 @@ public class RouteSecurityPolicyRegistry {
      * reachable with a token holding the required scope.</p>
      */
     private static final Set<String> SESSION_ONLY_ROUTES = Set.of(
+            "ANY /api/web/publications/**",
             "ANY /api/v1/auth/session/bootstrap",
             "ANY /api/v1/auth/direct/login",
             "ANY /api/v1/auth/local/**",
             "ANY /api/v1/admin/**",
+            "ANY /api/v1/plugin-management/**",
+            "ANY /api/v1/mcp-management/**",
             // Software center is an intranet browser surface: session only.
             "ANY /api/v1/software/**",
             "ANY /api/v1/admin/software/**",

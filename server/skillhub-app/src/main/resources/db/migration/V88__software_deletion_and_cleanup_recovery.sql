@@ -19,7 +19,6 @@ CREATE TABLE software_package_read_lease (
 );
 CREATE INDEX idx_software_read_lease_package ON software_package_read_lease(package_revision_id, expires_at);
 
-ALTER TABLE software_download_session ADD COLUMN updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE software_package_revision DROP CONSTRAINT ck_software_package_status;
 ALTER TABLE software_package_revision ADD CONSTRAINT ck_software_package_status
     CHECK (status IN ('DRAFT', 'PUBLISHED', 'TAKEN_DOWN', 'DELETING', 'DELETED'));

@@ -23,7 +23,13 @@ public class PluginRelease {
     private Instant createdAt;
     @Column(name = "published_at")
     private Instant publishedAt;
+    @Version
+    @Column(name = "row_version", nullable = false)
+    private long rowVersion;
 
+    @Column(name="yanked_at") private Instant yankedAt;
+    @Column(name="yanked_by",length=128) private String yankedBy;
+    @Column(name="yank_reason",columnDefinition="TEXT") private String yankReason;
     protected PluginRelease() {}
 
     public PluginRelease(Long projectId, String version, String createdBy) {
@@ -44,5 +50,26 @@ public class PluginRelease {
     public String getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getPublishedAt() { return publishedAt; }
-    public void setChangelog(String changelog) { this.changelog = changelog; }
+    public Instant getYankedAt() { return yankedAt; }
+    public String getYankedBy() { return yankedBy; }
+    public String getYankReason() { return yankReason; }
+    public void yank(String actor, String reason) {
+        if (status != PluginReleaseStatus.PUBLISHED) throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.plugin.yankState");
+        status=PluginReleaseStatus.YANKED; yankedAt=Instant.now(Clock.systemUTC()); yankedBy=actor; yankReason=reason;
+    }
+    public void requireDraft() {
+        if (status != PluginReleaseStatus.DRAFT) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.plugin.immutable");
+        }
+    }
+    public void setChangelog(String changelog) { requireDraft(); this.changelog = changelog; }
+    public void submit() { requireDraft(); status = PluginReleaseStatus.PENDING_REVIEW; }
+    public void reject() { status = PluginReleaseStatus.REJECTED; }
+    public void publish() {
+        if (status != PluginReleaseStatus.PENDING_REVIEW) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.plugin.reviewState");
+        }
+        status = PluginReleaseStatus.PUBLISHED;
+        publishedAt = Instant.now(Clock.systemUTC());
+    }
 }

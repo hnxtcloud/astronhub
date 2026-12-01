@@ -23,6 +23,37 @@ export interface AuthMethod {
   actionUrl: string
 }
 
+export interface LocalAuthCapabilities {
+  passwordLoginEnabled: boolean
+  selfRegistrationEnabled: boolean
+  registrationAvailable: boolean
+}
+
+export interface SystemAuthSettings {
+  passwordLoginEnabled: boolean
+  selfRegistrationEnabled: boolean
+  version: number
+  updatedAt: string
+}
+
+export interface ExternalRoleGrantRule {
+  id: number
+  providerCode: string
+  email: string
+  roleCode: string
+  status: 'ACTIVE' | 'DISABLED' | 'CONSUMED'
+  matchedSubject?: string | null
+  grantedUserId?: string | null
+  grantedAt?: string | null
+  version: number
+  updatedAt: string
+}
+
+export interface PlatformRole {
+  code: string
+  name: string
+}
+
 export type ApiToken = Omit<components['schemas']['TokenSummaryResponse'], 'id' | 'name' | 'tokenPrefix' | 'createdAt'> & {
   id: number
   name: string
@@ -84,13 +115,18 @@ export interface MergeInitiateRequest {
 export interface MergeInitiateResponse {
   mergeRequestId: number
   secondaryUserId: string
-  verificationToken: string
+  expiresAt: string
+}
+
+export interface MergeApprovalDetails {
+  mergeRequestId: number
+  primaryUserId: string
+  primaryDisplayName: string
   expiresAt: string
 }
 
 export interface MergeVerifyRequest {
   mergeRequestId: number
-  verificationToken: string
 }
 
 export interface MergeConfirmRequest {
@@ -105,7 +141,7 @@ export type CapabilityCatalogItem = Omit<
   components['schemas']['CapabilityCatalogItem'],
   'type' | 'id' | 'coordinate' | 'namespace' | 'slug' | 'displayName' | 'visibility' | 'status' | 'targets' | 'primaryMetric'
 > & {
-  type: 'SKILL' | 'PLUGIN' | 'MCP'
+  type: NonNullable<components['schemas']['CapabilityCatalogItem']['type']>
   id: number
   coordinate: string
   namespace: string
@@ -350,6 +386,30 @@ export interface SubmitPromotionRequest {
   sourceSkillId: number
   sourceVersionId: number
   targetNamespaceId: number
+}
+
+export interface PromotionSourceState {
+  requestKind: 'INITIAL' | 'UPDATE' | 'PENDING'
+  targetSkillId: number | null
+  targetCurrentVersion: string | null
+  pendingPromotionId: number | null
+}
+
+export interface PromotionRevocation {
+  id: number
+  initialPromotionRequestId: number
+  sourceSkillId: number
+  targetSkillId: number
+  sourceNamespaceId: number
+  targetNamespaceId: number
+  skillSlug: string
+  status: PromotionStatus
+  reason: string | null
+  submittedBy: string
+  reviewedBy: string | null
+  reviewComment: string | null
+  submittedAt: string
+  reviewedAt: string | null
 }
 
 export interface SkillVersion {
@@ -611,6 +671,9 @@ export type PromotionSortBy = 'reviewedAt'
 
 export interface PromotionTask {
   id: number
+  requestKind?: 'INITIAL' | 'UPDATE'
+  targetCurrentVersion?: string | null
+  targetVersionId?: number | null
   sourceSkillId: number
   sourceSkillDisplayName: string
   sourceSkillSummary?: string | null

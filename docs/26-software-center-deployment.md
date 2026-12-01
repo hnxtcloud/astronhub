@@ -1,6 +1,6 @@
 # Software Center — Deployment & Operations
 
-Status: implementation under validation; acceptance results must be recorded separately. This document is the operator-facing
+Status: implementation complete (phases 1–5). This document is the operator-facing
 deployment guide, operations manual, and an honest acceptance checklist for the
 software center (`/api/v1/software/**`, `/api/v1/admin/software/**`,
 `/api/v1/internal/software/inspector/**`).
@@ -14,7 +14,7 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
 |-----------|----------|-------|
 | Backend | `server/` Spring Boot app | Serves portal/admin APIs, chunked upload, download sessions, persistent inspection tasks, dynamic policy |
 | Inspector worker | `inspector/` Docker image (python:3.12-slim + msitools/rpm) | Claims persistent tasks over the restricted internal API; no DB/admin credentials |
-| Database | PostgreSQL 16 | Flyway `V67__software_center.sql`, `V68__software_center_transfer.sql`, `V69__software_center_inspection.sql` |
+| Database | PostgreSQL 16 | Flyway V70–V73: software schema and transfer; V88–V92: cleanup, upload identity, and worker/node capabilities |
 | Object storage | Local FS or S3/MinIO | `skillhub.storage.provider=local` (default) or `s3` |
 | Reverse proxy | Nginx / LB | Must not clip upload chunks (see §3) |
 
@@ -23,13 +23,15 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
 ### 2.1 Backend
 
 1. Deploy the backend image with the standard env (DB, Redis, auth). Flyway applies
-   V67–V69 on startup; they create the software-center schema **and seed the
+   V70–V73 on startup; they create the software-center schema **and seed the
    initial state**:
    - policy revision 1 with the confirmed first-version defaults, pointed at by the
      singleton `software_policy_state` row;
    - the singleton `software_storage_account` quota row (`used_bytes`/`reserved_bytes`).
    No manual seeding is required on PostgreSQL. (Local H2 test runs bypass Flyway and
    use `.scratch/e2e-seed.sql` equivalents — that is test-only.)
+   Existing installations on the V70–V87 integration baseline retain those
+   migration files; Flyway applies V88–V92 for the additional software-center changes.
 2. Set the inspector token **only if this deployment runs the worker**:
 
    ```
@@ -46,22 +48,67 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
    - the token is valid **only** on `/api/v1/internal/software/**` and grants no
      user/admin identity; the worker holds no database or administrator credentials.
 
-### 2.2 Inspector worker
+### 2.2 Upgrading a database from before the upstream merge
+
+The upstream merge reserves V47–V68 for SkillHub migrations. AstronHub's plugin/MCP
+migration moves from V66 to V69, and software-center migrations move from V47–V49
+to V70–V72. Their SQL contents and checksums are unchanged. A fresh database needs
+no special handling.
+
+For an existing AstronHub database, back it up and stop all backend instances before
+upgrading. Remap **only** history rows with the exact old AstronHub script names;
+do not change upstream history rows or drop application tables. Run this transaction
+against the application's database (adjust the schema if Flyway uses a custom one):
+
+```sql
+BEGIN;
+LOCK TABLE flyway_schema_history IN EXCLUSIVE MODE;
+DO $$
+DECLARE
+    migration RECORD;
+BEGIN
+    FOR migration IN
+        SELECT * FROM (VALUES
+            ('66', 'V66__astronhub_plugin_mcp_catalog.sql', '69', 'V69__astronhub_plugin_mcp_catalog.sql'),
+            ('47', 'V47__software_center.sql', '70', 'V70__software_center.sql'),
+            ('48', 'V48__software_center_transfer.sql', '71', 'V71__software_center_transfer.sql'),
+            ('49', 'V49__software_center_inspection.sql', '72', 'V72__software_center_inspection.sql')
+        ) AS mapping(old_version, old_script, new_version, new_script)
+    LOOP
+        IF EXISTS (SELECT 1 FROM flyway_schema_history
+                   WHERE version = migration.old_version AND script = migration.old_script) THEN
+            IF EXISTS (SELECT 1 FROM flyway_schema_history WHERE version = migration.new_version) THEN
+                RAISE EXCEPTION 'Migration version % is already occupied', migration.new_version;
+            END IF;
+            UPDATE flyway_schema_history
+               SET version = migration.new_version, script = migration.new_script
+             WHERE version = migration.old_version AND script = migration.old_script;
+        END IF;
+    END LOOP;
+END $$;
+COMMIT;
+```
+
+Start one backend instance with `SPRING_FLYWAY_OUT_OF_ORDER=true` for this upgrade
+so that upstream migrations missing below V72 are applied. Verify migration success
+and application health, then remove this temporary setting before starting the other
+instances. Keep the backup until the upgrade has been accepted.
+
+### 2.3 Inspector worker
 
 ```bash
 docker build -t skillhub-inspector ./inspector
 docker run --rm \
   -e SKILLHUB_SOFTWARE_INSPECTOR_TOKEN=<same-as-backend> \
   -e SKILLHUB_BASE_URL=http://backend:8080 \
-  --cpus=1 --memory=1g --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  --mount type=volume,source=software-inspector-work,target=/tmp/inspector \
+  --cpus=1 --memory=1g --read-only --tmpfs /tmp:size=2g \
   skillhub-inspector
 ```
 
 - Scale: one task per worker is the default policy
   (`maxConcurrentInspectionsPerWorker`); run more containers for more parallelism.
 - The toolchain inside the image: `msiinfo` (MSI), `dpkg-deb` (DEB), `rpm -qp`
-  (RPM), stdlib PE parsing (EXE). ZIP/TAR.GZ/TAR.XZ receive bounded structural validation; version metadata is entered manually.
+  (RPM), stdlib PE parsing (EXE). ZIP/TAR.GZ/TAR.XZ are never auto-inspected.
 - Auto-inspected formats: MSI/EXE/DEB/RPM only.
 
 ### 2.3 Storage selection
@@ -70,58 +117,18 @@ docker run --rm \
   `STORAGE_BASE_PATH`; single-node deployments only.
 - `SKILLHUB_STORAGE_PROVIDER=s3` — S3/MinIO via the existing `skillhub.storage.s3.*`
   keys (endpoint, bucket, access/secret key, force-path-style for MinIO).
-- **Bucket initialization**: `SKILLHUB_STORAGE_S3_AUTO_CREATE_BUCKET=true` enables
-  deferred creation for both skill object writes and software multipart initiation.
-  Only an explicit `NoSuchBucket` triggers creation; permission errors do not.
-  Concurrent creation is accepted only when the bucket belongs to the same owner.
-  This mode additionally requires `s3:CreateBucket` on the bucket. With auto-create
-  disabled, pre-create the bucket before the first upload:
+- **Bucket prerequisite**: the software transfer storage does not create the bucket.
+  Pre-create it before the first software upload:
 
   ```bash
   mc alias set skillhub-s3 https://<s3-endpoint> <access-key> <secret-key>
   mc mb skillhub-s3/skillhub
   ```
 
+  (`SKILLHUB_STORAGE_S3_AUTO_CREATE_BUCKET=true` covers the skill-storage path only;
+  do not rely on it for a software-center-only deployment.)
 - S3 multipart rules already enforced by policy validation: `chunkSizeBytes` must be
   ≥ 5 MiB (`S3_MIN_PART_SIZE`) and ≤ `maxPackageBytes`.
-
-The software-center storage principal needs these permissions (adapt the bucket
-and object prefix to your deployment):
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
-      "Resource": "arn:aws:s3:::skillhub"
-    },
-    {
-      "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject",
-                 "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
-      "Resource": "arn:aws:s3:::skillhub/software/*"
-    }
-  ]
-}
-```
-
-`PutObject` covers multipart initiation, part upload and completion. Recovery of a
-lost initiation response additionally enumerates multipart uploads using
-`ListBucketMultipartUploads`, filters by the exact durable object key, and aborts
-matching uploads with `AbortMultipartUpload`. Without these recovery permissions,
-cleanup remains pending and quota stays reserved until storage reclamation can be
-confirmed. If using SSE-KMS, add the KMS permissions required by your key policy.
-The example covers software objects only; existing skill storage can require its
-own object prefixes and bucket administration permissions.
-
-Inspector disk is a separate physical budget: set `INSPECTOR_CACHE_LIMIT_BYTES`
-to no more than the mounted work-directory capacity (default 12 GiB). Each task
-reserves its package bytes plus 64 MiB overhead, and worker admission also checks
-free disk space. Increasing package size or worker concurrency in the admin UI
-must fit the reported budget of every registered worker. Change deployment
-capacity first, then publish the larger dynamic policy.
 
 ### 2.4 Reverse proxy body limit (hard deployment constraint)
 
@@ -287,7 +294,7 @@ still requires the Linux container/staging for end-to-end metadata extraction.
 1. **Inspector container E2E**: boot the real `skillhub-inspector` image (msitools/
    rpm toolchain) against a staging backend and drive MSI/DEB/RPM/EXE and a broken
    package through the full task lifecycle to `SUCCEEDED`/`BASIC_FAILED`.
-2. **PostgreSQL Flyway path**: apply V67–V69 to a real PostgreSQL instance
+2. **PostgreSQL Flyway path**: apply V47–V49 to a real PostgreSQL instance
    (including the policy/account seeds) and run the E2E against it; local runs used
    H2 in PostgreSQL mode with an equivalent seed.
 3. **Proxy constraint check**: verify Nginx `client_max_body_size` vs
@@ -295,18 +302,3 @@ still requires the Linux container/staging for end-to-end metadata extraction.
    must fail at the proxy, not corrupt a session).
 4. **Staging-scale load**: larger parallel upload/inspection load than the local
    6-worker sample.
-
-## Inspector deployment profiles
-
-Compose enables the worker with `--profile software`. Set the same secret through the
-runtime environment for backend and worker; never paste it into logged commands.
-Staging connects it to `server:8080`. Local host backend development uses
-`SKILLHUB_INSPECTOR_BASE_URL`. Release deployments must pre-load a built inspector image
-for offline operation; no dependency installation takes place at runtime.
-
-The worker has an internal-only bridge and a disk-backed named volume. Reserve **at least
-12 GiB free per active worker** for a 5 GiB package and temporary overhead; increase this
-before raising the package limit. A 2 GiB tmpfs cannot handle the default package limit.
-Named volumes retain directory ownership from the non-root image; do not replace them
-with root-owned host directories. K8s uses disk-backed emptyDir with a 12 GiB size limit
-and a matching ephemeral-storage budget. Monitor disk exhaustion and task backlog.
