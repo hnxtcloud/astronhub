@@ -11,6 +11,14 @@ export interface AstronConfig {
   packageManager?: 'npm' | 'pnpm'
 }
 
+declare const ASTRONHUB_DEFAULT_SKILL_REGISTRY: string
+
+export function resolveSkillRegistry(config: AstronConfig, override?: string): string | undefined {
+  return override || process.env.ASTRONHUB_SKILL_REGISTRY || config.skillRegistry
+    || (typeof ASTRONHUB_DEFAULT_SKILL_REGISTRY === 'undefined' ? undefined : ASTRONHUB_DEFAULT_SKILL_REGISTRY)
+    || undefined
+}
+
 export function configPath(): string {
   return join(process.env.ASTRONHUB_HOME || join(homedir(), '.astronhub'), 'config.json')
 }
@@ -18,7 +26,7 @@ export function configPath(): string {
 export function registryUrl(value: string): string {
   let url: URL
   try { url = new URL(value) } catch { throw new CliError('Registry must be an absolute HTTP(S) URL', EXIT.usage) }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#]/.test(url.href)) {
     throw new CliError('Registry must be an HTTP(S) URL without credentials, query or fragment', EXIT.usage)
   }
   return `${url.href.replace(/\/+$/, '')}/`

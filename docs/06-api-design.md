@@ -345,6 +345,16 @@ Admin API 按最小权限拆分，不再统一要求 SUPER_ADMIN：
 |------|------|------|
 | GET | `/api/v1/admin/audit-logs` | 审计日志查询 |
 
+### CLI 依赖源
+
+| 方法 | 路径 | 权限与用途 |
+|------|------|------------|
+| GET | `/api/v1/cli/dependency-sources` | 匿名读取 `data.npmRegistry`，客户端可在登录前发现默认源 |
+| GET | `/api/v1/admin/system-config/dependency-sources` | 超级管理员读取 `npmRegistry` 和 `version` |
+| PUT | `/api/v1/admin/system-config/dependency-sources` | 超级管理员通过会话和 CSRF 更新，提交 `{npmRegistry, version}` |
+
+`npmRegistry` 接受无认证信息、查询参数和片段的 HTTP(S) URL，用空字符串清除。更新校验版本并记录审计，版本过期返回 409。
+
 ## 7.7 Namespace 管理 API（需命名空间 OWNER 或 ADMIN）
 
 | 方法 | 路径 | 说明 |

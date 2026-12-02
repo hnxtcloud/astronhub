@@ -191,8 +191,11 @@ docker save -o server-v1.tar registry.example/skillhub-server:v1
 PostgreSQL 和 Redis。将镜像包及对应版本的 Compose 文件和配置传到内网，执行
 `docker load -i server-v1.tar`（其他镜像包同样加载）。设置 `.env.release` 的
 `SKILLHUB_SERVER_IMAGE=registry.example/skillhub-server`、`SKILLHUB_VERSION=v1`，
-并确保 web、scanner 的镜像名和同一版本标签，以及 `POSTGRES_IMAGE`、`REDIS_IMAGE`
-与已加载镜像完全一致。不要把包含密码的 `.env.release` 打进镜像包。
+并确保 web、scanner 的镜像名和标签，以及 `POSTGRES_IMAGE`、`REDIS_IMAGE`
+与已加载镜像完全一致。若沿用旧版 scanner，可设置 `SKILLHUB_SCANNER_VERSION`；
+不设置时它使用 `SKILLHUB_VERSION`。需要软件包检查时，还需导入 inspector 镜像，
+设置 `SKILLHUB_INSPECTOR_IMAGE` 和随机的 `SKILLHUB_SOFTWARE_INSPECTOR_TOKEN`，
+并在启动命令中添加 `--profile software`。不要把包含密码的 `.env.release` 打进镜像包。
 
 升级已有环境前，按部署的备份流程备份 PostgreSQL 和存储数据，并确认备份可恢复。
 保留现有数据库卷，执行：

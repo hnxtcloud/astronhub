@@ -4,7 +4,8 @@ import spawn from 'cross-spawn'
 import { validRange } from 'semver'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
-import { readConfig, registryUrl, type AstronConfig } from './config'
+import { readConfig, registryUrl, resolveSkillRegistry, type AstronConfig } from './config'
+import { fetchDependencySources } from './dependency-sources'
 import { startRegistryProxy } from './registry-proxy'
 
 type Manager = 'npm' | 'pnpm'
@@ -64,11 +65,11 @@ export async function nodeInstall(packages: string[], options: NodeOptions, cwd 
   const config = await readConfig()
   const pm = await detectManager(cwd, options.pm, config.packageManager)
   if (pm !== 'pnpm' && (options.filter || options.workspaceRoot)) throw new CliError('--filter and -w require pnpm', EXIT.usage)
-  const value = options.registry || process.env.ASTRONHUB_NPM_REGISTRY || config.npmRegistry
-  if (!value) throw new CliError('Configure your npm private registry first', EXIT.usage, {
-    next: 'astronhub config set npmRegistry <url>, or pass --registry <url>'
+  const override = options.registry || process.env.ASTRONHUB_NPM_REGISTRY || config.npmRegistry
+  const registry = override ? registryUrl(override) : (await fetchDependencySources(resolveSkillRegistry(config))).npmRegistry
+  if (!registry) throw new CliError('AstronHub has no default npm registry configured', EXIT.usage, {
+    next: 'Ask an AstronHub administrator to set the npm registry, or pass --registry <npm URL>'
   })
-  const registry = registryUrl(value)
   const args = [
     ...(options.filter ? ['--filter', options.filter] : []),
     pm === 'pnpm' && packages.length ? 'add' : 'install',

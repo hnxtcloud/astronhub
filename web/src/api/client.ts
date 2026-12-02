@@ -536,6 +536,25 @@ export const authApi = {
 }
 
 export const systemConfigApi = {
+  async getDependencySources(): Promise<components['schemas']['DependencySourcesSettingsResponse']> {
+    const { data, error, response } = await client.GET('/api/v1/admin/system-config/dependency-sources', {
+      credentials: 'include',
+      headers: withRequestHeaders(),
+    })
+    return unwrapOpenApiResponse(data, error, response)
+  },
+
+  async updateDependencySources(
+    body: components['schemas']['DependencySourcesUpdateRequest'],
+  ): Promise<components['schemas']['DependencySourcesSettingsResponse']> {
+    const { data, error, response } = await client.PUT('/api/v1/admin/system-config/dependency-sources', {
+      credentials: 'include',
+      headers: await ensureCsrfHeaders(),
+      body,
+    })
+    return unwrapOpenApiResponse(data, error, response)
+  },
+
   getLocalAuth(): Promise<SystemAuthSettings> {
     return fetchJson<SystemAuthSettings>('/api/v1/admin/system-config/auth/local')
   },

@@ -728,6 +728,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system-config/dependency-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read dependency source settings */
+        get: operations["getDependencySourcesSettings"];
+        /** Update the default dependency sources */
+        put: operations["updateDependencySourcesSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system-config/auth/local": {
         parameters: {
             query?: never;
@@ -7251,6 +7269,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cli/dependency-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover the default dependency sources for AstronHub CLI */
+        get: operations["discoverDependencySources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -8643,6 +8678,25 @@ export interface components {
             version?: number;
             /** Format: date-time */
             updatedAt?: string;
+        };
+        DependencySourcesUpdateRequest: {
+            npmRegistry: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ApiResponseDependencySourcesSettingsResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["DependencySourcesSettingsResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        DependencySourcesSettingsResponse: {
+            npmRegistry: string;
+            /** Format: int64 */
+            version: number;
         };
         SystemAuthSettingsUpdateRequest: {
             passwordLoginEnabled: boolean;
@@ -12487,6 +12541,18 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        ApiResponseDependencySourcesResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["DependencySourcesResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        DependencySourcesResponse: {
+            npmRegistry: string;
+        };
         ApiResponseListAuthProviderResponse: {
             /** Format: int32 */
             code?: number;
@@ -12986,6 +13052,8 @@ export interface components {
             handle?: string;
             displayName?: string;
             email?: string;
+            capabilities?: string[];
+            legacyCompat?: boolean;
         };
         ApiResponseSkillDeleteResponse: {
             /** Format: int32 */
@@ -14930,6 +14998,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseExternalRoleGrantRuleResponse"];
+                };
+            };
+        };
+    };
+    getDependencySourcesSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDependencySourcesSettingsResponse"];
+                };
+            };
+        };
+    };
+    updateDependencySourcesSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencySourcesUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDependencySourcesSettingsResponse"];
                 };
             };
         };
@@ -25496,6 +25608,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    discoverDependencySources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDependencySourcesResponse"];
+                };
             };
         };
     };

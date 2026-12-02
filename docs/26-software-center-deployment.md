@@ -42,9 +42,9 @@ Design sources: `.scratch/software-center/spec.md` and the decision tickets unde
    - the value is a deployment secret; inject it via the secret manager, never on a
      command line that lands in shell history or CI logs, and never log it (the
      backend deliberately logs neither the configured nor the presented token);
-   - an empty/unset value fails every internal inspector request closed — the
-     software center keeps working for manual (ZIP/TAR) formats, but no auto
-     inspection runs;
+   - an empty/unset value prevents the worker from starting and fails internal
+     inspector requests closed. All package formats, including ZIP/TAR, require
+     structural inspection before confirmation;
    - the token is valid **only** on `/api/v1/internal/software/**` and grants no
      user/admin identity; the worker holds no database or administrator credentials.
 

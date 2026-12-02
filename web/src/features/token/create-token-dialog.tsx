@@ -44,6 +44,7 @@ export function CreateTokenDialog({ children, existingNames = [] }: CreateTokenD
   const [name, setName] = useState('')
   const [createdToken, setCreatedToken] = useState<CreateTokenResponse | null>(null)
   const [nameError, setNameError] = useState<string | null>(null)
+  const [permissions, setPermissions] = useState('standard')
   const [expirationMode, setExpirationMode] = useState<TokenExpirationMode>('never')
   const [customExpiresAt, setCustomExpiresAt] = useState('')
   const [expiresAtError, setExpiresAtError] = useState<string | null>(null)
@@ -90,7 +91,8 @@ export function CreateTokenDialog({ children, existingNames = [] }: CreateTokenD
 
     setNameError(null)
     setExpiresAtError(null)
-    createMutation.mutate({ name: normalizedName, expiresAt })
+    const scopes = permissions === 'read-only' ? ['skill:read'] : undefined
+    createMutation.mutate({ name: normalizedName, expiresAt, scopes })
   }
 
   const handleClose = () => {
@@ -133,6 +135,7 @@ export function CreateTokenDialog({ children, existingNames = [] }: CreateTokenD
         setCreatedToken(null)
         setName('')
         setNameError(null)
+        setPermissions('standard')
         setExpirationMode('never')
         setCustomExpiresAt('')
         setExpiresAtError(null)
@@ -179,6 +182,19 @@ export function CreateTokenDialog({ children, existingNames = [] }: CreateTokenD
                     {normalizedName.length}/{MAX_TOKEN_NAME_LENGTH}
                   </span>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="token-permissions">{t('createToken.permissionsLabel')}</Label>
+                <Select value={permissions} onValueChange={setPermissions}>
+                  <SelectTrigger id="token-permissions">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="standard">{t('createToken.permissionsStandard')}</SelectItem>
+                    <SelectItem value="read-only">{t('createToken.permissionsReadOnly')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">

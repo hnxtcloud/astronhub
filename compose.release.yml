@@ -12,7 +12,7 @@ services:
     environment:
       SKILLHUB_BASE_URL: http://server:8080
       SKILLHUB_SOFTWARE_INSPECTOR_TOKEN: ${SKILLHUB_SOFTWARE_INSPECTOR_TOKEN:-}
-      INSPECTOR_WORKER_ID: software-inspector
+      INSPECTOR_WORKER_ID: ${INSPECTOR_WORKER_ID:-software-inspector}
       INSPECTOR_CACHE_LIMIT_BYTES: ${INSPECTOR_CACHE_LIMIT_BYTES:-12884901888}
       INSPECTOR_WORK_DIR: /tmp/inspector
       PYTHONDONTWRITEBYTECODE: "1"
@@ -21,7 +21,7 @@ services:
     networks: [inspector_internal]
 
   skill-scanner:
-    image: ${SKILLHUB_SCANNER_IMAGE:-ghcr.io/iflytek/skillhub-scanner}:${SKILLHUB_VERSION:-latest}
+    image: ${SKILLHUB_SCANNER_IMAGE:-ghcr.io/iflytek/skillhub-scanner}:${SKILLHUB_SCANNER_VERSION:-${SKILLHUB_VERSION:-latest}}
     restart: unless-stopped
     environment:
       SKILL_SCANNER_LLM_API_KEY: ${SKILL_SCANNER_LLM_API_KEY:-}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 
 async function temporaryProject() {
   const root = await mkdtemp(join(tmpdir(), 'astronhub-test-'))
+  cleanup.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   const cwd = join(root, 'project')
   const home = join(root, 'home')
   await mkdir(cwd)
@@ -109,6 +110,59 @@ describe('AstronHub CLI', () => {
     expect(JSON.parse(alias.stdout)).toMatchObject({ pm: 'pnpm', packages: ['axios'] })
   })
 
+  test('fetch saves the chosen site and installs use its current default unless overridden', async () => {
+    const fixture = await temporaryProject()
+    let npmRegistry = 'https://npm.example.test/private/'
+    const requests: Array<{ path: string; authorization: string | null }> = []
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      requests.push({ path: new URL(request.url).pathname, authorization: request.headers.get('authorization') })
+      return Response.json({ code: 0, data: { npmRegistry } })
+    } })
+    cleanup.push(() => site.stop(true))
+    const base = new URL('intranet/', site.url).href
+    const fetched = await run(['config', 'fetch', '--registry', base, '--json'], fixture, { ASTRONHUB_TOKEN: 'test-token' })
+    expect(fetched.code).toBe(0)
+    expect(JSON.parse(fetched.stdout)).toMatchObject({ skillRegistry: base, npmRegistry })
+
+    npmRegistry = 'https://npm2.example.test/private/'
+    const install = ['install', 'axios', '--dry-run', '--json']
+    const discovered = await run(install, fixture, { ASTRONHUB_NPM_TOKEN: 'test-token' })
+    expect(discovered.code).toBe(0)
+    expect(JSON.parse(discovered.stdout).registry).toBe(npmRegistry)
+    expect(requests).toEqual(Array.from({ length: 2 }, () => ({
+      path: '/intranet/api/v1/cli/dependency-sources',
+      authorization: null
+    })))
+
+    npmRegistry = ''
+    const missing = await run(install, fixture)
+    expect(missing.code).toBe(5)
+    expect(JSON.parse(missing.stderr).message).toContain('no default npm registry')
+    const local = 'https://local.example.test/'
+    const environment = 'https://environment.example.test/'
+    const explicit = 'https://explicit.example.test/'
+    expect((await run(['config', 'set', 'npmRegistry', local], fixture)).code).toBe(0)
+    expect(JSON.parse((await run(install, fixture)).stdout).registry).toBe(local)
+    expect(JSON.parse((await run(install, fixture, { ASTRONHUB_NPM_REGISTRY: environment })).stdout).registry).toBe(environment)
+    expect(JSON.parse((await run([...install, '--registry', explicit], fixture, { ASTRONHUB_NPM_REGISTRY: environment })).stdout).registry).toBe(explicit)
+    expect(requests).toHaveLength(3)
+  }, 60_000)
+
+  test('an old server or an invalid discovery response never becomes the saved site', async () => {
+    const fixture = await temporaryProject()
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      if (new URL(request.url).pathname.startsWith('/old/')) return new Response(null, { status: 404 })
+      return Response.json({ code: 0, data: { npmRegistry: 'https://user:secret@npm.example.test/' } })
+    } })
+    cleanup.push(() => site.stop(true))
+    for (const path of ['old/', 'invalid/']) {
+      const result = await run(['config', 'fetch', '--registry', new URL(path, site.url).href, '--json'], fixture)
+      expect(result.code).toBe(5)
+      expect(result.stderr).not.toContain('secret')
+    }
+    expect(JSON.parse((await run(['config', '--json'], fixture)).stdout).config).toEqual({})
+  })
+
   test('detects workspace declaration, rejects conflicting locks, honors explicit override', async () => {
     const fixture = await temporaryProject()
     await writeFile(join(fixture.cwd, 'pnpm-lock.yaml'), '')
@@ -162,10 +216,17 @@ describe('AstronHub CLI', () => {
     test(`${pm} installs scoped direct and indirect dependencies and writes stable lock URLs`, async () => {
       const fixture = await temporaryProject()
       const registry = npmFixture()
-      if (pm === 'pnpm') await writeFile(join(fixture.cwd, 'pnpm-workspace.yaml'), `storeDir: ${JSON.stringify(join(fixture.root, 'pnpm-store'))}\n`)
-      const result = await run(['install', '@fixture/parent@1.0.0', '-D', '--pm', pm, '--registry', registry.url, '--ignore-scripts', '--non-interactive', '--json'], fixture, {
-        npm_config_cache: join(fixture.root, 'npm-cache')
+      const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () =>
+        Response.json({ code: 0, data: { npmRegistry: registry.url } })
       })
+      cleanup.push(() => site.stop(true))
+      const env = {
+        npm_config_cache: join(fixture.root, 'npm-cache'),
+        npm_config_update_notifier: 'false',
+        ASTRONHUB_SKILL_REGISTRY: site.url.href
+      }
+      if (pm === 'pnpm') await writeFile(join(fixture.cwd, 'pnpm-workspace.yaml'), `storeDir: ${JSON.stringify(join(fixture.root, 'pnpm-store'))}\n`)
+      const result = await run(['install', '@fixture/parent@1.0.0', '-D', '--pm', pm, '--ignore-scripts', '--non-interactive', '--json'], fixture, env)
       if (result.code !== 0) console.error(result.stderr)
       expect(result.code).toBe(0)
       expect(JSON.parse(result.stdout).pm).toBe(pm)
@@ -179,10 +240,10 @@ describe('AstronHub CLI', () => {
       expect(ports.every(port => port === new URL(registry.url).port)).toBe(true)
       expect(await readFile(join(fixture.cwd, 'node_modules/@fixture/parent/index.js'), 'utf8')).toContain('42')
       // A second install must work from the saved manifest/lockfile through a fresh gateway.
-      const reinstall = await run(['install', '--pm', pm, '--registry', registry.url, '--ignore-scripts', '--non-interactive', '--json'], fixture)
+      const reinstall = await run(['install', '--pm', pm, '--ignore-scripts', '--non-interactive', '--json'], fixture, env)
       if (reinstall.code !== 0) console.error(reinstall.stderr)
       expect(reinstall.code).toBe(0)
-    }, 60_000)
+    }, 120_000)
   }
 
   test('Skill add uses existing authenticated API, validates/extracts package and records inventory', async () => {

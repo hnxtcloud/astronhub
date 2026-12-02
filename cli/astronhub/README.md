@@ -29,18 +29,38 @@ astronhub --version
 产物为 `dist/astronhub-cli-intranet-0.1.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
-## 配置一次
+## 使用管理员配置的依赖源
+
+超级管理员在 AstronHub 的「系统配置 → CLI 依赖源」中填写 npm 私服地址。npm 和 pnpm 共用此地址，清空字段可撤销默认源。
+
+构建企业内网安装包时，可将 AstronHub 站点地址预置到 CLI。地址包含站点部署前缀（如 `/astronhub/`）。
+
+```powershell
+$env:ASTRONHUB_DEFAULT_SKILL_REGISTRY = 'https://hub.example.internal/astronhub/'
+bun run prepare:astronhub-intranet
+```
+
+用户安装预置版后，可直接执行 `astronhub install axios`。没有预置站点的安装包可以通过下面的命令一次选定站点。CLI 在读取配置成功后会记住该站点，后续的安装会读取管理员当前保存的地址。
+
+```powershell
+astronhub config fetch --registry https://hub.example.internal/astronhub/
+astronhub install axios
+astronhub config fetch --json
+```
+
+也可以由企业通过环境变量统一下发 `ASTRONHUB_SKILL_REGISTRY`。CLI 按命令行站点地址、该环境变量、本地 `skillRegistry`、安装包预置站点的顺序选择 AstronHub。
+
+### 本地覆盖
 
 ```powershell
 astronhub config set npmRegistry http://22.56.110.101:19080/repository/npm-public/
-astronhub config set skillRegistry http://localhost:8080
 astronhub config --json
 ```
 
-SkillHub 地址请替换为实际服务地址。两个 registry 独立配置，不会默认连接公共仓库。
 配置保存在 `~/.astronhub/config.json`，可用 `ASTRONHUB_HOME` 指定隔离的配置目录。
-环境变量 `ASTRONHUB_NPM_REGISTRY`、`ASTRONHUB_SKILL_REGISTRY` 优先于保存的配置；命令行 `--registry` 优先级最高。
-仓库要求认证时，在当前终端设置 `ASTRONHUB_NPM_TOKEN` 或 `ASTRONHUB_TOKEN`。
+安装 Node 依赖时，优先使用 `--registry`、`ASTRONHUB_NPM_REGISTRY` 或本地 `npmRegistry`，其次使用管理员设置的默认源。已有本地覆盖的用户可从配置文件中移除 `npmRegistry` 来启用服务端默认源。
+站点不可用或尚未配置默认源时，CLI 会提示修复配置。旧版服务端仍可通过本地覆盖继续使用。
+需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，AstronHub 技能操作用 `ASTRONHUB_TOKEN` 或登录凭据。
 npm 私服的 token 应具备读取元数据和压缩包的权限。原生 npm/pnpm 获取私服压缩包时，仍需有效的 `.npmrc` 认证配置。
 
 ## Node 依赖
@@ -59,7 +79,7 @@ astronhub install axios --pm pnpm -w
 包管理器按 `--pm`、最近的项目/祖先 workspace 中的 `packageManager` 或锁文件、用户配置、npm 默认值选择。
 冲突锁文件需显式指定 `--pm`，不自动迁移锁文件。用户默认值可用 `config set packageManager pnpm` 设置。
 支持 registry 包名、固定版本、版本范围和标签。使用带空格的版本范围时请加引号。
-`--dry-run` 仅展示计划，不下载、不安装；`--ignore-scripts` 跳过依赖脚本；`-E` 保存准确版本。
+`--dry-run` 仅解析配置并展示计划。使用管理员默认源时会请求 AstronHub 配置。用 `--ignore-scripts` 跳过依赖脚本，用 `-E` 保存准确版本。
 
 ### scoped 包兼容机制
 

@@ -14,7 +14,8 @@ import { resolveInstallTargets } from './agents/resolver'
 import { CliError } from './shared/errors'
 import { EXIT } from './shared/constants'
 import { renderError } from './shared/output'
-import { configPath, readConfig, setConfig } from './astronhub/config'
+import { configPath, readConfig, resolveSkillRegistry, setConfig } from './astronhub/config'
+import { fetchDependencySources } from './astronhub/dependency-sources'
 import { nodeInstall, type NodeOptions } from './astronhub/node-install'
 import { initializeAgent } from './astronhub/agent-init'
 
@@ -41,7 +42,7 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .option('--registry <url>', 'Private npm registry override')
     .option('-D, --dev', 'Save as a development dependency')
     .option('-E, --exact', 'Save exact versions')
-    .option('--dry-run', 'Show plan without networking or changing files')
+    .option('--dry-run', 'Show plan without downloading packages or changing project files')
     .option('--ignore-scripts', 'Skip dependency lifecycle scripts')
     .option('--filter <selector>', 'pnpm workspace filter')
     .option('-w, --workspace-root', 'Install at pnpm workspace root')
@@ -87,7 +88,7 @@ cli.command('skill <action> [...values]', 'Manage Skills: add, find, list, remov
   .action((action: string, values: string[], options: SkillOptions) => run(async () => {
     if (!['add', 'find', 'list', 'remove', 'update'].includes(action)) throw new CliError('Skill action must be add, find, list, remove or update', EXIT.usage)
     const config = await readConfig()
-    const registry = options.registry || process.env.ASTRONHUB_SKILL_REGISTRY || config.skillRegistry
+    const registry = resolveSkillRegistry(config, options.registry)
     if (!registry) throw new CliError('Configure skillRegistry or pass --registry <SkillHub URL>', EXIT.usage)
     const agents = options.agent === undefined ? undefined : Array.isArray(options.agent) ? options.agent : [options.agent]
     const common = { registry, ...(options.token || process.env.ASTRONHUB_TOKEN ? { token: options.token || process.env.ASTRONHUB_TOKEN! } : {}), ...(options.json ? { json: true } : {}) }
@@ -135,9 +136,18 @@ cli.command('skill <action> [...values]', 'Manage Skills: add, find, list, remov
     })
   }, options.json))
 
-cli.command('config [action] [key] [value]', 'Show config or set npmRegistry, skillRegistry, packageManager')
+cli.command('config [action] [key] [value]', 'Show or set local config, or fetch dependency sources from AstronHub')
+  .option('--registry <url>', 'AstronHub site URL to fetch from and save for future commands')
   .option('--json', 'Output JSON')
-  .action((action: string | undefined, key: string | undefined, value: string | undefined, options: { json?: boolean }) => run(async () => {
+  .action((action: string | undefined, key: string | undefined, value: string | undefined, options: { registry?: string; json?: boolean }) => run(async () => {
+    if (action === 'fetch') {
+      if (key || value) throw new CliError('Usage: astronhub config fetch [--registry <AstronHub URL>]', EXIT.usage)
+      const site = resolveSkillRegistry(await readConfig(), options.registry)
+      const dependencySources = await fetchDependencySources(site)
+      if (options.registry) await setConfig('skillRegistry', options.registry)
+      return { ok: true, skillRegistry: site, ...dependencySources }
+    }
+    if (options.registry) throw new CliError('--registry is only supported with config fetch', EXIT.usage)
     if (!action || action === 'show') return { ok: true, path: configPath(), config: await readConfig() }
     if (action !== 'set' || !key || !value) throw new CliError('Usage: astronhub config set <key> <value>', EXIT.usage)
     return { ok: true, path: configPath(), config: await setConfig(key, value) }
@@ -152,7 +162,7 @@ for (const action of ['login', 'logout', 'whoami'] as const) {
     .option('--non-interactive', 'Require a token instead of device authorization')
     .action((options: { registry?: string; token?: string; open?: boolean; json?: boolean; nonInteractive?: boolean }) => run(async () => {
       const config = await readConfig()
-      const registry = options.registry || process.env.ASTRONHUB_SKILL_REGISTRY || config.skillRegistry
+      const registry = resolveSkillRegistry(config, options.registry)
       if (!registry) throw new CliError('Configure skillRegistry first', EXIT.usage)
       const token = options.token || process.env.ASTRONHUB_TOKEN
       if (action === 'login' && options.nonInteractive && !token) throw new CliError('Non-interactive login requires ASTRONHUB_TOKEN or --token', EXIT.usage)
