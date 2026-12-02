@@ -65,7 +65,6 @@ npm view astronhub-cli@0.1.0 version --registry="http://22.56.110.101:19080/repo
 ```text
 npm install -g astronhub-cli@0.1.0 --registry="http://22.56.110.101:19080/repository/npm-public/"
 astronhub --version
-astronhub config set npmRegistry http://22.56.110.101:19080/repository/npm-public/
 ```
 
 进入需要添加依赖的项目目录：
@@ -82,9 +81,10 @@ npx --registry="http://22.56.110.101:19080/repository/npm-public/" astronhub-cli
 pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx astronhub-cli@0.1.0 --help
 ```
 
-上面入口处的 registry 用于下载 CLI 自身。CLI 操作 Node 依赖时，另通过 `astronhub config set npmRegistry ...`
-或 `astronhub install ... --registry=...` 指定依赖私服。
-Skill 安装使用独立的 SkillHub 服务：`astronhub config set skillRegistry <实际服务地址>`。
+上面的 registry 用于下载 CLI 自身。项目依赖使用超级管理员在 AstronHub「系统配置 → CLI 依赖源」保存的地址。
+构建时可设置 `ASTRONHUB_DEFAULT_SKILL_REGISTRY` 预置 AstronHub 站点。用户也可通过
+`astronhub config fetch --registry <AstronHub 站点地址>` 选定并保存站点，安装 Node 依赖时自动获取默认源。
+需要临时使用其他私服时，传入 `astronhub install ... --registry=<npm 私服地址>`。
 
 ## 没有上传权限时本地试用
 

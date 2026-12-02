@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
+  getDependencySources: vi.fn(),
+  updateDependencySources: vi.fn(),
   getLocalAuth: vi.fn(),
   updateLocalAuth: vi.fn(),
   listRoles: vi.fn(),
@@ -32,6 +34,7 @@ describe('SystemConfigPage', () => {
   })
 
   function setup(ruleList: unknown[] = []) {
+    api.getDependencySources.mockResolvedValue({ npmRegistry: '', version: 0 })
     api.getLocalAuth.mockResolvedValue({ passwordLoginEnabled: true, selfRegistrationEnabled: true, version: 3 })
     api.listRoles.mockResolvedValue([{ code: 'SUPER_ADMIN', name: 'Super Admin' }, { code: 'USER', name: 'User' }])
     api.listRoleGrants.mockResolvedValue(ruleList)
@@ -39,6 +42,23 @@ describe('SystemConfigPage', () => {
     render(<QueryClientProvider client={client}><SystemConfigPage /></QueryClientProvider>)
     return client
   }
+
+  it('saves and clears the default npm registry using the displayed version', async () => {
+    const npmRegistry = 'http://registry.example.test/repository/npm/'
+    api.updateDependencySources.mockResolvedValueOnce({ npmRegistry, version: 1 })
+      .mockResolvedValueOnce({ npmRegistry: '', version: 2 })
+    setup()
+    const input = await screen.findByLabelText('systemConfig.dependencySources.npmRegistry')
+    const save = screen.getByRole('button', { name: 'systemConfig.dependencySources.save' })
+    fireEvent.change(input, { target: { value: npmRegistry } })
+    expect(api.updateDependencySources).not.toHaveBeenCalled()
+    fireEvent.click(save)
+    await screen.findByText('systemConfig.saved')
+    expect(api.updateDependencySources.mock.calls[0]?.[0]).toEqual({ npmRegistry, version: 0 })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(api.updateDependencySources.mock.calls[1]?.[0]).toEqual({ npmRegistry: '', version: 1 }))
+  })
 
   it('stages changes, allows discard, and confirms lockout before saving the observed version', async () => {
     api.updateLocalAuth.mockResolvedValue({ passwordLoginEnabled: false, selfRegistrationEnabled: true, version: 4 })

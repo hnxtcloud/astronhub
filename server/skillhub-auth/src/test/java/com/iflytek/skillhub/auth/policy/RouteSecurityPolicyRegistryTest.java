@@ -352,9 +352,25 @@ class RouteSecurityPolicyRegistryTest {
 
     @Test
     void authorizeApiToken_allowsStarAndRatingWritesWithoutSkillDeleteScope() {
-        assertTrue(registry.authorizeApiToken("PUT", "/api/v1/skills/42/star", Set.of("skill:read")).allowed());
-        assertTrue(registry.authorizeApiToken("DELETE", "/api/v1/skills/42/star", Set.of("skill:read")).allowed());
-        assertTrue(registry.authorizeApiToken("PUT", "/api/v1/skills/42/rating", Set.of("skill:read")).allowed());
+        Set<String> scopes = Set.of("skill:read", "skill:publish");
+        assertTrue(registry.authorizeApiToken("PUT", "/api/v1/skills/42/star", scopes).allowed());
+        assertTrue(registry.authorizeApiToken("DELETE", "/api/v1/skills/42/star", scopes).allowed());
+        assertTrue(registry.authorizeApiToken("PUT", "/api/v1/skills/42/rating", scopes).allowed());
+    }
+
+    @Test
+    void readOnlyDownloadTokensCanReadButCannotChangeSocialState() {
+        Set<String> scopes = Set.of("skill:read");
+        assertTrue(registry.authorizeApiToken("GET", "/api/cli/v1/skills/search", scopes).allowed());
+        assertTrue(registry.authorizeApiToken("GET", "/api/cli/v1/skills/global/demo/download", scopes).allowed());
+        assertTrue(registry.authorizeApiToken("POST", "/api/v1/suites/global/starter/install-plan", scopes).allowed());
+        for (String base : List.of("/api/v1/skills/42", "/api/web/skills/42")) {
+            assertFalse(registry.authorizeApiToken("PUT", base + "/star", scopes).allowed());
+            assertFalse(registry.authorizeApiToken("DELETE", base + "/star", scopes).allowed());
+            assertFalse(registry.authorizeApiToken("PUT", base + "/rating", scopes).allowed());
+            assertFalse(registry.authorizeApiToken("PUT", base + "/reviews/me", scopes).allowed());
+            assertFalse(registry.authorizeApiToken("DELETE", base + "/reviews/me", scopes).allowed());
+        }
     }
 
     @Test

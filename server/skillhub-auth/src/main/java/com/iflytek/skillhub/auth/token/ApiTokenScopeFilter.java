@@ -7,15 +7,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Enforces fine-grained API token scopes after token authentication has established the principal.
@@ -42,17 +39,11 @@ public class ApiTokenScopeFilter extends OncePerRequestFilter {
             return;
         }
 
-        Set<String> tokenScopes = authentication.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
-            .filter(authority -> authority.startsWith("SCOPE_"))
-            .map(authority -> authority.substring("SCOPE_".length()))
-            .collect(Collectors.toSet());
-
         String requestPath = RouteSecurityPolicyRegistry.requestPath(request);
         ApiTokenScopeService.AuthorizationDecision decision = apiTokenScopeService.authorize(
             request.getMethod(),
             requestPath,
-            tokenScopes
+            ApiTokenScopeService.authenticatedScopes(authentication)
         );
 
         if (decision.allowed()) {

@@ -64,6 +64,7 @@
 | 用户管理 | `/admin/users` | USER_ADMIN | 用户列表、角色分配、准入审批、封禁/解封 |
 | 审计日志 | `/admin/audit-logs` | AUDITOR | 操作日志查询 |
 | 命名空间管理 | `/admin/namespaces` | SUPER_ADMIN | 创建/归档/冻结 |
+| 系统配置 | `/admin/system-config` | SUPER_ADMIN | CLI 默认依赖源、登录方式和外部账号初始角色 |
 
 SUPER_ADMIN 可访问所有管理页面。路由守卫检查用户是否持有对应角色。
 

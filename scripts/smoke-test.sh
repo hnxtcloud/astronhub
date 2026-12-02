@@ -191,6 +191,9 @@ if [[ "$ADMIN_CONFIG_FAILED" -ne 0 ]]; then
   finish
   exit $?
 fi
+check "Discover CLI dependency sources without login" "$BASE_URL/api/v1/cli/dependency-sources" 200
+check "Require login to read dependency source settings" "$BASE_URL/api/v1/admin/system-config/dependency-sources" 401
+
 if [[ "$SMOKE_ADMIN_CHECKS" == "false" || ( "$SMOKE_ADMIN_CHECKS" == "auto" && ( -z "$SMOKE_ADMIN_USERNAME" || -z "$SMOKE_ADMIN_PASSWORD" ) ) ]]; then
   echo "SKIP: Admin label management (set SMOKE_ADMIN_USERNAME and SMOKE_ADMIN_PASSWORD to enable)"
   finish
@@ -235,6 +238,16 @@ if [[ "$SYSTEM_CONFIG_STATUS" == "200" ]]; then
   PASS=$((PASS + 1))
 else
   echo "FAIL: Read system auth settings (got $SYSTEM_CONFIG_STATUS)"
+  FAIL=$((FAIL + 1))
+fi
+
+DEPENDENCY_SOURCES_STATUS="$(curl --max-time 10 -s -o /dev/null -w "%{http_code}" \
+  -b "$ADMIN_COOKIE_JAR" "$BASE_URL/api/v1/admin/system-config/dependency-sources" || true)"
+if [[ "$DEPENDENCY_SOURCES_STATUS" == "200" ]]; then
+  echo "PASS: Read admin dependency source settings (HTTP $DEPENDENCY_SOURCES_STATUS)"
+  PASS=$((PASS + 1))
+else
+  echo "FAIL: Read admin dependency source settings (got $DEPENDENCY_SOURCES_STATUS)"
   FAIL=$((FAIL + 1))
 fi
 

@@ -3,11 +3,14 @@ package com.iflytek.skillhub.auth.token;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.auth.policy.RouteSecurityPolicyRegistry;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Parses token scopes and evaluates whether a token may access a given HTTP
@@ -60,6 +63,14 @@ public class ApiTokenScopeService {
             return AuthorizationDecision.missingScope(decision.requiredScope());
         }
         return AuthorizationDecision.unsupported(path);
+    }
+
+    public static Set<String> authenticatedScopes(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("SCOPE_"))
+                .map(authority -> authority.substring("SCOPE_".length()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public record AuthorizationDecision(boolean allowed, String requiredScope, String message) {

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ApiError, systemConfigApi } from '@/api/client'
 import type { ExternalRoleGrantRule } from '@/api/types'
+import { DependencySourcesCard } from '@/features/admin/dependency-sources-card'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
@@ -103,6 +104,7 @@ export function SystemConfigPage() {
         <h1 className="text-2xl font-semibold">{t('systemConfig.title')}</h1>
         <p className="text-sm text-muted-foreground">{t('systemConfig.intro')}</p>
       </div>
+      <DependencySourcesCard />
       {error ? <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p> : null}
       {message ? <p role="status" className="rounded-lg bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700">{message}</p> : null}
       <Card>

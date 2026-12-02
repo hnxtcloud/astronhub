@@ -1,5 +1,6 @@
 package com.iflytek.skillhub.auth.policy;
 
+import com.iflytek.skillhub.auth.token.ApiTokenScopes;
 import java.util.List;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,7 @@ public class RouteSecurityPolicyRegistry {
             RouteAuthorizationPolicy.permitAll(null, "/v3/api-docs/**"),
             RouteAuthorizationPolicy.permitAll(null, "/swagger-ui/**"),
             RouteAuthorizationPolicy.permitAll(null, "/.well-known/**"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/cli/dependency-sources"),
             RouteAuthorizationPolicy.roles(null, "/actuator/prometheus", "SUPER_ADMIN", "AUDITOR"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/skills/*/star"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.PUT, "/api/v1/skills/*/star"),
@@ -233,7 +235,7 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(HttpMethod.DELETE, "/api/v1/suites/*/*/labels/*", "skill:publish"),
             ApiTokenPolicy.allow(HttpMethod.GET, "/api/v1/resources"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/me/suites", "skill:read"),
-            ApiTokenPolicy.allow(HttpMethod.POST, "/api/v1/suites/*/*/install-plan"),
+            ApiTokenPolicy.allowRead(HttpMethod.POST, "/api/v1/suites/*/*/install-plan"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/suites", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/suites/*/versions", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.PUT, "/api/v1/suites/*/versions/*", "skill:publish"),
@@ -256,7 +258,7 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(HttpMethod.DELETE, "/api/web/suites/*/*/labels/*", "skill:publish"),
             ApiTokenPolicy.allow(HttpMethod.GET, "/api/web/resources"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/web/me/suites", "skill:read"),
-            ApiTokenPolicy.allow(HttpMethod.POST, "/api/web/suites/*/*/install-plan"),
+            ApiTokenPolicy.allowRead(HttpMethod.POST, "/api/web/suites/*/*/install-plan"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/web/suites", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/web/suites/*/versions", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.PUT, "/api/web/suites/*/versions/*", "skill:publish"),
@@ -278,6 +280,7 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.allow(HttpMethod.GET, "/api/v1/download"),
             ApiTokenPolicy.allow(HttpMethod.GET, "/api/v1/download/**"),
             ApiTokenPolicy.allow(null, "/.well-known/**"),
+            ApiTokenPolicy.allow(HttpMethod.GET, "/api/v1/cli/dependency-sources"),
             ApiTokenPolicy.allow(null, "/actuator/health"),
             ApiTokenPolicy.allow(null, "/v3/api-docs/**"),
             ApiTokenPolicy.allow(null, "/swagger-ui/**"),
@@ -410,10 +413,14 @@ public class RouteSecurityPolicyRegistry {
             if (!policy.matches(method, path, pathMatcher)) {
                 continue;
             }
-            if (policy.requiredScope() == null || tokenScopes.contains(policy.requiredScope())) {
-                return ApiTokenAuthorizationDecision.allow();
+            if (policy.requiredScope() == null) {
+                return !policy.readOnly() && tokenScopes.equals(ApiTokenScopes.READ_ONLY_SKILL_SCOPES)
+                        ? ApiTokenAuthorizationDecision.unsupported(path)
+                        : ApiTokenAuthorizationDecision.allow();
             }
-            return ApiTokenAuthorizationDecision.missingScope(policy.requiredScope());
+            return tokenScopes.contains(policy.requiredScope())
+                    ? ApiTokenAuthorizationDecision.allow()
+                    : ApiTokenAuthorizationDecision.missingScope(policy.requiredScope());
         }
 
         return ApiTokenAuthorizationDecision.unsupported(path);
@@ -497,13 +504,17 @@ public class RouteSecurityPolicyRegistry {
         }
     }
 
-    private record ApiTokenPolicy(HttpMethod method, String pattern, String requiredScope) {
+    private record ApiTokenPolicy(HttpMethod method, String pattern, String requiredScope, boolean readOnly) {
         static ApiTokenPolicy allow(HttpMethod method, String pattern) {
-            return new ApiTokenPolicy(method, pattern, null);
+            return new ApiTokenPolicy(method, pattern, null, HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method));
+        }
+
+        static ApiTokenPolicy allowRead(HttpMethod method, String pattern) {
+            return new ApiTokenPolicy(method, pattern, null, true);
         }
 
         static ApiTokenPolicy require(HttpMethod method, String pattern, String requiredScope) {
-            return new ApiTokenPolicy(method, pattern, requiredScope);
+            return new ApiTokenPolicy(method, pattern, requiredScope, false);
         }
 
         boolean matches(String requestMethod, String requestPath, AntPathMatcher matcher) {

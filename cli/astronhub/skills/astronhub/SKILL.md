@@ -22,7 +22,7 @@ description: Use AstronHub CLI to install project Node dependencies or find, ins
 
 `astronhub install` installs the dependencies already declared by the project.
 The CLI detects npm/pnpm from project declarations and lockfiles; use `--pm` only when needed.
-Use `--dry-run --json` to preview the command without network access or mutations.
+Use `--dry-run --json` to resolve the registry and preview the command before installing.
 Keep dependency installation through AstronHub so scoped metadata requests pass through its gateway.
 The CLI respects the package manager's normal lifecycle-script policy; use `--ignore-scripts` when requested.
 
@@ -42,7 +42,10 @@ An installed Skill may require the Agent to refresh discovery or start a new ses
 
 ## Configuration
 
-`npmRegistry` is the private npm registry; `skillRegistry` is the SkillHub server URL.
+The CLI fetches the default npm registry from the configured AstronHub site. Use
+`astronhub config fetch --json` to inspect the server settings. For a package without a
+preconfigured site, `astronhub config fetch --registry <AstronHub URL>` remembers the site.
+`npmRegistry` is a local npm registry override; `skillRegistry` is the AstronHub site URL.
 Credentials are provided through `ASTRONHUB_NPM_TOKEN` (npm gateway) and `ASTRONHUB_TOKEN` (SkillHub).
 SkillHub login credentials and installation inventory share the existing `~/.skillhub` state.
 Keep tokens in the operator's environment or user credential store.

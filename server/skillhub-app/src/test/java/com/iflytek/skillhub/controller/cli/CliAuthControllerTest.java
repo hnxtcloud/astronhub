@@ -1,6 +1,7 @@
 package com.iflytek.skillhub.controller.cli;
 
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
+import com.iflytek.skillhub.auth.token.ApiTokenIdentity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -33,7 +34,7 @@ class CliAuthControllerTest {
     @Test
     void whoamiReturnsCliPrincipal() throws Exception {
         PlatformPrincipal principal = new PlatformPrincipal(
-                "user-7", "cli-user", "cli@example.com", "", "api_token", Set.of("USER"));
+                "user-7", "cli-user", "cli@example.com", "", "local", Set.of("USER"));
         var auth = new UsernamePasswordAuthenticationToken(
                 principal, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
 
@@ -41,6 +42,26 @@ class CliAuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.handle").value("user-7"))
                 .andExpect(jsonPath("$.data.displayName").value("cli-user"))
-                .andExpect(jsonPath("$.data.email").value("cli@example.com"));
+                .andExpect(jsonPath("$.data.email").value("cli@example.com"))
+                .andExpect(jsonPath("$.data.capabilities").doesNotExist())
+                .andExpect(jsonPath("$.data.legacyCompat").doesNotExist());
+    }
+
+    @Test
+    void whoamiReportsTheAuthenticatedTokenScopesWithoutItsId() throws Exception {
+        PlatformPrincipal principal = new PlatformPrincipal(
+                "user-7", "cli-user", "cli@example.com", "", "api_token", Set.of("USER"));
+        var auth = new UsernamePasswordAuthenticationToken(principal, null, List.of(
+                new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("SCOPE_skill:read")));
+        auth.setDetails(new ApiTokenIdentity(42L));
+
+        mockMvc.perform(get("/api/cli/v1/auth/whoami").with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.handle").value("user-7"))
+                .andExpect(jsonPath("$.data.capabilities").isArray())
+                .andExpect(jsonPath("$.data.capabilities.length()").value(1))
+                .andExpect(jsonPath("$.data.capabilities[0]").value("skill:read"))
+                .andExpect(jsonPath("$.data.legacyCompat").value(false))
+                .andExpect(jsonPath("$.data.tokenId").doesNotExist());
     }
 }

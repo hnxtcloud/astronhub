@@ -1692,6 +1692,9 @@
     "next": "下一页"
   },
   "createToken": {
+    "permissionsLabel": "权限",
+    "permissionsStandard": "标准权限",
+    "permissionsReadOnly": "只读下载",
     "title": "创建 API Token",
     "description": "创建一个新的 API Token 用于 CLI 或 API 访问",
     "nameLabel": "Token 名称",
@@ -1749,7 +1752,13 @@
     "goToPage": "第 {{page}} 页"
   },
   "systemConfig": {
-    "intro": "管理登录方式，以及新外部账号首次进入时的角色授权。",
+    "intro": "管理 CLI 依赖源、登录方式和外部账号的初始角色授权。",
+    "dependencySources": {
+      "title": "CLI 依赖源",
+      "help": "AstronHub CLI 会自动读取此地址供 npm 和 pnpm 使用。留空可清除默认源。",
+      "npmRegistry": "npm 私服地址",
+      "save": "保存依赖源"
+    },
     "passwordLoginHelp": "关闭后，所有本地账号都不能再用密码重新登录。已有会话按原有效期继续使用。",
     "selfRegistrationHelp": "关闭后，访客不能自行创建本地账号；已有账号不受影响。",
     "unsaved": "有未保存的修改",
