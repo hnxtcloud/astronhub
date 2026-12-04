@@ -56,6 +56,18 @@
       "exploreSkills": "浏览能力目录",
       "publishSkill": "进入控制台"
     },
+    "astronhubCli": {
+      "trigger": "下载 AstronHub CLI",
+      "instructions": "安装说明",
+      "title": "安装 AstronHub CLI",
+      "requirements": "需要 Node.js 22 或更高版本及 npm。",
+      "installStep": "1. 在终端运行安装命令",
+      "configureStep": "2. 连接到当前 AstronHub 站点",
+      "copyInstall": "复制安装命令",
+      "copyConfigure": "复制站点配置命令",
+      "download": "下载安装包（.tgz）",
+      "localInstall": "在安装包所在的目录运行以下命令，再执行第 2 步。"
+    },
     "scope": {
       "title": "能力范围",
       "description": "三类能力并列呈现，分别维护各自的协议与生命周期。",

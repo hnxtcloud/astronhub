@@ -19,8 +19,7 @@ python3 "$BUILDER" --output "$second"
 cmp "$first/artifacts.json" "$second/artifacts.json"
 
 # The anonymous Agent bootstrap route and the installable helper Skill share
-# one reviewed instruction body. The web copy exists only because its Docker
-# build context is intentionally limited to web/.
+# one reviewed instruction body.
 cmp \
   "$REPO_ROOT/builtin-skills/skills/skillhub-cli/SKILL.md" \
   "$REPO_ROOT/web/src/docs/skill.md.template"

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { setEnglishLocale } from './helpers/auth-fixtures'
 
@@ -30,5 +31,44 @@ test.describe('Landing Navigation (Real API)', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test('downloads AstronHub CLI and copies commands for the current site', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./')
+    const downloadLink = page.getByRole('link', { name: 'Download AstronHub CLI' })
+    const siteUrl = new URL('./', page.url())
+    const archiveUrl = new URL((await downloadLink.getAttribute('href')) ?? '', siteUrl)
+    expect(archiveUrl.href).toMatch(/\/registry\/cli\/astronhub-cli-[^/]+\.tgz$/)
+    expect(archiveUrl.href.startsWith(siteUrl.href)).toBe(true)
+
+    const downloadEvent = page.waitForEvent('download')
+    await downloadLink.click()
+    const download = await downloadEvent
+    expect(download.suggestedFilename()).toMatch(/^astronhub-cli-.+\.tgz$/)
+    const archive = await readFile(await download.path())
+    expect([...archive.subarray(0, 2)]).toEqual([0x1f, 0x8b])
+
+    const guideButton = page.getByRole('button', { name: 'Install guide' })
+    await guideButton.click()
+    const dialog = page.getByRole('dialog', { name: 'Install AstronHub CLI' })
+    await expect(dialog.getByText('Requires Node.js 22 or later and npm.')).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'Download package (.tgz)' })).toHaveAttribute('href', archiveUrl.pathname)
+
+    await dialog.getByRole('button', { name: 'Copy install command' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `npm install --global "${archiveUrl.href}"`,
+    )
+    await dialog.getByRole('button', { name: 'Copy site setup command' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `astronhub config set skillRegistry "${siteUrl.href}"`,
+    )
+
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(guideButton).toBeFocused()
   })
 })

@@ -255,7 +255,7 @@ docker compose --env-file .env.release -f compose.release.yml up -d --force-recr
 
 1. 检出代码
 2. 登录 GHCR
-3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`
+3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`。Web 镜像使用仓库根目录作为构建上下文（`docker build -f web/Dockerfile .`），同时打包首页分发的 AstronHub CLI。
 4. 推送镜像：
    - `ghcr.io/iflytek/skillhub-server`
    - `ghcr.io/iflytek/skillhub-web`

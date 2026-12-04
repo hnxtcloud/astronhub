@@ -35,7 +35,7 @@ docker buildx build \
   --file web/Dockerfile \
   --tag skillhub-web:riscv64 \
   --load \
-  web
+  .
 ```
 
 The release workflow publishes `linux/amd64`, `linux/arm64`, and

@@ -1,7 +1,11 @@
 # AstronHub CLI (preview)
 
 安装企业私服中的 Agent Skills 和 Node 依赖。包名 `astronhub-cli`，命令名 `astronhub`。
-运行要求：Node.js 22+；安装 Node 依赖时需已安装 npm 或 pnpm。试用版尚未发布到 registry。
+运行要求为 Node.js 22 或更高版本。安装 Node 依赖时需已安装 npm 或 pnpm。
+
+## 从 AstronHub 首页安装
+
+点击首页的「下载 AstronHub CLI」直接获取安装包（`.tgz`），或打开「安装说明」复制命令在终端中安装。安装后按页面提示配置站点地址，执行 `astronhub --version` 确认命令可用。安装包由当前站点提供，CLI 安装本身无需访问 npm 公共仓库。
 
 ## 本地构建与试用
 
