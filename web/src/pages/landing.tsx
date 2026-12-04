@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react'
 import { LandingQuickStartSection } from '@/shared/components/landing-quick-start'
+import { AstronhubCliInstallDialog } from '@/features/astronhub-cli/install-dialog'
 import { SkillCard } from '@/features/skill/skill-card'
 import { SkeletonList } from '@/shared/components/skeleton-loader'
 import { useSearchSkills } from '@/shared/hooks/use-skill-queries'
@@ -114,6 +115,7 @@ export function LandingPage() {
               >
                 {t('publication.new')}
               </Link>
+              <AstronhubCliInstallDialog />
             </div>
           </div>
 

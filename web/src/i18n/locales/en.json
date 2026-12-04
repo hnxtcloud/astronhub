@@ -56,6 +56,18 @@
       "exploreSkills": "Browse the catalog",
       "publishSkill": "Open dashboard"
     },
+    "astronhubCli": {
+      "trigger": "Download AstronHub CLI",
+      "instructions": "Install guide",
+      "title": "Install AstronHub CLI",
+      "requirements": "Requires Node.js 22 or later and npm.",
+      "installStep": "1. Run the install command in your terminal",
+      "configureStep": "2. Connect to this AstronHub site",
+      "copyInstall": "Copy install command",
+      "copyConfigure": "Copy site setup command",
+      "download": "Download package (.tgz)",
+      "localInstall": "Run this command in the download folder, then follow step 2."
+    },
     "scope": {
       "title": "Capability scope",
       "description": "Three peer domains, each retaining its own protocol and lifecycle.",

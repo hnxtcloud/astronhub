@@ -56,6 +56,18 @@
       "exploreSkills": "Открыть каталог",
       "publishSkill": "Открыть панель"
     },
+    "astronhubCli": {
+      "trigger": "Скачать AstronHub CLI",
+      "instructions": "Установка",
+      "title": "Установка AstronHub CLI",
+      "requirements": "Требуются Node.js 22 или новее и npm.",
+      "installStep": "1. Выполните команду установки в терминале",
+      "configureStep": "2. Подключитесь к этому сайту AstronHub",
+      "copyInstall": "Скопировать команду установки",
+      "copyConfigure": "Скопировать команду настройки сайта",
+      "download": "Скачать пакет (.tgz)",
+      "localInstall": "Выполните эту команду в папке загрузок, затем перейдите к шагу 2."
+    },
     "scope": {
       "title": "Область возможностей",
       "description": "Три равноправные области, каждая со своим протоколом и жизненным циклом.",

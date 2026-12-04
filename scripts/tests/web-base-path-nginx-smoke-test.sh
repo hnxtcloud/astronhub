@@ -28,9 +28,10 @@ published_port() {
 }
 
 html="$tmp/html"
-mkdir -p "$html/assets" "$html/registry"
+mkdir -p "$html/assets" "$html/registry/cli"
 printf '%s\n' 'INDEX_HTML_MARKER' >"$html/index.html"
 printf '%s\n' 'APP_JS_MARKER' >"$html/assets/app.js"
+printf '%s\n' 'CLI_ARCHIVE_MARKER' >"$html/registry/cli/astronhub-cli-test.tgz"
 cp "$ROOT_DIR/web/src/docs/skill.md.template" "$html/registry/skill.md.template"
 cp "$ROOT_DIR/web/runtime-config.js.template" "$html/runtime-config.js.template"
 
@@ -82,6 +83,12 @@ if [ "$asset" != 'APP_JS_MARKER' ]; then
   echo "sub-path asset must serve the real file, got: $asset" >&2
   exit 1
 fi
+
+archive_url="$base/skillhub/registry/cli/astronhub-cli-test.tgz"
+test "$(curl -fsS "$archive_url")" = 'CLI_ARCHIVE_MARKER'
+curl -fsSI "$archive_url" | tr -d '\r' | grep -Fxi 'Content-Type: application/gzip' >/dev/null
+curl -fsSI "$archive_url" | tr -d '\r' | grep -Fxi 'Content-Disposition: attachment' >/dev/null
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/skillhub/registry/cli/missing.tgz")" = '404'
 
 # App route under the sub-path falls back to index.html (SPA).
 index=$(curl -fsS "$base/skillhub/dashboard")

@@ -4,11 +4,12 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sync as spawnSync } from 'cross-spawn'
 import { zipSync } from 'fflate'
-import './build-astronhub'
+import { buildAstronhub } from './build-astronhub'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = resolve(root, 'dist')
 const builtPackage = resolve(dist, 'astronhub-cli')
+await buildAstronhub(builtPackage)
 const pkg = JSON.parse(await readFile(resolve(builtPackage, 'package.json'), 'utf8')) as {
   name: string; version: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string>
 }

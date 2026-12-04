@@ -16,6 +16,7 @@ vi.mock('react-i18next', async () => {
 })
 
 vi.mock('lucide-react', () => ({
+  Download: () => null,
   PackageOpen: () => null,
   Terminal: () => null,
   Shield: () => null,
@@ -54,6 +55,7 @@ vi.mock('@/shared/lib/search-query', () => ({
 
 vi.mock('@/shared/ui/button', () => ({
   Button: ({ children }: { children: unknown }) => children,
+  buttonVariants: () => '',
 }))
 
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -70,6 +72,8 @@ describe('LandingPage', () => {
     expect(html).toContain('landing.hero.title')
     expect(html).toContain('landing.hero.exploreSkills')
     expect(html).toContain('publication.new')
+    expect(html).toContain('landing.astronhubCli.trigger')
+    expect(html).toMatch(/href="[^"]*\/registry\/cli\/astronhub-cli-[^"]+\.tgz" download=""/)
     expect(html).not.toContain('catalog.types.plugin')
   })
 

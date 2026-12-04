@@ -197,6 +197,14 @@ server {
         return 404;
     }
 
+    location ^~ /registry/cli/ {
+        types { application/gzip tgz; }
+        add_header Content-Disposition "attachment";
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff";
+        try_files $uri =404;
+    }
+
     location = /runtime-config.js {
         add_header Cache-Control "no-store";
         try_files $uri =404;

@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { validateBasePath } from './base-path-config'
+import { astronhubCliPlugin } from './astronhub-cli-plugin'
 
 const JS_BUILD_TARGET = 'es2020'
 const LEGACY_BROWSER_TARGETS = ['chrome83', 'edge83', 'firefox78', 'safari14']
@@ -60,7 +61,7 @@ function registryGuidePlugin(): Plugin {
 
 export default defineConfig({
   base: basePath,
-  plugins: [registryGuidePlugin(), react()],
+  plugins: [registryGuidePlugin(), astronhubCliPlugin(path.resolve(__dirname, '../cli'), basePath), react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
