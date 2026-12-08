@@ -14,6 +14,7 @@ import com.iflytek.skillhub.service.SoftwareUploadAppService;
 import com.iflytek.skillhub.service.SoftwareInspectionAppService;
 import java.io.ByteArrayInputStream;
 import java.util.HashSet;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 
 /** Creates one resumable checkpoint per application, version, transfer chunk and lifecycle action. */
@@ -49,9 +50,11 @@ public class SoftwarePublicationWorkflow implements PublicationWorkflow {
         if (blank(draft.slug()) || blank(draft.name()) || blank(draft.version()) || blank(draft.format())
                 || blank(draft.targetOs()) || blank(draft.targetArch())) throw new DomainBadRequestException("error.publication.required");
         try {
-            SoftwarePackageFormat.valueOf(draft.format().toUpperCase(java.util.Locale.ROOT).replace('.', '_').replace('-', '_'));
-            SoftwareTargetOs.valueOf(draft.targetOs().toUpperCase(java.util.Locale.ROOT));
-            SoftwareTargetArch.valueOf(draft.targetArch().toUpperCase(java.util.Locale.ROOT).replace('-', '_'));
+            SoftwarePackageFormat.valueOf(draft.format().toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_'));
+            if (SoftwareTargetOs.valueOf(draft.targetOs().toUpperCase(Locale.ROOT)) == SoftwareTargetOs.UNKNOWN
+                    || SoftwareTargetArch.valueOf(draft.targetArch().toUpperCase(Locale.ROOT).replace('-', '_')) == SoftwareTargetArch.UNKNOWN) {
+                throw new DomainBadRequestException("error.publication.required");
+            }
         } catch (IllegalArgumentException invalid) { throw new DomainBadRequestException("error.publication.required"); }
         if (!progress.has("appId")) {
             SoftwareApplication app;
@@ -83,7 +86,7 @@ public class SoftwarePublicationWorkflow implements PublicationWorkflow {
         if (!progress.has("uploadId")) {
             var upload = uploads.createSession(new SoftwareUploadSessionCreateRequest(progress.path("releaseId").asLong(),
                     task.getFileName(), draft.format(), draft.targetOs(), draft.targetArch(), draft.targetDistro(),
-                    null, draft.version(), task.getByteSize()), actor.userId());
+                    applicability(draft), draft.version(), task.getByteSize()), actor.userId());
             progress.put("uploadId", upload.id()).put("phase", "UPLOADING");
             return "RUNNING";
         }
@@ -117,6 +120,9 @@ public class SoftwarePublicationWorkflow implements PublicationWorkflow {
         var pkg = packages.findById(packageId).orElseThrow(() -> new DomainBadRequestException("error.software.package.notFound", packageId));
         if (pkg.getStatus() == SoftwarePackageStatus.TAKEN_DOWN) throw new DomainConflictException("error.publication.target");
         if (!pkg.isConfirmed()) {
+            if (blank(pkg.getApplicabilityNote())) {
+                admin.updatePackageNote(packageId, new SoftwarePackageNoteRequest(applicability(draft)), actor.userId(), audit);
+            }
             var inspection = inspections.findByPackageRevisionId(packageId);
             if (inspection.isPresent()) {
                 switch (inspection.get().getStatus()) {
@@ -144,6 +150,15 @@ public class SoftwarePublicationWorkflow implements PublicationWorkflow {
         return "COMPLETE";
     }
     private boolean blank(String value) { return value == null || value.isBlank(); }
+    private String applicability(PublicationDraft draft) {
+        String platform = switch (draft.targetOs().toUpperCase(Locale.ROOT)) {
+            case "WINDOWS" -> "Windows";
+            case "MACOS" -> "macOS";
+            default -> "Linux";
+        };
+        String distro = blank(draft.targetDistro()) ? "" : " / " + draft.targetDistro().trim();
+        return platform + distro + " / " + draft.targetArch().toLowerCase(Locale.ROOT);
+    }
     private ObjectNode receipt(ObjectNode progress, PublicationDraft draft) {
         var rows = progress.withArray("results");
         int index = progress.path("activeResultIndex").asInt(-1);

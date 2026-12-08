@@ -191,7 +191,16 @@ if [[ "$ADMIN_CONFIG_FAILED" -ne 0 ]]; then
   finish
   exit $?
 fi
-check "Discover CLI dependency sources without login" "$BASE_URL/api/v1/cli/dependency-sources" 200
+if DEPENDENCY_SOURCES_BODY="$(curl --retry 3 --retry-delay 1 --max-time 10 -fsS \
+    "$BASE_URL/api/v1/cli/dependency-sources")" \
+    && grep -Eq '"npmRegistry"[[:space:]]*:[[:space:]]*"' <<< "$DEPENDENCY_SOURCES_BODY" \
+    && grep -Eq '"mavenRepository"[[:space:]]*:[[:space:]]*"' <<< "$DEPENDENCY_SOURCES_BODY"; then
+  echo "PASS: Discover npm and Maven dependency sources without login"
+  PASS=$((PASS + 1))
+else
+  echo "FAIL: Discover npm and Maven dependency sources without login"
+  FAIL=$((FAIL + 1))
+fi
 check "Require login to read dependency source settings" "$BASE_URL/api/v1/admin/system-config/dependency-sources" 401
 
 if [[ "$SMOKE_ADMIN_CHECKS" == "false" || ( "$SMOKE_ADMIN_CHECKS" == "auto" && ( -z "$SMOKE_ADMIN_USERNAME" || -z "$SMOKE_ADMIN_PASSWORD" ) ) ]]; then

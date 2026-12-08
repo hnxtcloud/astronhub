@@ -3,6 +3,9 @@ package com.iflytek.skillhub.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.TestRedisConfig;
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
+import com.iflytek.skillhub.domain.software.SoftwareInspectionOutcome;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,8 @@ class PublicationTaskIntegrationTest {
     @Autowired private com.iflytek.skillhub.domain.software.SoftwarePolicyRevisionRepository policies;
     @Autowired private com.iflytek.skillhub.domain.software.SoftwareStorageAccountRepository accounts;
     @Autowired private com.iflytek.skillhub.domain.software.SoftwareApplicationRepository applications;
+    @Autowired private com.iflytek.skillhub.domain.software.SoftwarePackageRevisionRepository packages;
+    @Autowired private SoftwareInspectionTaskService inspection;
     @Autowired private com.iflytek.skillhub.auth.repository.UserRoleBindingRepository bindings;
     @Autowired private com.iflytek.skillhub.auth.repository.RoleRepository roles;
 
@@ -233,13 +238,30 @@ class PublicationTaskIntegrationTest {
                 .contentType("application/octet-stream").content(bytes.toByteArray()).with(authentication(auth)).with(csrf())));
         task = read(mvc.perform(post("/api/web/publications/" + id + "/material-upload/complete?revision=" + task.path("revision").asLong())
                 .with(authentication(auth)).with(csrf())));
-        for (int i = 0; i < 20 && !task.path("status").asText().equals("COMPLETE"); i++) {
+        for (int i = 0; i < 20 && !task.path("status").asText().equals("WAITING"); i++) {
+            task = read(mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
+                    .with(authentication(auth)).with(csrf())));
+        }
+        org.assertj.core.api.Assertions.assertThat(task.path("progress").path("phase").asText()).isEqualTo("INSPECTING");
+        Instant now = Instant.now();
+        inspection.reportWorker("publication-test-inspector", 1, 512L * 1024 * 1024, 1, "{}",
+                now, 12L * 1024 * 1024 * 1024);
+        var claimed = inspection.claim("publication-test-inspector", now);
+        org.assertj.core.api.Assertions.assertThat(claimed).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(claimed.packageRevisionId())
+                .isEqualTo(task.path("progress").path("results").get(0).path("packageRevisionId").asLong());
+        inspection.submitResult(claimed.taskId(), "publication-test-inspector", claimed.attemptToken(),
+                new SoftwareInspectionTaskService.ResultSubmission(SoftwareInspectionOutcome.SUCCEEDED,
+                        null, "{}", "zip", "1", now, now));
+        for (int i = 0; i < 5 && !task.path("status").asText().equals("COMPLETE"); i++) {
             task = read(mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
                     .with(authentication(auth)).with(csrf())));
         }
         org.assertj.core.api.Assertions.assertThat(task.path("status").asText()).isEqualTo("COMPLETE");
         org.assertj.core.api.Assertions.assertThat(task.path("progress").path("results").get(0).path("status").asText()).isEqualTo("PUBLISHED");
         org.assertj.core.api.Assertions.assertThat(task.path("progress").path("results").get(0).path("resourceId").asLong()).isEqualTo(originalApplication);
+        org.assertj.core.api.Assertions.assertThat(packages.findById(claimed.packageRevisionId()).orElseThrow().getApplicabilityNote())
+                .isEqualTo("Windows / x86_64");
     }
     private com.fasterxml.jackson.databind.JsonNode saveDraft(String id, com.fasterxml.jackson.databind.JsonNode task,
             com.fasterxml.jackson.databind.JsonNode draft, UsernamePasswordAuthenticationToken auth) throws Exception {

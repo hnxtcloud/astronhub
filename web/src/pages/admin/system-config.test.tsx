@@ -34,7 +34,7 @@ describe('SystemConfigPage', () => {
   })
 
   function setup(ruleList: unknown[] = []) {
-    api.getDependencySources.mockResolvedValue({ npmRegistry: '', version: 0 })
+    api.getDependencySources.mockResolvedValue({ npmRegistry: '', mavenRepository: '', version: 0 })
     api.getLocalAuth.mockResolvedValue({ passwordLoginEnabled: true, selfRegistrationEnabled: true, version: 3 })
     api.listRoles.mockResolvedValue([{ code: 'SUPER_ADMIN', name: 'Super Admin' }, { code: 'USER', name: 'User' }])
     api.listRoleGrants.mockResolvedValue(ruleList)
@@ -43,21 +43,24 @@ describe('SystemConfigPage', () => {
     return client
   }
 
-  it('saves and clears the default npm registry using the displayed version', async () => {
+  it('saves both default sources and clears Maven independently using the displayed version', async () => {
     const npmRegistry = 'http://registry.example.test/repository/npm/'
-    api.updateDependencySources.mockResolvedValueOnce({ npmRegistry, version: 1 })
-      .mockResolvedValueOnce({ npmRegistry: '', version: 2 })
+    const mavenRepository = 'http://registry.example.test/repository/maven-public/'
+    api.updateDependencySources.mockResolvedValueOnce({ npmRegistry, mavenRepository, version: 1 })
+      .mockResolvedValueOnce({ npmRegistry, mavenRepository: '', version: 2 })
     setup()
-    const input = await screen.findByLabelText('systemConfig.dependencySources.npmRegistry')
+    const npmInput = await screen.findByLabelText('systemConfig.dependencySources.npmRegistry')
+    const mavenInput = screen.getByLabelText('systemConfig.dependencySources.mavenRepository')
     const save = screen.getByRole('button', { name: 'systemConfig.dependencySources.save' })
-    fireEvent.change(input, { target: { value: npmRegistry } })
+    fireEvent.change(npmInput, { target: { value: npmRegistry } })
+    fireEvent.change(mavenInput, { target: { value: mavenRepository } })
     expect(api.updateDependencySources).not.toHaveBeenCalled()
     fireEvent.click(save)
     await screen.findByText('systemConfig.saved')
-    expect(api.updateDependencySources.mock.calls[0]?.[0]).toEqual({ npmRegistry, version: 0 })
-    fireEvent.change(input, { target: { value: '' } })
+    expect(api.updateDependencySources.mock.calls[0]?.[0]).toEqual({ npmRegistry, mavenRepository, version: 0 })
+    fireEvent.change(mavenInput, { target: { value: '' } })
     fireEvent.click(save)
-    await waitFor(() => expect(api.updateDependencySources.mock.calls[1]?.[0]).toEqual({ npmRegistry: '', version: 1 }))
+    await waitFor(() => expect(api.updateDependencySources.mock.calls[1]?.[0]).toEqual({ npmRegistry, mavenRepository: '', version: 1 }))
   })
 
   it('stages changes, allows discard, and confirms lockout before saving the observed version', async () => {

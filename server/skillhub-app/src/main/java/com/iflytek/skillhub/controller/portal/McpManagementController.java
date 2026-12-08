@@ -52,10 +52,11 @@ public class McpManagementController extends BaseApiController {
     }
 
     @PostMapping("/entries")
-    @Operation(summary = "Create an MCP entry with its first draft revision and connection templates")
+    @Operation(summary = "Create an MCP entry with its first revision and optionally submit it for review")
     public ApiResponse<McpEntryView> create(
-            @Valid @RequestBody McpEntryCreateRequest request, HttpServletRequest http) {
-        return ok("response.success.created", app.createEntry(request, actor(http), AuditRequestContext.from(http)));
+            @Valid @RequestBody McpEntryCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean submitForReview, HttpServletRequest http) {
+        return ok("response.success.created", app.createEntry(request, submitForReview, actor(http), AuditRequestContext.from(http)));
     }
 
     @GetMapping("/entries/{id}")
@@ -72,11 +73,12 @@ public class McpManagementController extends BaseApiController {
     }
 
     @PostMapping("/entries/{id}/revisions")
-    @Operation(summary = "Create the next draft revision; a published revision stays visible until approval")
+    @Operation(summary = "Create the next revision and optionally submit it for review")
     public ApiResponse<McpRevisionView> createRevision(
-            @PathVariable Long id, @Valid @RequestBody McpRevisionCreateRequest request, HttpServletRequest http) {
+            @PathVariable Long id, @Valid @RequestBody McpRevisionCreateRequest request,
+            @RequestParam(defaultValue = "false") boolean submitForReview, HttpServletRequest http) {
         return ok("response.success.created",
-                app.createRevision(id, request, actor(http), AuditRequestContext.from(http)));
+                app.createRevision(id, request, submitForReview, actor(http), AuditRequestContext.from(http)));
     }
 
     @GetMapping("/revisions/{id}")

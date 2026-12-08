@@ -41,7 +41,7 @@ export function PluginManagementPage() {
   }
   return <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6">
     <header><h1 className="text-2xl font-semibold">{t('pluginManagement.title')}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t('publication.legacy')} <a className="text-primary hover:underline" href={withBasePath('/dashboard/publications')}>{t('publication.mine')}</a></p></header>
+      <p className="mt-2 text-sm text-muted-foreground">{t('publication.legacy')} <a className="text-primary hover:underline" href={withBasePath('/dashboard/publish?tab=PLUGIN')}>{t('publication.new')}</a></p></header>
     <PluginOfflineImportPanel reviewer={reviewer} namespaces={namespaces.data ?? []} projects={projects.data?.items ?? []} />
     <details className="rounded-lg border p-4">
       <summary className="cursor-pointer font-medium">{t('pluginManagement.createProject')}</summary>

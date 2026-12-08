@@ -52,6 +52,8 @@ astronhub install axios
 astronhub config fetch --json
 ```
 
+超级管理员可在「系统配置 → CLI 依赖源」设置 npm 私服地址和 Maven 仓库地址。`astronhub config fetch --json` 返回 `npmRegistry` 和 `mavenRepository`，未配置的地址显示为空字符串。`astronhub install` 使用 npm 地址安装 Node 依赖，Maven 地址目前可通过 `config fetch` 读取。
+
 也可以由企业通过环境变量统一下发 `ASTRONHUB_SKILL_REGISTRY`。CLI 按命令行站点地址、该环境变量、本地 `skillRegistry`、安装包预置站点的顺序选择 AstronHub。
 
 ### 本地覆盖

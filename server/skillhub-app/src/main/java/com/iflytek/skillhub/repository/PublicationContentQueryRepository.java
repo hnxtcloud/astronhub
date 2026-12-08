@@ -1,5 +1,7 @@
 package com.iflytek.skillhub.repository;
 
+import com.iflytek.skillhub.domain.mcp.McpEntryRevision;
+import com.iflytek.skillhub.domain.mcp.McpServerEntry;
 import com.iflytek.skillhub.domain.namespace.Namespace;
 import com.iflytek.skillhub.domain.plugin.PluginProject;
 import com.iflytek.skillhub.domain.plugin.service.PluginActor;
@@ -68,6 +70,23 @@ public class PublicationContentQueryRepository {
             for (var app : rows) items.add(new PublicationContentView("SOFTWARE", app.getId(), null, app.getSlug(),
                     app.getName(), "AUTHENTICATED", app.getStatus().name(),
                     softwareVersions.findByApplicationIdOrderByIdDesc(app.getId()).stream().findFirst().map(v -> v.getDisplayVersion()).orElse(null), app.getUpdatedAt()));
+        }
+        if (type == null || type.equals("ALL") || type.equals("MCP")) {
+            String from = " from McpServerEntry e join Namespace n on n.id = e.namespaceId"
+                    + " left join McpEntryRevision r on r.id = e.latestRevisionId where e.ownerId = :owner"
+                    + (actor.superAdmin() || actor.platformRoles().contains("MCP_ADMIN") ? ""
+                        : " and exists (select m.id from NamespaceMember m where m.namespaceId = e.namespaceId and m.userId = :owner)");
+            total += count(from, actor.userId());
+            var rows = entities.createQuery("select e, n, r" + from + " order by e.updatedAt desc, e.id desc", Object[].class)
+                    .setParameter("owner", actor.userId()).setMaxResults(limit).getResultList();
+            for (var row : rows) {
+                var entry = (McpServerEntry) row[0];
+                var namespace = (Namespace) row[1];
+                var revision = (McpEntryRevision) row[2];
+                items.add(new PublicationContentView("MCP", entry.getId(), namespace.getSlug(), entry.getSlug(),
+                        entry.getDisplayName(), entry.getVisibility().name(), entry.getStatus().name(),
+                        revision == null ? null : "r" + revision.getRevisionNumber(), entry.getUpdatedAt()));
+            }
         }
         items.sort(Comparator.comparing(PublicationContentView::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(PublicationContentView::type).thenComparing(PublicationContentView::resourceId));

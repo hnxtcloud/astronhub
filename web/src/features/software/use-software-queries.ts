@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { softwareApi } from '@/api/client'
+import { sha256Hex } from '@/shared/lib/sha256'
 import type {
   SoftwareAppAdminSummary,
   SoftwareInspectionSummary,
@@ -176,13 +177,6 @@ export async function runChunkedUpload(
   }
   const completion = await softwareApi.completeUpload(session.id)
   return { packageRevisionId: completion.packageRevisionId, sha256: completion.sha256 }
-}
-
-export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 // ---- inspections ----

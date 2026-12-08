@@ -7,6 +7,7 @@ import { RouteError } from '@/shared/components/route-error'
 import { createRedirectAuthenticated, createRequireAuth, isSafeAuthReturnTo } from '@/shared/lib/auth-route'
 import { clearDynamicImportReloadGuard, recoverFromDynamicImportError } from '@/shared/lib/dynamic-import-recovery'
 import { normalizeSearchQuery } from '@/shared/lib/search-query'
+import { publicationTab, type PublicationTab } from '@/features/publication/publication-type'
 
 /**
  * Central route registry for the SkillHub web app.
@@ -434,6 +435,8 @@ const dashboardPublishRoute = createRoute({
   path: 'dashboard/publish',
   beforeLoad: requireAuth,
   validateSearch: (search: Record<string, unknown>): {
+    tab?: PublicationTab
+    entryId?: number
     namespace?: string
     visibility?: string
     resubmitSkill?: string
@@ -444,6 +447,8 @@ const dashboardPublishRoute = createRoute({
     slug?: string
     name?: string
   } => ({
+    tab: publicationTab(search.tab),
+    entryId: Number.isSafeInteger(Number(search.entryId)) && Number(search.entryId) > 0 ? Number(search.entryId) : undefined,
     namespace: typeof search.namespace === 'string' && search.namespace ? search.namespace : undefined,
     task: typeof search.task === 'string' && search.task ? search.task : undefined,
     appId: Number.isSafeInteger(Number(search.appId)) && Number(search.appId) > 0 ? Number(search.appId) : undefined,

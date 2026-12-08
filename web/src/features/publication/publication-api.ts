@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ensureCsrfHeaders, fetchJson, softwareApi } from '@/api/client'
 import type { components } from '@/api/generated/schema'
+import { sha256Hex } from '@/shared/lib/sha256'
 
 export type PublicationDraft = components['schemas']['PublicationDraft']
 export type PublicationResult = components['schemas']['PublicationResultView']
@@ -31,7 +32,7 @@ export const publicationApi = {
       for (let i = 0; i < (existing.receivedChunks ?? 0); i++) {
         const size = existing.chunkSizeBytes ?? 8 * 1024 * 1024
         const bytes = await file.slice(i * size, (i + 1) * size).arrayBuffer()
-        const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(byte => byte.toString(16).padStart(2, '0')).join('')
+        const digest = await sha256Hex(bytes)
         if (digest !== existing.chunkDigests?.[i]) { replace = true; break }
       }
     }

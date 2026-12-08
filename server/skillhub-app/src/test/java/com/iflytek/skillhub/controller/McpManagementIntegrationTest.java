@@ -95,6 +95,42 @@ class McpManagementIntegrationTest {
     }
 
     @Test
+    void quickPublicationSubmitsNewEntriesAndRevisionsWithoutPublishingBeforeApproval() throws Exception {
+        fixture();
+        String body = mvc.perform(post(BASE + "/entries").param("submitForReview", "true")
+                        .with(authentication(auth("owner"))).with(csrf())
+                        .contentType("application/json").content(createBody("quick", validProfile())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.revisions[0].status").value("PENDING_REVIEW"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode entry = mapper.readTree(body).path("data");
+        long entryId = entry.path("id").asLong();
+        long firstRevision = entry.path("revisions").get(0).path("id").asLong();
+
+        mvc.perform(get("/api/web/publications/content").param("type", "MCP")
+                        .with(authentication(auth("owner"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].resourceId").value(entryId));
+        mvc.perform(get("/api/web/publications/content").param("type", "MCP")
+                        .with(authentication(auth("other"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+
+        mvc.perform(post(BASE + "/revisions/" + firstRevision + "/approve")
+                        .with(authentication(auth("ns-admin"))).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(BASE + "/entries/" + entryId + "/revisions").param("submitForReview", "true")
+                        .with(authentication(auth("owner"))).with(csrf())
+                        .contentType("application/json").content("{\"profiles\":" + validProfile().strip() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
+        mvc.perform(get(BASE + "/entries/" + entryId).with(authentication(auth("owner"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.latestRevisionId").value(firstRevision));
+    }
+
+    @Test
     void reviewLifecyclePublishesOnlyThroughApprovalAndKeepsPublishedRevisionImmutable() throws Exception {
         fixture();
         JsonNode entry = createEntryAsOwner("knowledge");

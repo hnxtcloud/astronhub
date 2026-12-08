@@ -1769,8 +1769,9 @@
     "intro": "Manage CLI dependency sources, sign-in methods, and initial roles for external accounts.",
     "dependencySources": {
       "title": "CLI dependency sources",
-      "help": "AstronHub CLI fetches this URL for npm and pnpm. Leave it blank to clear the default.",
+      "help": "AstronHub CLI can discover both default URLs. To clear a URL, leave its field blank and save.",
       "npmRegistry": "Private npm registry URL",
+      "mavenRepository": "Maven repository URL",
       "save": "Save dependency sources"
     },
     "passwordLoginHelp": "When disabled, local accounts cannot sign in with a password again. Existing sessions remain valid until they expire.",
@@ -3315,6 +3316,38 @@
     }
   },
   "publication": {
+    "tabs": {
+      "SKILL": "Skill",
+      "PLUGIN": "Plugin",
+      "SOFTWARE": "App",
+      "MCP": "MCP"
+    },
+    "materialHints": {
+      "SKILL": "Upload a skill package or select a skill folder. Review its namespace and visibility before submitting.",
+      "PLUGIN": "Upload a plugin package or select a plugin folder to detect publishable components.",
+      "SOFTWARE": "Upload an installer to fill in the app, version, and target from its filename. Review the details before publishing."
+    },
+    "softwareMaterial": "Upload an installer",
+    "existingApplication": "An app with this identifier exists: {{name}}",
+    "useExistingApplication": "Publish to this app",
+    "mcp": {
+      "heading": "Publish an MCP server",
+      "manage": "Manage MCP servers",
+      "connection": "Connection configuration source",
+      "url": "Connection URL",
+      "json": "Import server.json",
+      "remote": "Default connection",
+      "urlHint": "Use a Streamable HTTP endpoint. Reference credentials with placeholders like ${TOKEN}.",
+      "jsonHint": "Use a standard server.json containing remotes or packages. Replace credentials with placeholders before uploading.",
+      "jsonInvalid": "Provide a valid server.json with a name and up to 200,000 characters.",
+      "urlInvalid": "Enter a valid HTTP or HTTPS URL. Use placeholders for credentials.",
+      "identityRequired": "Enter a name and an identifier with at least two characters, and select a namespace.",
+      "settings": "Identifier and visibility",
+      "noNamespace": "No active namespaces are available.",
+      "submitted": "Submitted for review. The server will appear in the catalog after approval.",
+      "activeDraft": "This server already has a draft or a revision under review. Continue from the management page.",
+      "unavailable": "You do not have permission to publish a revision of this server."
+    },
     "mine": "My publications",
     "title": "Publish",
     "material": "Provide your content",

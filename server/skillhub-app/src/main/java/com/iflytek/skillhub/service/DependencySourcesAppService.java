@@ -18,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class DependencySourcesAppService {
     private static final String SETTING_KEY = "cli.dependencySources";
     private static final String NPM_REGISTRY = "npmRegistry";
-    private static final String INVALID_REGISTRY = "error.system.dependencySources.invalidNpmRegistry";
+    private static final String MAVEN_REPOSITORY = "mavenRepository";
+    private static final String INVALID_NPM_REGISTRY = "error.system.dependencySources.invalidNpmRegistry";
+    private static final String INVALID_MAVEN_REPOSITORY = "error.system.dependencySources.invalidMavenRepository";
 
     private final SystemSettingRepository settings;
     private final AuditLogService auditLog;
@@ -44,13 +46,17 @@ public class DependencySourcesAppService {
         if (setting.getVersion() != request.version()) {
             throw new DomainConflictException("error.system.settings.version.conflict");
         }
-        String npmRegistry = validateRegistry(request.npmRegistry());
-        if (npmRegistry.equals(readRegistry(setting))) {
-            return toResponse(setting);
+        DependencySourcesSettingsResponse current = toResponse(setting);
+        String npmRegistry = validateRepositoryUrl(request.npmRegistry(), INVALID_NPM_REGISTRY);
+        String mavenRepository = request.mavenRepository() == null
+                ? current.mavenRepository()
+                : validateRepositoryUrl(request.mavenRepository(), INVALID_MAVEN_REPOSITORY);
+        if (npmRegistry.equals(current.npmRegistry()) && mavenRepository.equals(current.mavenRepository())) {
+            return current;
         }
 
         Map<String, Object> previous = setting.getValue();
-        setting.update(Map.of(NPM_REGISTRY, npmRegistry), actorUserId);
+        setting.update(Map.of(NPM_REGISTRY, npmRegistry, MAVEN_REPOSITORY, mavenRepository), actorUserId);
         settings.saveAndFlush(setting);
         auditLog.record(actorUserId, "DEPENDENCY_SOURCES_UPDATE", "SYSTEM_SETTING", setting.getId(),
                 requestIds.current(), context.clientIp(), context.userAgent(),
@@ -64,14 +70,14 @@ public class DependencySourcesAppService {
     }
 
     private static DependencySourcesSettingsResponse toResponse(SystemSetting setting) {
-        return new DependencySourcesSettingsResponse(readRegistry(setting), setting.getVersion());
+        Map<String, Object> value = setting.getValue();
+        return new DependencySourcesSettingsResponse(
+                (String) value.getOrDefault(NPM_REGISTRY, ""),
+                (String) value.getOrDefault(MAVEN_REPOSITORY, ""),
+                setting.getVersion());
     }
 
-    private static String readRegistry(SystemSetting setting) {
-        return (String) setting.getValue().getOrDefault(NPM_REGISTRY, "");
-    }
-
-    private static String validateRegistry(String input) {
+    private static String validateRepositoryUrl(String input, String invalidUrlKey) {
         String value = input.strip();
         if (value.isEmpty()) {
             return value;
@@ -81,12 +87,12 @@ public class DependencySourcesAppService {
         try {
             uri = URI.create(value);
         } catch (IllegalArgumentException invalid) {
-            throw new DomainBadRequestException(INVALID_REGISTRY);
+            throw new DomainBadRequestException(invalidUrlKey);
         }
         if (uri.getHost() == null || uri.getPort() > 65535
                 || (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))
                 || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new DomainBadRequestException(INVALID_REGISTRY);
+            throw new DomainBadRequestException(invalidUrlKey);
         }
         return value;
     }

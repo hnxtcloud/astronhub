@@ -36,7 +36,8 @@ public class DependencySourcesController extends BaseApiController {
     @GetMapping("/api/v1/cli/dependency-sources")
     public ApiResponse<DependencySourcesResponse> discoverDependencySources(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-        return ok("response.success.read", new DependencySourcesResponse(service.current().npmRegistry()));
+        DependencySourcesSettingsResponse sources = service.current();
+        return ok("response.success.read", new DependencySourcesResponse(sources.npmRegistry(), sources.mavenRepository()));
     }
 
     @Operation(summary = "Read dependency source settings")

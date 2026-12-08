@@ -49,6 +49,7 @@ import {
 import type { SoftwareAppAdminSummary, SoftwarePackage, SoftwareRelease } from '@/api/types'
 import { SoftwareUpdateManager, SoftwareUpdateSourceManager } from '@/features/software/software-update-manager'
 import { SoftwarePublisherManager } from '@/features/software/software-publisher-manager'
+import { withBasePath } from '@/shared/lib/base-path'
 
 const ALL_STATUS = '__all__'
 
@@ -102,7 +103,10 @@ export function AdminSoftwarePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t('softwareAdmin.title')}</h1>
-        <Button onClick={() => setCreateAppOpen(true)}>{t('softwareAdmin.createApp')}</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <a className="text-sm font-medium text-primary hover:underline" href={withBasePath('/dashboard/publish?tab=SOFTWARE')}>{t('publication.new')}</a>
+          <Button variant="outline" onClick={() => setCreateAppOpen(true)}>{t('softwareAdmin.createApp')}</Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -312,6 +316,7 @@ function AppReleaseManager(props: {
   const queryClient = useQueryClient()
   const releases = useSoftwareReleases(props.appId)
   const createRelease = useCreateSoftwareRelease()
+  const publishSearch = new URLSearchParams({ tab: 'SOFTWARE', appId: String(props.appId), slug: props.appSlug, name: props.appName })
   const setPackageStatus = useSetPackageStatus()
   const [createReleaseOpen, setCreateReleaseOpen] = useState(false)
   const [uploadTarget, setUploadTarget] = useState<SoftwareRelease | 'new' | null>(null)
@@ -326,11 +331,14 @@ function AppReleaseManager(props: {
 
   return (
     <Card className="space-y-4 p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">
           {t('softwareAdmin.releasesOf', { name: props.appName })}
         </h2>
-        <Button onClick={() => setUploadTarget('new')}>{t('softwareAdmin.uploadPackage')}</Button>
+        <a className="text-sm font-medium text-primary hover:underline" href={withBasePath(`/dashboard/publish?${publishSearch}`)}>
+          {t('publication.update')}
+        </a>
+        <Button variant="outline" onClick={() => setUploadTarget('new')}>{t('softwareAdmin.uploadPackage')}</Button>
           <Button size="sm" variant="outline" onClick={() => setCreateReleaseOpen(true)}>
           {t('softwareAdmin.createRelease')}
         </Button>

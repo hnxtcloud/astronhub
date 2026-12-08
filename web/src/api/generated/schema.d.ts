@@ -3404,7 +3404,7 @@ export interface paths {
         /** List manageable MCP entries or the review queue */
         get: operations["list_9"];
         put?: never;
-        /** Create an MCP entry with its first draft revision and connection templates */
+        /** Create an MCP entry with its first revision and optionally submit it for review */
         post: operations["create_3"];
         delete?: never;
         options?: never;
@@ -3421,7 +3421,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the next draft revision; a published revision stays visible until approval */
+        /** Create the next revision and optionally submit it for review */
         post: operations["createRevision"];
         delete?: never;
         options?: never;
@@ -8681,6 +8681,8 @@ export interface components {
         };
         DependencySourcesUpdateRequest: {
             npmRegistry: string;
+            /** @description Omit to keep the current Maven repository, or send an empty string to clear it */
+            mavenRepository?: string;
             /** Format: int64 */
             version: number;
         };
@@ -8695,6 +8697,7 @@ export interface components {
         };
         DependencySourcesSettingsResponse: {
             npmRegistry: string;
+            mavenRepository: string;
             /** Format: int64 */
             version: number;
         };
@@ -12552,6 +12555,7 @@ export interface components {
         };
         DependencySourcesResponse: {
             npmRegistry: string;
+            mavenRepository: string;
         };
         ApiResponseListAuthProviderResponse: {
             /** Format: int32 */
@@ -19618,7 +19622,9 @@ export interface operations {
     };
     create_3: {
         parameters: {
-            query?: never;
+            query?: {
+                submitForReview?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19642,7 +19648,9 @@ export interface operations {
     };
     createRevision: {
         parameters: {
-            query?: never;
+            query?: {
+                submitForReview?: boolean;
+            };
             header?: never;
             path: {
                 id: number;

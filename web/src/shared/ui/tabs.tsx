@@ -10,6 +10,7 @@ interface TabsProps {
 }
 
 interface TabsContextValue {
+  id: string
   value: string
   setValue: (value: string) => void
 }
@@ -17,6 +18,7 @@ interface TabsContextValue {
 const TabsContext = React.createContext<TabsContextValue | undefined>(undefined)
 
 export function Tabs({ defaultValue, value: controlledValue, children, className, onValueChange }: TabsProps) {
+  const id = React.useId()
   const [internalValue, setInternalValue] = React.useState(defaultValue ?? '')
   const isControlled = controlledValue !== undefined
   const value = isControlled ? controlledValue : internalValue
@@ -29,7 +31,7 @@ export function Tabs({ defaultValue, value: controlledValue, children, className
   }, [isControlled, onValueChange])
 
   return (
-    <TabsContext.Provider value={{ value, setValue: handleValueChange }}>
+    <TabsContext.Provider value={{ id, value, setValue: handleValueChange }}>
       <div className={className}>{children}</div>
     </TabsContext.Provider>
   )
@@ -38,12 +40,27 @@ export function Tabs({ defaultValue, value: controlledValue, children, className
 interface TabsListProps {
   children: React.ReactNode
   className?: string
+  ariaLabel?: string
 }
 
-export function TabsList({ children, className }: TabsListProps) {
+export function TabsList({ children, className, ariaLabel }: TabsListProps) {
+  function moveFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'))
+    const current = tabs.findIndex(tab => tab === event.target)
+    if (current < 0) return
+    event.preventDefault()
+    const offset = event.key === 'ArrowLeft' ? -1 : 1
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (current + offset + tabs.length) % tabs.length
+    tabs[index].focus()
+    tabs[index].click()
+  }
   return (
     <div
       role="tablist"
+      aria-label={ariaLabel}
+      onKeyDown={moveFocus}
       className={cn(
         'inline-flex items-center gap-6 border-b text-sm',
         className
@@ -72,7 +89,10 @@ export function TabsTrigger({ value, children, className, disabled = false }: Ta
     <button
       type="button"
       role="tab"
+      id={`${context.id}-tab-${value}`}
+      aria-controls={`${context.id}-panel-${value}`}
       aria-selected={isActive}
+      tabIndex={isActive ? 0 : -1}
       aria-disabled={disabled}
       disabled={disabled}
       onClick={() => context.setValue(value)}
@@ -102,5 +122,6 @@ export function TabsContent({ value, children, className }: TabsContentProps) {
 
   if (context.value !== value) return null
 
-  return <div role="tabpanel" className={cn('animate-fade-in', className)}>{children}</div>
+  return <div role="tabpanel" id={`${context.id}-panel-${value}`} aria-labelledby={`${context.id}-tab-${value}`}
+    className={cn('animate-fade-in', className)}>{children}</div>
 }

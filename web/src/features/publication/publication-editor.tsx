@@ -13,26 +13,56 @@ import { Textarea } from '@/shared/ui/textarea'
 import { withBasePath } from '@/shared/lib/base-path'
 import { publicationApi, publicationKey, usePublicationTask, usePublicationApps, usePublicationSkillTarget, usePublicationRegistries, type PublicationDraft, type PublicationTask } from './publication-api'
 import { PublicationResults } from './publication-results'
+import { softwarePackagePrefill } from './software-package-prefill'
+import { publicationTab, type PackagePublicationType } from './publication-type'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
-interface EditorProps { taskId?: string; prefill?: PublicationDraft; onTaskChange: (id: string) => void }
+const softwareArchitectures = ['x86_64', 'arm64', 'x86', 'noarch']
+interface EditorProps {
+  type?: PackagePublicationType
+  taskId?: string
+  prefill?: PublicationDraft
+  onTaskChange: (id: string) => void
+}
 
-export function PublicationEditor({ taskId, prefill, onTaskChange }: EditorProps) {
+export function PublicationEditor({ type, taskId, prefill, onTaskChange }: EditorProps) {
   const { t } = useTranslation()
+  const { hasRole, isLoading: authLoading } = useAuth()
+  const canPublishSoftware = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
   const cache = useQueryClient()
   const query = usePublicationTask(taskId)
   const [replacing, setReplacing] = useState(false)
   const stopUpload = useRef(false)
   const activeUploadId = useRef(taskId)
   const uploading = useRef<Promise<PublicationTask> | undefined>(undefined)
-  const remember = (task: PublicationTask) => { activeUploadId.current = task.id; cache.setQueryData(publicationKey(task.id), task); onTaskChange(task.id) }
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const remember = (task: PublicationTask) => {
+    const isNew = activeUploadId.current !== task.id
+    activeUploadId.current = task.id
+    cache.setQueryData(publicationKey(task.id), task)
+    if (isNew && mounted.current) onTaskChange(task.id)
+  }
   const upload = useMutation({ mutationFn: async (file: File) => {
     stopUpload.current = false
     let task = query.data ?? await publicationApi.create()
     remember(task)
     uploading.current = publicationApi.material(task, file, remember, () => stopUpload.current)
     task = await uploading.current
-    if (prefill) task = await publicationApi.save(task.id, task.revision, { ...task.draft, ...prefill })
+    const detected = publicationTab(task.progress.detectedType ?? task.draft.type)
+    const selected = detected === 'MCP' ? undefined : detected ?? type
+    const defaults = selected === 'SOFTWARE' && !task.progress.results.length
+      ? softwarePackagePrefill(file.name, task.draft.format) : {}
+    const matchingPrefill = (!detected || !type || detected === type) ? prefill : undefined
+    const existing = Object.fromEntries(Object.entries(task.draft).filter(([, value]) => value != null))
+    const overrides = Object.fromEntries(Object.entries(matchingPrefill ?? {}).filter(([, value]) => value != null))
+    const draft = { ...defaults, ...existing, ...overrides, ...(selected ? { type: selected } : {}) }
+    if (Object.entries(draft).some(([key, value]) => existing[key] !== value)) {
+      task = await publicationApi.save(task.id, task.revision, draft)
+    }
     return task
   }, onSuccess: value => { remember(value); setReplacing(false) }, onError: () => { if (activeUploadId.current) void cache.invalidateQueries({ queryKey: publicationKey(activeUploadId.current) }) } })
   const [packaging, setPackaging] = useState(false)
@@ -48,6 +78,9 @@ export function PublicationEditor({ taskId, prefill, onTaskChange }: EditorProps
   if (taskId && query.isPending) return <p role="status" className="py-10 text-sm text-muted-foreground">{t('common.loading')}</p>
   if (query.error) return <p role="alert" className="text-destructive">{query.error.message}</p>
   const task = query.data
+  if (type === 'SOFTWARE' && !task && !busy && !canPublishSoftware) return authLoading
+    ? <p role="status" className="py-10 text-sm text-muted-foreground">{t('common.loading')}</p>
+    : <p role="alert" className="rounded-lg border p-5 text-sm text-muted-foreground">{t('publication.softwareRole')}</p>
   const canReplace = !task || (['DRAFT', 'FAILED', 'WAITING'].includes(task.status)
     && ((!task.progress.results.length && (!task.materialReady || task.progress.phase === 'MATERIAL'))
       || (['SOFTWARE', 'PLUGIN'].includes(task.draft.type ?? '') && (['FAILED', 'WAITING'].includes(task.status) || !task.materialReady || task.progress.phase === 'MATERIAL'))))
@@ -66,13 +99,14 @@ export function PublicationEditor({ taskId, prefill, onTaskChange }: EditorProps
     {canReplace && (!task?.materialReady || replacing) && <section className="rounded-xl border border-dashed p-6 sm:p-8"
       onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!busy && event.dataTransfer.files[0]) upload.mutate(event.dataTransfer.files[0]) }}>
       <Upload className="mb-3 h-6 w-6 text-muted-foreground" aria-hidden="true" />
-      <label className="block text-base font-semibold" htmlFor="publication-file">{t('publication.material')}</label>
-      <p className="mb-5 mt-2 text-sm leading-6 text-muted-foreground">{t('publication.materialHint')}</p>
+      <label className="block text-base font-semibold" htmlFor="publication-file">{t(type === 'SOFTWARE' ? 'publication.softwareMaterial' : 'publication.material')}</label>
+      <p className="mb-5 mt-2 text-sm leading-6 text-muted-foreground">{t(type ? `publication.materialHints.${type}` : 'publication.materialHint')}</p>
       <input id="publication-file" type="file" disabled={busy} className="block w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-2 file:text-foreground"
         onChange={event => { const file = event.target.files?.[0]; if (file) upload.mutate(file); event.target.value = '' }} />
       <input type="file" multiple hidden ref={node => { directory.current = node; node?.setAttribute('webkitdirectory', '') }}
         onChange={event => { void pickFolder(Array.from(event.target.files ?? [])); event.target.value = '' }} />
-      <Button type="button" variant="ghost" size="sm" className="mt-3" disabled={busy} onClick={() => directory.current?.click()}>{t('publication.chooseFolder')}</Button>
+      {type !== 'SOFTWARE' && <Button type="button" variant="ghost" size="sm" className="mt-3" disabled={busy}
+        onClick={() => directory.current?.click()}>{t('publication.chooseFolder')}</Button>}
       {busy && <p role="status" className="mt-3 text-sm text-muted-foreground">{t('publication.uploading')}</p>}
       {task?.progress.materialUpload && <p role="status" className="mt-2 text-sm text-muted-foreground">{Math.floor((task.progress.materialUpload.uploadedBytes ?? 0) * 100 / (task.progress.materialUpload.totalBytes || 1))}%</p>}
       {upload.isPending && <Button variant="ghost" className="mt-2" onClick={() => void cancelUpload()}>{t('publication.cancel')}</Button>}
@@ -80,7 +114,8 @@ export function PublicationEditor({ taskId, prefill, onTaskChange }: EditorProps
     {(upload.error || folderError) && <p role="alert" className="text-sm text-destructive">{upload.error?.message ?? folderError}</p>}
     {canReplace && task?.materialReady && !replacing && <Button variant="ghost" size="sm" onClick={() => setReplacing(true)}>{t('publication.replaceMaterial')}</Button>}
     {task && !upload.isPending && (task.materialReady || ['COMPLETE', 'CANCELLED'].includes(task.status)) && <PublicationForm key={task.id} task={task} />}
-    {!task?.materialReady && !busy && !['COMPLETE', 'CANCELLED'].includes(task?.status ?? '') && <p className="text-sm text-muted-foreground">{t('publication.incompleteUpload')}</p>}
+    {task && !task.materialReady && !busy && !['COMPLETE', 'CANCELLED'].includes(task.status) &&
+      <p className="text-sm text-muted-foreground">{t('publication.incompleteUpload')}</p>}
   </div>
 }
 
@@ -106,7 +141,8 @@ function PublicationForm({ task }: { task: PublicationTask }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const running = useRef<Promise<void> | undefined>(undefined)
   const canPublishSoftware = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
-  const apps = usePublicationApps(draft.type === 'SOFTWARE' && canPublishSoftware, appSearch)
+  const apps = usePublicationApps(draft.type === 'SOFTWARE' && canPublishSoftware, appSearch || draft.slug || '')
+  const matchedApp = !draft.appId && apps.data?.items.find(app => app.slug === draft.slug)
   const projects = usePluginProjects(0, false, draft.type === 'PLUGIN')
   const target = usePublicationSkillTarget(draft.namespace, draft.slug, draft.type === 'SKILL')
   const hasPi = task.progress.preview?.candidates.some(candidate => candidate.runtime === 'pi') ?? false
@@ -141,7 +177,7 @@ function PublicationForm({ task }: { task: PublicationTask }) {
   async function flush() {
     return localDraft ? save.mutateAsync({ revision: baseRevision.current, draft: localDraft }) : current.current
   }
-  async function advance(start: PublicationTask) {
+  async function advance(start: PublicationTask, inspectionDelay = 1000) {
     setBusy(true)
     let next = start
     try {
@@ -149,7 +185,9 @@ function PublicationForm({ task }: { task: PublicationTask }) {
         next = await publicationApi.command(next, 'execute'); update(next)
         if (next.status === 'RUNNING') continue
         if (next.status === 'WAITING' && next.progress.phase === 'INSPECTING') {
-          timer.current = setTimeout(() => { if (!stop.current) running.current = advance(current.current) }, 5000)
+          timer.current = setTimeout(() => {
+            if (!stop.current) running.current = advance(current.current, Math.min(inspectionDelay * 2, 5000))
+          }, inspectionDelay)
         }
         break
       }
@@ -191,8 +229,8 @@ function PublicationForm({ task }: { task: PublicationTask }) {
       && (!target.data || draft.targetSkillId === target.data.resourceId)
     : draft.type === 'PLUGIN' ? !!draft.namespace && !!draft.selections?.length
       && draft.selections.every(selection => !!selection.projectId || !!selection.slug?.trim())
-    : draft.type === 'SOFTWARE' ? canPublishSoftware && !!draft.name?.trim() && !!draft.slug?.trim()
-      && !!draft.version?.trim() && !!draft.format && !!draft.targetOs && !!draft.targetArch
+    : draft.type === 'SOFTWARE' ? canPublishSoftware && !matchedApp && !!draft.name?.trim() && !!draft.slug?.trim()
+      && !!draft.version?.trim() && !!draft.format && !!draft.targetOs && softwareArchitectures.includes(draft.targetArch ?? '')
     : false
   return <div className="space-y-6" aria-busy={busy || save.isPending}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
@@ -200,7 +238,7 @@ function PublicationForm({ task }: { task: PublicationTask }) {
       <span role="status" className="text-sm text-muted-foreground">{save.isPending || localDraft ? t('publication.saving') : t('publication.saved')}</span>
     </div>
     <h2 className="text-lg font-semibold">{t('publication.review')}</h2>
-    {!task.progress.results.length && (task.progress.detectedType === 'UNKNOWN' || task.draft.type === 'UNKNOWN') && <label className="block space-y-2 text-sm"><span className="font-medium">{t('publication.type')}</span>
+    {!task.progress.results.length && (!draft.type || draft.type === 'UNKNOWN') && <label className="block space-y-2 text-sm"><span className="font-medium">{t('publication.type')}</span>
       <select className={selectClass} value={draft.type ?? 'UNKNOWN'} disabled={locked} onChange={event => change({ type: event.target.value,
         format: task.fileName?.toLowerCase().endsWith('.zip') ? 'zip' : draft.format })}>
         <option value="UNKNOWN">{t('publication.select')}</option>{['SKILL', 'PLUGIN', 'SOFTWARE'].map(type => <option key={type} value={type}>{t(`publication.types.${type}`)}</option>)}
@@ -221,20 +259,43 @@ function PublicationForm({ task }: { task: PublicationTask }) {
     {target.error && <p role="alert" className="text-sm text-destructive">{target.error.message}</p>}
     {draft.type === 'SOFTWARE' && <>
       {!canPublishSoftware ? <p role="alert" className="text-sm text-destructive">{t('publication.softwareRole')}</p> : <>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block space-y-2 text-sm"><span className="font-medium">{t('publication.findApplication')}</span><Input value={appSearch} disabled={locked} onChange={event => setAppSearch(event.target.value)} /></label>
-          <label className="block space-y-2 text-sm"><span className="font-medium">{t('publication.application')}</span><select className={selectClass} value={draft.appId ?? ''} disabled={locked}
-            onChange={event => { const app = apps.data?.items.find(item => item.id === Number(event.target.value)); change(app ? { appId: app.id, slug: app.slug, name: app.name } : { appId: undefined, slug: '', name: '' }) }}>
-            <option value="">{t('publication.newApplication')}</option>{apps.data?.items.map(app => <option key={app.id} value={app.id}>{app.name} ({app.slug})</option>)}
-            {draft.appId && !apps.data?.items.some(app => app.id === draft.appId) && <option value={draft.appId}>{draft.name || draft.slug}</option>}
-          </select></label>
-        </div>
+        {matchedApp && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3">
+          <p className="text-sm">{t('publication.existingApplication', { name: matchedApp.name })}</p>
+          <Button type="button" variant="outline" size="sm" disabled={locked}
+            onClick={() => change({ appId: matchedApp.id, slug: matchedApp.slug, name: matchedApp.name })}>
+            {t('publication.useExistingApplication')}
+          </Button>
+        </div>}
+        <details open={draft.appId ? true : undefined}>
+          <summary className="cursor-pointer text-sm font-medium">{t('publication.findApplication')}</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <label className="block space-y-2 text-sm">
+              <span className="font-medium">{t('publication.findApplication')}</span>
+              <Input value={appSearch} disabled={locked} onChange={event => setAppSearch(event.target.value)} />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="font-medium">{t('publication.application')}</span>
+              <select className={selectClass} value={draft.appId ?? ''} disabled={locked} onChange={event => {
+                const app = apps.data?.items.find(item => item.id === Number(event.target.value))
+                const defaults = softwarePackagePrefill(task.fileName, draft.format)
+                change(app ? { appId: app.id, slug: app.slug, name: app.name }
+                  : { appId: undefined, slug: defaults.slug ?? '', name: defaults.name ?? '' })
+              }}>
+                <option value="">{t('publication.newApplication')}</option>
+                {apps.data?.items.map(app => <option key={app.id} value={app.id}>{app.name} ({app.slug})</option>)}
+                {draft.appId && !apps.data?.items.some(app => app.id === draft.appId) &&
+                  <option value={draft.appId}>{draft.name || draft.slug}</option>}
+              </select>
+            </label>
+          </div>
+        </details>
         {apps.error && <p role="alert" className="text-sm text-destructive">{apps.error.message}</p>}
-        <div className="grid gap-4 sm:grid-cols-2">{field('name', !!draft.appId && !!draft.name)}{field('slug', !!draft.appId)}{field('version')}
+        <div className="grid gap-4 sm:grid-cols-2">{field('name', !!draft.appId && !!draft.name)}{field('version')}
           {select('format', ['zip', 'msi', 'exe', 'deb', 'rpm', 'dmg', 'tar_gz', 'tar_xz'])}
-          {select('targetOs', ['windows', 'linux', 'macos'])}{select('targetArch', ['x86_64', 'arm64', 'x86', 'universal'])}
+          {select('targetOs', ['windows', 'linux', 'macos'])}{select('targetArch', softwareArchitectures)}
         </div>
-        <details><summary className="cursor-pointer text-sm font-medium">{t('publication.optional')}</summary><div className="mt-4 space-y-4">{field('description')}{field('targetDistro')}
+        <details open={!draft.slug || task.progress.phase === 'METADATA_REQUIRED' ? true : undefined}>
+          <summary className="cursor-pointer text-sm font-medium">{t('publication.optional')}</summary><div className="mt-4 space-y-4">{field('slug', !!draft.appId)}{field('description')}{field('targetDistro')}
           <label className="block space-y-2 text-sm"><span>{t('softwareAdmin.rawVersionFields')}</span><Textarea value={draft.rawVersionFields ?? ''} disabled={locked} onChange={event => change({ rawVersionFields: event.target.value })} /></label>
         </div></details>
       </>}

@@ -4,7 +4,7 @@ import { registryUrl } from './config'
 
 const configurationHelp = 'Set the AstronHub site with astronhub config fetch --registry <AstronHub URL>, or pass --registry <npm URL> to install'
 
-export async function fetchDependencySources(site?: string): Promise<{ npmRegistry: string }> {
+export async function fetchDependencySources(site?: string): Promise<{ npmRegistry: string; mavenRepository: string }> {
   if (!site) {
     throw new CliError('Configure the AstronHub site first', EXIT.usage, { next: configurationHelp })
   }
@@ -35,7 +35,12 @@ export async function fetchDependencySources(site?: string): Promise<{ npmRegist
     if (typeof data !== 'object' || data === null || !('npmRegistry' in data) || typeof data.npmRegistry !== 'string') {
       throw new Error()
     }
-    return { npmRegistry: data.npmRegistry === '' ? '' : registryUrl(data.npmRegistry) }
+    const mavenRepository = 'mavenRepository' in data ? data.mavenRepository : ''
+    if (typeof mavenRepository !== 'string') throw new Error()
+    return {
+      npmRegistry: data.npmRegistry === '' ? '' : registryUrl(data.npmRegistry),
+      mavenRepository: mavenRepository === '' ? '' : registryUrl(mavenRepository)
+    }
   } catch {
     throw new CliError('AstronHub returned invalid dependency source settings', EXIT.usage, { next: configurationHelp })
   }

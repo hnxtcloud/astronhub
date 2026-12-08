@@ -20,10 +20,10 @@
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /entries?page&size&pendingReview` | 管理列表;`pendingReview=true` 需审核身份 |
-| `POST /entries` | 创建条目+首个修订(可选 `serverJson` 导入) |
+| `POST /entries` | 创建条目及首个修订（可选 `serverJson` 导入）。传入 `submitForReview=true` 时同时提交审核。 |
 | `GET /entries/{id}` | 条目详情(含修订历史与权限标记) |
 | `PATCH /entries/{id}` | 更新 displayName/summary |
-| `POST /entries/{id}/revisions` | 新建草稿修订(profiles 和/或 serverJson) |
+| `POST /entries/{id}/revisions` | 创建修订（profiles 和/或 serverJson）。传入 `submitForReview=true` 时同时提交审核。 |
 | `GET /revisions/{id}` / `PUT /revisions/{id}` / `DELETE /revisions/{id}` | 修订读/改/删(改删仅 DRAFT) |
 | `POST /revisions/{id}/submit` / `withdraw` | 提交审核 / 撤回 |
 | `POST /revisions/{id}/approve` / `reject` | 审核通过(重指 latestRevisionId)/ 驳回(notes 必填) |
@@ -32,6 +32,7 @@
 
 路由在 `RouteSecurityPolicyRegistry` 注册为 authenticated 且 SESSION_ONLY
 (仅会话 Cookie,禁 API token),与 plugin-management 一致。
+创建并提交在同一事务中完成，提交校验失败时会回滚创建操作。省略 `submitForReview` 时创建草稿。
 
 ## 权限矩阵
 
@@ -68,6 +69,8 @@
 
 ## 前端
 
+- 发布中心 `/dashboard/publish?tab=MCP` 可输入 Streamable HTTP 地址或导入
+  `server.json`，核对名称和命名空间后一次提交审核。管理页的「发布新版本」会预选现有条目。
 - 管理页 `/dashboard/mcp-servers`(requireAuth,侧边栏「MCP 服务」):
   创建表单(namespace/slug/visibility/server.json 粘贴或上传)、条目列表、
   修订面板(模板编辑器 + `buildMcpClientConfiguration` 实时预览)、

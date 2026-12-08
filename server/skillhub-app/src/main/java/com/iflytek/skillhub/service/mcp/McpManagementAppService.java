@@ -46,7 +46,8 @@ public class McpManagementAppService {
     }
 
     @Transactional
-    public McpEntryView createEntry(McpEntryCreateRequest request, McpActor actor, AuditRequestContext context) {
+    public McpEntryView createEntry(McpEntryCreateRequest request, boolean submitForReview,
+                                   McpActor actor, AuditRequestContext context) {
         ServerJsonImportParser.ServerJsonImport imported =
                 request.serverJson() == null ? null : parser.parse(request.serverJson());
         List<McpProfileTemplate> templates = imported == null
@@ -60,6 +61,9 @@ public class McpManagementAppService {
                 request.namespaceId(), request.slug(), request.displayName(), summary, request.visibility(),
                 templates, sourceKind, imported == null ? null : imported.snapshotJson(), actor);
         record("mcp.entry.create", entry.getId(), "MCP_ENTRY", actor, context, "{}");
+        McpEntryView detail = queries.detail(entry.getId(), actor);
+        if (!submitForReview) return detail;
+        submitAndAudit(detail.revisions().getFirst().id(), actor, context);
         return queries.detail(entry.getId(), actor);
     }
 
@@ -72,8 +76,8 @@ public class McpManagementAppService {
     }
 
     @Transactional
-    public McpRevisionView createRevision(Long entryId, McpRevisionCreateRequest request, McpActor actor,
-                                          AuditRequestContext context) {
+    public McpRevisionView createRevision(Long entryId, McpRevisionCreateRequest request, boolean submitForReview,
+                                          McpActor actor, AuditRequestContext context) {
         ServerJsonImportParser.ServerJsonImport imported =
                 request.serverJson() == null ? null : parser.parse(request.serverJson());
         List<McpProfileTemplate> templates = imported == null
@@ -85,6 +89,7 @@ public class McpManagementAppService {
         var revision = workflow.createDraftRevision(entryId, request.description(), templates, sourceKind,
                 imported == null ? null : imported.snapshotJson(), request.localCuration(), actor);
         record("mcp.revision.create", revision.getId(), "MCP_REVISION", actor, context, "{}");
+        if (submitForReview) submitAndAudit(revision.getId(), actor, context);
         return queries.revision(revision.getId(), actor);
     }
 
@@ -106,9 +111,13 @@ public class McpManagementAppService {
 
     @Transactional
     public McpRevisionView submit(Long revisionId, McpActor actor, AuditRequestContext context) {
-        var revision = workflow.submitRevision(revisionId, actor);
-        record("mcp.revision.submit", revisionId, "MCP_REVISION", actor, context, "{}");
+        submitAndAudit(revisionId, actor, context);
         return queries.revision(revisionId, actor);
+    }
+
+    private void submitAndAudit(Long revisionId, McpActor actor, AuditRequestContext context) {
+        workflow.submitRevision(revisionId, actor);
+        record("mcp.revision.submit", revisionId, "MCP_REVISION", actor, context, "{}");
     }
 
     @Transactional

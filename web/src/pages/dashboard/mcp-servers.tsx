@@ -4,7 +4,7 @@ import { buildMcpClientConfiguration } from '@/features/mcp/connection-configura
 import { useAuth } from '@/features/auth/use-auth'
 import { useCreateMcpEntry, useMcpCommand, useMcpEntries, useMcpEntry, useMcpNamespaces,
   type McpEntry, type McpEntryInput, type McpProfile } from '@/features/mcp/mcp-management-api'
-import { Button } from '@/shared/ui/button'
+import { Button, buttonVariants } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { Pagination } from '@/shared/components/pagination'
@@ -113,8 +113,12 @@ export function McpManagementPage() {
       serverJson: serverJson || undefined })
   }
   return <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6">
-    <header><h1 className="text-2xl font-semibold">{t('mcpManagement.title')}</h1>
-      <p className="mt-2 text-sm text-muted-foreground"><a className="text-primary hover:underline" href={withBasePath('/mcp-servers')}>{t('mcpManagement.catalog')}</a></p></header>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-2xl font-semibold">{t('mcpManagement.title')}</h1>
+        <p className="mt-2 text-sm text-muted-foreground"><a className="text-primary hover:underline" href={withBasePath('/mcp-servers')}>{t('mcpManagement.catalog')}</a></p>
+      </div>
+      <a className={buttonVariants()} href={withBasePath('/dashboard/publish?tab=MCP')}>{t('publication.new')}</a>
+    </header>
     <details className="rounded-lg border p-4">
       <summary className="cursor-pointer font-medium">{t('mcpManagement.createEntry')}</summary>
       <form onSubmit={createEntry} className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -196,6 +200,8 @@ function McpEntryEditor({ entry, direct }: { entry: McpEntry; direct: boolean })
         {entry.hidden && <> · {t('mcpManagement.hidden')}</>}</p></header>
     {entry.canGovern && <McpGovernancePanel entryId={entry.id} />}
     {entry.canManage && <>
+      {canStartDraft && <a className={buttonVariants({ size: 'sm' })}
+        href={withBasePath(`/dashboard/publish?tab=MCP&entryId=${entry.id}`)}>{t('publication.update')}</a>}
       <details><summary className="cursor-pointer text-sm font-medium">{t('mcpManagement.editEntry')}</summary>
         <form className="mt-3 space-y-3" onSubmit={e => { e.preventDefault(); command.mutate({ path: `/entries/${entry.id}`, method: 'PATCH', body: { displayName: name, summary } }) }}>
           <label className="block space-y-1 text-sm">{t('mcpManagement.displayName')}<Input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>

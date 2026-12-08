@@ -91,6 +91,7 @@ class SystemAuthSettingsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.npmRegistry").value("http://npm.internal/repository/npm/"))
+                .andExpect(jsonPath("$.data.mavenRepository").value(""))
                 .andExpect(jsonPath("$.data.version").doesNotExist());
     }
 
@@ -99,7 +100,8 @@ class SystemAuthSettingsControllerTest {
     void savingDependencySourcesRequiresSuperAdminAndCsrf() throws Exception {
         String path = "/api/v1/admin/system-config/dependency-sources";
         String body = """
-                {"npmRegistry":"http://npm.internal/repository/npm/","version":0}
+                {"npmRegistry":"http://npm.internal/repository/npm/",
+                 "mavenRepository":"http://maven.internal/repository/maven-public/","version":0}
                 """;
         settings.saveAndFlush(new SystemSetting("cli.dependencySources", Map.of()));
 
@@ -116,13 +118,15 @@ class SystemAuthSettingsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value(1));
         mockMvc.perform(get("/api/v1/cli/dependency-sources"))
-                .andExpect(jsonPath("$.data.npmRegistry").value("http://npm.internal/repository/npm/"));
+                .andExpect(jsonPath("$.data.npmRegistry").value("http://npm.internal/repository/npm/"))
+                .andExpect(jsonPath("$.data.mavenRepository").value("http://maven.internal/repository/maven-public/"));
         mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
                         .contentType("application/json").content("""
                                 {"npmRegistry":"","version":1}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.npmRegistry").value(""));
+                .andExpect(jsonPath("$.data.npmRegistry").value(""))
+                .andExpect(jsonPath("$.data.mavenRepository").value("http://maven.internal/repository/maven-public/"));
         mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
                         .contentType("application/json").content(body))
                 .andExpect(status().isConflict());
@@ -131,6 +135,18 @@ class SystemAuthSettingsControllerTest {
                                 {"npmRegistry":"https://name:password@npm.internal","version":2}
                                 """))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("""
+                                {"npmRegistry":"","mavenRepository":"https://name:password@maven.internal","version":2}
+                                """))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("""
+                                {"npmRegistry":"","mavenRepository":"","version":2}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mavenRepository").value(""))
+                .andExpect(jsonPath("$.data.version").value(3));
     }
 
     private UsernamePasswordAuthenticationToken auth(String role) {

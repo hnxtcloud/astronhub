@@ -113,16 +113,18 @@ describe('AstronHub CLI', () => {
   test('fetch saves the chosen site and installs use its current default unless overridden', async () => {
     const fixture = await temporaryProject()
     let npmRegistry = 'https://npm.example.test/private/'
+    const mavenRepository = 'https://maven.example.test/repository/public/'
+    let legacyResponse = false
     const requests: Array<{ path: string; authorization: string | null }> = []
     const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
       requests.push({ path: new URL(request.url).pathname, authorization: request.headers.get('authorization') })
-      return Response.json({ code: 0, data: { npmRegistry } })
+      return Response.json({ code: 0, data: legacyResponse ? { npmRegistry } : { npmRegistry, mavenRepository } })
     } })
     cleanup.push(() => site.stop(true))
     const base = new URL('intranet/', site.url).href
     const fetched = await run(['config', 'fetch', '--registry', base, '--json'], fixture, { ASTRONHUB_TOKEN: 'test-token' })
     expect(fetched.code).toBe(0)
-    expect(JSON.parse(fetched.stdout)).toMatchObject({ skillRegistry: base, npmRegistry })
+    expect(JSON.parse(fetched.stdout)).toMatchObject({ skillRegistry: base, npmRegistry, mavenRepository })
 
     npmRegistry = 'https://npm2.example.test/private/'
     const install = ['install', 'axios', '--dry-run', '--json']
@@ -146,6 +148,11 @@ describe('AstronHub CLI', () => {
     expect(JSON.parse((await run(install, fixture, { ASTRONHUB_NPM_REGISTRY: environment })).stdout).registry).toBe(environment)
     expect(JSON.parse((await run([...install, '--registry', explicit], fixture, { ASTRONHUB_NPM_REGISTRY: environment })).stdout).registry).toBe(explicit)
     expect(requests).toHaveLength(3)
+
+    legacyResponse = true
+    const legacy = await run(['config', 'fetch', '--json'], fixture)
+    expect(legacy.code).toBe(0)
+    expect(JSON.parse(legacy.stdout)).toMatchObject({ mavenRepository: '' })
   }, 60_000)
 
   test('an old server or an invalid discovery response never becomes the saved site', async () => {

@@ -42,7 +42,7 @@
 |------|------|------|
 | 我的技能 | `/dashboard/skills` | 我发布的技能 + 统一生命周期状态 |
 | 我的技能套件 | `/dashboard/suites` | 创建和管理我维护的技能套件 |
-| 发布技能 | `/dashboard/publish` | zip 上传 + 预览 + 提交审核 |
+| 发布中心 | `/dashboard/publish` | 技能、插件、应用和 MCP 标签页。应用上传后从文件名预填版本和安装目标，MCP 支持连接地址和 `server.json` 一次提交审核。 |
 | 我的收藏 | `/dashboard/stars` | 收藏列表 |
 | Token 管理 | `/dashboard/tokens` | 创建/查看/吊销 |
 | 我的命名空间 | `/dashboard/namespaces` | 参与的命名空间 |

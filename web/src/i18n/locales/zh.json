@@ -1768,8 +1768,9 @@
     "intro": "管理 CLI 依赖源、登录方式和外部账号的初始角色授权。",
     "dependencySources": {
       "title": "CLI 依赖源",
-      "help": "AstronHub CLI 会自动读取此地址供 npm 和 pnpm 使用。留空可清除默认源。",
+      "help": "AstronHub CLI 可以读取这两个默认地址。清除某个地址时，将对应字段留空并保存。",
       "npmRegistry": "npm 私服地址",
+      "mavenRepository": "Maven 仓库地址",
       "save": "保存依赖源"
     },
     "passwordLoginHelp": "关闭后，所有本地账号都不能再用密码重新登录。已有会话按原有效期继续使用。",
@@ -3236,6 +3237,38 @@
     }
   },
   "publication": {
+    "tabs": {
+      "SKILL": "技能",
+      "PLUGIN": "插件",
+      "SOFTWARE": "应用",
+      "MCP": "MCP"
+    },
+    "materialHints": {
+      "SKILL": "上传技能包或选择技能文件夹。提交前可核对命名空间和可见范围。",
+      "PLUGIN": "上传插件包或选择插件文件夹。系统会识别其中可发布的组件。",
+      "SOFTWARE": "从文件名预填应用、版本和安装目标。上传后核对，再提交发布。"
+    },
+    "softwareMaterial": "上传应用安装包",
+    "existingApplication": "找到同标识的应用：{{name}}",
+    "useExistingApplication": "发布到此应用",
+    "mcp": {
+      "heading": "发布 MCP 服务",
+      "manage": "管理 MCP 服务",
+      "connection": "连接配置来源",
+      "url": "连接地址",
+      "json": "导入 server.json",
+      "remote": "默认连接",
+      "urlHint": "支持 Streamable HTTP。请用 ${TOKEN} 这样的占位符引用凭据。",
+      "jsonHint": "支持含 remotes 或 packages 的标准 server.json。请在上传前将凭据替换为占位符。",
+      "jsonInvalid": "请提供有效的 server.json，包含 name，且长度不超过 200,000 个字符。",
+      "urlInvalid": "请输入有效的 HTTP 或 HTTPS 地址。凭据请使用占位符。",
+      "identityRequired": "请填写名称和至少两个字符的标识，并选择命名空间。",
+      "settings": "标识与可见范围",
+      "noNamespace": "当前没有可用的命名空间。",
+      "submitted": "已提交审核。审核通过后，服务会出现在目录中。",
+      "activeDraft": "该服务已有草稿或待审核修订。可在管理页继续处理。",
+      "unavailable": "你没有发布此服务修订的权限。"
+    },
     "mine": "我的发布",
     "title": "发布",
     "material": "提供发布材料",

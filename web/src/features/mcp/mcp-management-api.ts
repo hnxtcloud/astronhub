@@ -1,6 +1,6 @@
-import { fetchJson, getCsrfHeaders, namespaceApi } from '@/api/client'
+import { ensureCsrfHeaders, fetchJson, getCsrfHeaders, namespaceApi } from '@/api/client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { components } from '@/api/generated/schema'
+import type { components, paths } from '@/api/generated/schema'
 
 // Springdoc marks response fields optional; strengthen the fields always populated by the query.
 type RequiredGenerated<T, Optional extends keyof T = never> = Required<Omit<T, Optional>> & Pick<T, Optional>
@@ -37,6 +37,36 @@ export function useMcpEntry(id: number | null) {
 }
 export function useMcpNamespaces() {
   return useQuery({ queryKey: ['mcp-management', 'namespaces'], queryFn: namespaceApi.listMine })
+}
+
+type McpRevisionInput = components['schemas']['McpRevisionCreateRequest']
+type McpSubmission = { entry: McpEntryInput } | { entryId: number; revision: McpRevisionInput }
+const submitQuery = { submitForReview: true } satisfies NonNullable<
+  paths['/api/v1/mcp-management/entries']['post']['parameters']['query']>
+const submitSearch = new URLSearchParams({ submitForReview: String(submitQuery.submitForReview) })
+
+export function useSubmitMcpPublication() {
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: async (submission: McpSubmission) => {
+      const headers = await ensureCsrfHeaders({ 'Content-Type': 'application/json' })
+      const options = { method: 'POST', headers }
+      if ('entry' in submission) {
+        const entry = await fetchJson<McpEntry>(`${base}/entries?${submitSearch}`, {
+          ...options, body: JSON.stringify(submission.entry),
+        })
+        return entry.id
+      }
+      await fetchJson<McpRevision>(`${base}/entries/${submission.entryId}/revisions?${submitSearch}`, {
+        ...options, body: JSON.stringify(submission.revision),
+      })
+      return submission.entryId
+    },
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: ['mcp-management'] })
+      void queries.invalidateQueries({ queryKey: ['publications', 'content'] })
+    },
+  })
 }
 export function useCreateMcpEntry(onCreated: (id: number) => void) {
   const queries = useQueryClient()

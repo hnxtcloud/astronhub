@@ -67,7 +67,7 @@ public class PublicationTaskAppService {
         return new PageResponse<>(result.map(this::view).getContent(), result.getTotalElements(), result.getNumber(), 20);
     }
     public PageResponse<com.iflytek.skillhub.dto.publication.PublicationContentView> content(PlatformPrincipal principal, String type, int page) {
-        if (type != null && !Set.of("ALL", "SKILL", "PLUGIN", "SOFTWARE").contains(type)) throw new DomainBadRequestException("error.publication.type");
+        if (type != null && !Set.of("ALL", "SKILL", "PLUGIN", "SOFTWARE", "MCP").contains(type)) throw new DomainBadRequestException("error.publication.type");
         return contents.list(actor(principal), type, page);
     }
     public com.iflytek.skillhub.dto.publication.PublicationContentView skillTarget(String owner, String namespace, String slug) {
