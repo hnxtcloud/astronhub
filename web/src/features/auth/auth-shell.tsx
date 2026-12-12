@@ -1,7 +1,7 @@
 import type React from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Layers } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { BrandMark } from '@/shared/components/brand-mark'
+import { MarketBanner } from '@/shared/components/market-banner'
 import { withBasePath } from '@/shared/lib/base-path'
 import { cn } from '@/shared/lib/utils'
 
@@ -18,13 +18,13 @@ export function AuthShell({ children, className }: AuthShellProps) {
     <section className={cn('relative w-full', className)}>
       <a
         href={withBasePath('/')}
-        className="absolute left-5 top-5 z-20 inline-flex items-center gap-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 xl:hidden"
+        className="absolute left-5 top-5 z-20 inline-flex items-center gap-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:hidden"
       >
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         {t('authShell.backHome')}
       </a>
       <div className="grid min-h-svh w-full bg-background xl:grid-cols-[53fr_47fr]">
-        <aside className="sticky top-0 hidden h-svh overflow-hidden border-r border-slate-200 bg-slate-50/60 text-zinc-950 dark:border-slate-800 dark:bg-slate-950 dark:text-zinc-50 xl:block">
+        <aside className="sticky top-0 hidden h-svh overflow-hidden border-r market-hero text-foreground xl:block">
           <a
             href={withBasePath('/')}
             className="absolute left-12 top-10 z-20 inline-flex items-center gap-2 text-sm font-medium text-zinc-700 transition-colors hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current dark:text-zinc-300 dark:hover:text-white 2xl:left-16"
@@ -33,22 +33,16 @@ export function AuthShell({ children, className }: AuthShellProps) {
             {t('authShell.backHome')}
           </a>
 
-          <div className="relative z-10 px-12 pt-28 2xl:px-16">
-            <div className="flex items-center gap-3">
-              <BrandMark className="h-8 w-8" alt="" />
-              <span className="text-lg font-semibold tracking-tight">SkillHub</span>
+          <div className="relative z-10 space-y-4 px-12 pt-[20vh] 2xl:px-16">
+            <div className="flex items-center gap-2 text-lg font-semibold">
+              <Layers aria-hidden className="h-7 w-7 text-[var(--xt-brand)]"/>星枢 AstronHub
             </div>
-            <h2 className="mt-7 text-[clamp(4.5rem,6.5vw,6rem)] font-black leading-none tracking-[-0.04em]">SkillHub</h2>
-            <p className="mt-5 max-w-[420px] whitespace-pre-line text-2xl font-semibold leading-snug tracking-tight">{t('authShell.heroTitle')}</p>
-            <p className="mt-4 max-w-[350px] whitespace-pre-line text-sm leading-6 text-zinc-600 dark:text-zinc-400">{t('authShell.heroSubtitle')}</p>
+            <h2 className="text-4xl font-semibold">{t('market.title')}</h2>
+            <p className="max-w-lg text-base text-muted-foreground">{t('catalog.description')}</p>
           </div>
-
-          <div className="pointer-events-none absolute bottom-[3%] -right-[3%] h-[60%] w-[78%]" aria-hidden="true">
-            <img src={withBasePath('/login-skill-art-light.png')} alt="" width="1484" height="1060" className="h-full w-full object-contain dark:hidden" />
-            <img src={withBasePath('/login-skill-art-dark.png')} alt="" width="1484" height="1060" className="hidden h-full w-full object-contain dark:block" />
+          <div className="absolute inset-x-0 bottom-[8%] h-[40%] [&>svg]:w-full">
+            <MarketBanner/>
           </div>
-
-          <p className="absolute bottom-9 left-12 z-10 whitespace-pre-line text-[10px] font-medium uppercase leading-4 tracking-[0.28em] text-slate-500 dark:text-slate-400 2xl:left-16">{t('authShell.shortTagline')}</p>
         </aside>
 
         <div className="flex min-h-svh items-start justify-center px-5 pb-8 pt-20 sm:px-10 xl:px-12 xl:py-24">

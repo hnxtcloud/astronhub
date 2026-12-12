@@ -40,7 +40,7 @@ export function SuitesPage() {
           <div className="mb-2 inline-flex items-center gap-2 text-sm font-medium text-primary">
             <Boxes className="h-4 w-4" /> {t('suite.listTitle')}
           </div>
-          <h1 className="text-4xl font-bold">{t('suite.listTitle')}</h1>
+          <h1 className="text-xl font-semibold">{t('suite.listTitle')}</h1>
           <p className="mt-2 text-muted-foreground">{t('suite.listDescription')}</p>
         </div>
       </div>

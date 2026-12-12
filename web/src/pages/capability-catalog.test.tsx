@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}), useNavigate: () => vi.fn() }))
 
+vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => ({ isAuthenticated: true }) }))
+
 vi.mock('react-i18next', async () => {
   const actual = await vi.importActual<typeof import('react-i18next')>('react-i18next')
   return {
@@ -23,14 +25,6 @@ vi.mock('@/features/catalog-search/use-capability-catalog', () => ({
     mocks.queries.push({ type, query })
     return mocks.useCatalog()
   },
-}))
-
-vi.mock('@/entities/plugin/plugin-card', () => ({
-  PluginCard: ({ item }: { item: { displayName: string } }) => <div>plugin:{item.displayName}</div>,
-}))
-
-vi.mock('@/entities/mcp-server/mcp-server-card', () => ({
-  McpServerCard: ({ item }: { item: { displayName: string } }) => <div>mcp:{item.displayName}</div>,
 }))
 
 import { CatalogPage, McpCatalogPage, PluginCatalogPage } from './capability-catalog'
@@ -52,7 +46,7 @@ describe('CapabilityCatalogPage', () => {
     const view = render(<CatalogPage />)
     fireEvent.click(view.getByRole('button', { name: 'catalog.types.software' }))
     expect(mocks.queries.at(-1)?.type).toBe('SOFTWARE')
-    expect(view.getByRole('link', { name: 'Desktop Editor' }).getAttribute('href')).toBe('/software/apps/editor')
+    expect(view.getByRole('link', { name: 'Desktop Editor' }).getAttribute('href')).toBe('/software/apps/editor?returnTo=%2Fcatalog%3Ftype%3DSOFTWARE%26page%3D0')
   })
   beforeEach(() => {
     vi.clearAllMocks()
@@ -78,8 +72,8 @@ describe('CapabilityCatalogPage', () => {
     const html = renderToStaticMarkup(<CatalogPage />)
 
     expect(mocks.queries[0]).toEqual({ type: 'ALL', query: '' })
-    expect(html).toContain('plugin:Plugin Demo')
-    expect(html).toContain('mcp:MCP Demo')
+    expect(html).toContain('/plugins/global/demo')
+    expect(html).toContain('/mcp-servers/global/demo')
     expect(html).toContain('Skill Demo')
     expect(html).not.toContain('catalog.description')
   })

@@ -2,12 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/use-auth'
+import { canAccessGlobalReviewCenter } from '@/features/review/review-paths'
 import { canViewGovernanceCenter } from '@/shared/lib/governance-access'
 import { APP_SHELL_PAGE_CLASS_NAME } from '@/app/page-shell-style'
 import { DashboardPageHeader } from '@/shared/components/dashboard-page-header'
 import {
   Star, Heart, Package, Key, Shield, Flag, Globe, Server,
-  UserCog, Lock, Bell, Clock, ChevronDown, ChevronRight,
+  UserCog, Lock, Bell, Clock, ChevronDown, ChevronRight, ChevronLeft, Users, Settings, Tag, ClipboardList, Monitor, Blocks,
 } from 'lucide-react'
 
 /**
@@ -24,7 +25,8 @@ interface SidebarItem {
   to: string
   admin?: boolean
   passwordCapability?: boolean
-  badge?: string
+  role?: string
+  review?: boolean
 }
 
 interface SidebarGroup {
@@ -45,6 +47,7 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: 'sidebar.skillsAndData',
     items: [
       { key: 'publications', icon: Package, label: 'publication.mine', to: '/dashboard/publications' },
+      { key: 'plugins', icon: Blocks, label: 'pluginManagement.title', to: '/dashboard/plugins' },
       { key: 'mcpServers', icon: Server, label: 'sidebar.mcpServers', to: '/dashboard/mcp-servers' },
       { key: 'namespaces', icon: Globe, label: 'sidebar.namespaces', to: '/dashboard/namespaces' },
       { key: 'stars', icon: Star, label: 'sidebar.stars', to: '/dashboard/stars' },
@@ -57,23 +60,33 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: 'sidebar.admin',
     items: [
       { key: 'governance', icon: Shield, label: 'sidebar.governance', to: '/dashboard/governance', admin: true },
-      { key: 'reports', icon: Flag, label: 'sidebar.reports', to: '/dashboard/reports', admin: true },
+      { key: 'reviews', icon: ClipboardList, label: 'user.menu.reviews', to: '/dashboard/reviews', review: true },
+      { key: 'promotions', icon: Star, label: 'user.menu.promotions', to: '/dashboard/promotions', role: 'SKILL_ADMIN' },
+      { key: 'reports', icon: Flag, label: 'sidebar.reports', to: '/dashboard/reports', role: 'SKILL_ADMIN' },
+      { key: 'software', icon: Monitor, label: 'user.menu.softwareAdmin', to: '/admin/software', role: 'SOFTWARE_ADMIN' },
+      { key: 'inspections', icon: ClipboardList, label: 'user.menu.softwareInspections', to: '/admin/software/inspections', role: 'SOFTWARE_ADMIN' },
+      { key: 'softwareSettings', icon: Settings, label: 'user.menu.softwareSettings', to: '/admin/software/settings', role: 'SOFTWARE_ADMIN' },
+      { key: 'users', icon: Users, label: 'user.menu.users', to: '/admin/users', role: 'USER_ADMIN' },
+      { key: 'audit', icon: Clock, label: 'user.menu.auditLog', to: '/admin/audit-log', role: 'AUDITOR' },
+      { key: 'labels', icon: Tag, label: 'user.menu.labels', to: '/admin/labels', role: 'SUPER_ADMIN' },
+      { key: 'adminNamespaces', icon: Globe, label: 'user.menu.namespacesAdmin', to: '/admin/namespaces', role: 'SUPER_ADMIN' },
+      { key: 'config', icon: Settings, label: 'user.menu.systemConfig', to: '/admin/system-config', role: 'SUPER_ADMIN' },
     ],
   },
 ]
 
-// Flatten for backward compatibility with layout.tsx
-const SIDEBAR_NAV_ITEMS = SIDEBAR_GROUPS.flatMap((g) => g.items)
-
-export const SIDEBAR_NAV = SIDEBAR_NAV_ITEMS.map(({ key, icon, label, to, admin, passwordCapability }) => ({
-  key,
-  icon,
-  label,
-  to,
-  admin,
-  passwordCapability,
-  exact: false,
-}))
+export function getSidebarGroups(user: ReturnType<typeof useAuth>['user']) {
+  const roles = user?.platformRoles ?? []
+  return SIDEBAR_GROUPS.map(group => ({
+    ...group,
+    items: group.items.filter(item =>
+      (!item.admin || canViewGovernanceCenter(roles))
+      && (!item.review || canAccessGlobalReviewCenter(roles))
+      && (!item.role || roles.includes('SUPER_ADMIN') || roles.includes(item.role))
+      && (!item.passwordCapability || user?.canChangePassword === true),
+    ),
+  })).filter(group => group.items.length > 0)
+}
 
 /**
  * Overview cards for the Dashboard home.
@@ -93,56 +106,35 @@ const OVERVIEW_CARDS = [
 export function DashboardPage() {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const governanceVisible = canViewGovernanceCenter(user?.platformRoles)
-
-  const filteredGroups = SIDEBAR_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => (
-        (!item.admin || governanceVisible)
-        && (!item.passwordCapability || user?.canChangePassword === true)
-      )),
-    }))
-    .filter((group) => group.items.length > 0)
-
   return (
     <div className={APP_SHELL_PAGE_CLASS_NAME}>
       <DashboardPageHeader title={t('dashboard.title')} />
-      {/* Two-column layout */}
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Left sidebar */}
-        <DashboardSidebar groups={filteredGroups} user={user} t={t} pathname="/dashboard" />
-
-        {/* Right content - overview cards */}
-        <div className="flex-1 min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {OVERVIEW_CARDS.filter((card) => card.key !== 'security' || user?.canChangePassword === true).map((card) => {
-              const Icon = card.icon
-              return (
-                <Link
-                  key={card.key}
-                  to={card.to}
-                  className="group flex items-start gap-4 rounded-xl border border-border/60 p-5 transition-all duration-150 hover:bg-accent hover:border-border hover:shadow-sm"
-                >
-                  <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center bg-secondary">
-                    <Icon className="w-5 h-5" style={{ color: 'hsl(var(--foreground))' }} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold" style={{ color: 'hsl(var(--foreground))' }}>
-                        {t(card.label)}
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" style={{ color: 'hsl(var(--muted-foreground))' }} />
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed" style={{ color: 'hsl(var(--text-secondary))' }}>
-                      {t(card.desc)}
-                    </p>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {OVERVIEW_CARDS.filter((card) => card.key !== 'security' || user?.canChangePassword === true).map((card) => {
+          const Icon = card.icon
+          return (
+            <Link
+              key={card.key}
+              to={card.to}
+              className="group flex items-start gap-4 rounded-lg border bg-card p-5 transition-all duration-150 hover:bg-accent hover:border-border hover:shadow-sm"
+            >
+              <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center bg-secondary">
+                <Icon className="w-5 h-5" style={{ color: 'hsl(var(--foreground))' }} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-semibold" style={{ color: 'hsl(var(--foreground))' }}>
+                    {t(card.label)}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" style={{ color: 'hsl(var(--muted-foreground))' }} />
+                </div>
+                <p className="mt-1 text-xs leading-relaxed" style={{ color: 'hsl(var(--text-secondary))' }}>
+                  {t(card.desc)}
+                </p>
+              </div>
+            </Link>
+          )
+        })}
       </div>
     </div>
   )
@@ -161,12 +153,14 @@ export function DashboardSidebar({
   pathname: string
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const activeItem = groups.flatMap(group => group.items)
-    .find(item => pathname === item.to || pathname.startsWith(item.to))
+    .filter(item => pathname === item.to || pathname.startsWith(item.to + '/'))
+    .sort((a, b) => b.to.length - a.to.length)[0]
 
   return (
-    <aside className="w-full lg:w-56 flex-shrink-0">
-      <div className="rounded-lg border bg-background lg:hidden">
+    <aside className={`w-full shrink-0 ${collapsed ? 'lg:w-20' : 'lg:w-56'}`}>
+      <div className="rounded-lg border bg-card lg:hidden">
         <button
           type="button"
           className="flex h-10 w-full items-center justify-between gap-3 px-3 text-sm font-medium"
@@ -183,7 +177,7 @@ export function DashboardSidebar({
           <div className="grid grid-cols-2 gap-1 border-t p-2">
             {groups.flatMap(group => group.items).map(item => {
               const Icon = item.icon
-              const isActive = pathname === item.to || pathname.startsWith(item.to)
+              const isActive = item === activeItem
               return (
                 <Link
                   key={item.key}
@@ -200,9 +194,14 @@ export function DashboardSidebar({
         ) : null}
       </div>
 
-      <div className="hidden lg:sticky lg:top-[68px] lg:block">
-      {/* User summary */}
-      <div className="flex items-center gap-3 px-3 py-2 mb-4">
+      <div className="hidden rounded-lg border bg-card p-2 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+      <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}
+        aria-label={t('dashboard.navigation')} title={t('dashboard.navigation')}
+        className="ml-auto flex h-8 w-full items-center justify-center rounded-md text-muted-foreground hover:bg-secondary">
+        {!collapsed && <span className="mr-auto px-3 text-sm">{t('dashboard.navigation')}</span>}
+        {collapsed ? <ChevronRight size={16}/> : <ChevronLeft size={16}/>}
+      </button>
+      {!collapsed && <div className="flex items-center gap-3 px-3 py-2 mb-4">
         {user?.avatarUrl ? (
           <img src={user.avatarUrl} alt={user.displayName} className="h-8 w-8 rounded-full border border-border/60" />
         ) : (
@@ -221,31 +220,34 @@ export function DashboardSidebar({
             {t('dashboard.userId')}: {user?.userId}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Nav groups */}
       {groups.map((group) => (
         <div key={group.label ?? 'top'} className="mb-4">
-          {group.label && (
-            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'hsl(var(--muted-foreground))' }}>
+          {!collapsed && group.label && (
+            <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: 'hsl(var(--muted-foreground))' }}>
               {t(group.label)}
             </div>
           )}
           <nav className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon
-              const isActive = pathname === item.to || pathname.startsWith(item.to)
+              const isActive = item === activeItem
               return (
                 <Link
                   key={item.key}
                   to={item.to}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 ${
+                  title={t(item.label)}
+                  aria-label={t(item.label)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-md ${collapsed ? 'justify-center' : ''} text-sm font-medium transition-colors duration-150 ${
                     isActive ? 'bg-accent' : 'hover:bg-accent'
                   }`}
-                  style={{ color: isActive ? 'hsl(var(--foreground))' : 'hsl(var(--text-secondary))' }}
+                  style={{ color: isActive ? 'hsl(var(--primary))' : 'hsl(var(--text-secondary))' }}
                 >
                   <Icon className="w-4 h-4 flex-shrink-0" />
-                  <span>{t(item.label)}</span>
+                  {!collapsed && <span>{t(item.label)}</span>}
                 </Link>
               )
             })}

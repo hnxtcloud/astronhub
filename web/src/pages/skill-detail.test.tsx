@@ -615,7 +615,8 @@ describe('SkillDetailPage', () => {
 
     const html = renderToStaticMarkup(<SkillDetailPage />)
 
-    expect(html).toContain('text-balance break-words text-4xl')
+    expect(html).toContain('review-runtime-1788284593-353294')
+    expect(html).toContain('min-w-0 items-center gap-3 text-xl')
     expect(html).toContain('[overflow-wrap:anywhere]')
   })
 

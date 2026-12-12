@@ -71,7 +71,7 @@ export function LoginPage() {
       <div className="flex flex-col gap-5 animate-fade-up xl:min-h-[calc(100svh-12rem)]">
         <div className="space-y-2">
           <p className="text-sm font-medium text-muted-foreground">{t('login.eyebrow')}</p>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{t('login.title')}</h1>
+          <h1 className="text-2xl font-semibold text-foreground">{t('login.title')}</h1>
           <p className="text-sm text-muted-foreground">
             {t('login.subtitle')}
           </p>
@@ -84,11 +84,11 @@ export function LoginPage() {
         ) : null}
 
         {hasOrganizationMethod && passwordEnabled ? (
-          <div role="group" aria-label={t('login.loginMode')} className="grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
-            <button type="button" aria-pressed={loginMode === 'personal'} onClick={() => setLoginMode('personal')} className={`h-11 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 xl:h-10 ${loginMode === 'personal' ? 'bg-sky-100 text-sky-900 dark:bg-sky-900 dark:text-sky-100' : 'text-muted-foreground hover:text-foreground'}`}>
+          <div role="group" aria-label={t('login.loginMode')} className="grid grid-cols-2 rounded-lg border border-border bg-card p-1">
+            <button type="button" aria-pressed={loginMode === 'personal'} onClick={() => setLoginMode('personal')} className={`h-10 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:h-10 ${loginMode === 'personal' ? 'bg-secondary text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
               {t('login.tabPersonal')}
             </button>
-            <button type="button" aria-pressed={loginMode === 'organization'} onClick={() => setLoginMode('organization')} className={`h-11 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 xl:h-10 ${loginMode === 'organization' ? 'bg-sky-100 text-sky-900 dark:bg-sky-900 dark:text-sky-100' : 'text-muted-foreground hover:text-foreground'}`}>
+            <button type="button" aria-pressed={loginMode === 'organization'} onClick={() => setLoginMode('organization')} className={`h-10 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:h-10 ${loginMode === 'organization' ? 'bg-secondary text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
               {t('login.tabEnterprise')}
             </button>
           </div>
@@ -122,7 +122,7 @@ export function LoginPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <label className="text-sm font-medium" htmlFor="password">{t('login.password')}</label>
-                  <Link to="/reset-password" className="text-sm font-medium text-sky-700 hover:underline dark:text-sky-300">
+                  <Link to="/reset-password" className="text-sm font-medium text-primary hover:underline">
                     {t('login.forgotPassword')}
                   </Link>
                 </div>
@@ -160,7 +160,7 @@ export function LoginPage() {
               {loginMutation.error ? (
                 <p className="text-sm text-red-600">{loginMutation.error.message}</p>
               ) : null}
-              <Button className="h-11 w-full bg-[#315b86] text-white hover:bg-[#25496d] dark:bg-sky-300 dark:text-sky-950 dark:hover:bg-sky-200 xl:h-10" disabled={loginMutation.isPending} type="submit">
+              <Button className="h-10 w-full" disabled={loginMutation.isPending} type="submit">
                 {loginMutation.isPending ? t('login.submitting') : t('login.submit')}
                 <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
               </Button>
@@ -197,7 +197,7 @@ export function LoginPage() {
         {localCapabilities?.registrationAvailable ? <p className="text-center text-sm text-muted-foreground">
           {t('login.noAccount')}
           {' '}
-          <Link to="/register" search={{ returnTo }} className="font-medium text-sky-700 hover:underline dark:text-sky-300">
+          <Link to="/register" search={{ returnTo }} className="font-medium text-primary hover:underline">
             {t('login.register')}
           </Link>
         </p> : null}

@@ -1848,7 +1848,11 @@ export const softwareApi = {
     page?: number
     size?: number
   }): Promise<SpringPage<SoftwareAppSummary>> {
-    const { data, error, response } = await client.GET('/api/v1/software/apps', { params: { query: params }, headers: {} })
+    const { categoryCode, targetOs, targetArch, ...paginationAndKeyword } = params
+    const { data, error, response } = await client.GET('/api/v1/software/apps', {
+      params: { query: { ...paginationAndKeyword, category: categoryCode, os: targetOs, arch: targetArch } },
+      headers: {},
+    })
     return unwrapOpenApiResponse<SpringPage<SoftwareAppSummary>>(data, error, response)
   },
   async getAppDetail(slug: string): Promise<SoftwareAppDetail> {

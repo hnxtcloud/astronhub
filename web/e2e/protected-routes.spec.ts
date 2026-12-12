@@ -6,6 +6,20 @@ test.describe('Protected Routes (Real API)', () => {
     await setEnglishLocale(page)
   })
 
+  test('preserves the internal software destination for guests', async ({ page }) => {
+    await page.goto('/catalog?type=SOFTWARE&q=reader')
+    await page.getByRole('link', { name: 'Sign in to browse internal software' }).click()
+    await expect(page).toHaveURL(/\/login\?returnTo=/)
+    const destination = new URL(page.url()).searchParams.get('returnTo')
+    expect(destination).toBe('/catalog?type=SOFTWARE&page=0&q=reader')
+
+    for (const path of ['/software', '/software/apps/reader']) {
+      await page.goto(path)
+      await expect(page).toHaveURL(/\/login\?returnTo=/)
+      expect(new URL(page.url()).searchParams.get('returnTo')).toBe(path)
+    }
+  })
+
   test('redirects anonymous users from dashboard and admin routes', async ({ page }) => {
     await page.goto('/dashboard/publish')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Fdashboard%2Fpublish$/)

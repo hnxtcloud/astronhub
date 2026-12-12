@@ -45,10 +45,10 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
   const pageItems = buildPageItems(page, totalPages)
 
   return (
-    <nav aria-label={t('pagination.label')} className="flex flex-wrap items-center justify-center gap-2 py-4 sm:gap-3">
+    <nav aria-label={t('pagination.label')} className="flex flex-wrap items-center justify-center gap-2 py-4 sm:justify-end sm:gap-2">
       <Button
         variant="outline"
-        size="sm"
+        size="default"
         onClick={() => onPageChange(page - 1)}
         disabled={page <= 0}
         className="min-w-0 flex-1 sm:flex-none sm:min-w-[90px]"
@@ -56,7 +56,7 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
         {t('pagination.prev')}
       </Button>
 
-      <div className="order-3 flex w-full items-center justify-center gap-1.5 sm:order-none sm:w-auto">
+      <div className="order-3 flex w-full items-center flex-wrap justify-center gap-1 sm:order-none sm:w-auto">
         {pageItems.map((item, index) =>
           item === 'ellipsis' ? (
             <span
@@ -71,11 +71,11 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
               key={item}
               type="button"
               variant={item === page ? 'default' : 'ghost'}
-              size="sm"
+              size="default"
               onClick={() => onPageChange(item)}
               aria-label={t('pagination.goToPage', { page: item + 1 })}
               aria-current={item === page ? 'page' : undefined}
-              className="min-w-[2.25rem] h-9 px-2"
+              className="h-8 min-w-8 px-2"
             >
               {item + 1}
             </Button>
@@ -85,7 +85,7 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
 
       <Button
         variant="outline"
-        size="sm"
+        size="default"
         onClick={() => onPageChange(page + 1)}
         disabled={page >= totalPages - 1}
         className="min-w-0 flex-1 sm:flex-none sm:min-w-[90px]"

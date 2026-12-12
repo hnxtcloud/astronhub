@@ -10,6 +10,7 @@ import { FilePreviewDialog } from '@/features/skill/file-preview-dialog'
 import type { FileTreeNode } from '@/features/skill/file-tree-builder'
 import type { SkillFile } from '@/api/types'
 import { InstallCommand } from '@/features/skill/install-command'
+import { ApplicationIcon } from '@/features/catalog-search/market-item'
 import { ContentUseAction } from '@/shared/components/content-use-action'
 import { ShareButton } from '@/features/skill/share-button'
 import { InstallForAgentButton } from '@/features/skill/install-for-agent-button'
@@ -472,6 +473,11 @@ export function SkillDetailPage() {
 
   const handleBack = () => {
     const returnTo = normalizeSkillDetailReturnTo(search.returnTo)
+    if (returnTo?.startsWith('/catalog?')) {
+      const params = new URLSearchParams(returnTo.slice('/catalog?'.length))
+      void navigate({ to: '/catalog', search: { q: params.get('q') || undefined, type: params.get('type') || 'ALL', page: Number(params.get('page')) || 0 } })
+      return
+    }
     if (returnTo) {
       navigate({ to: returnTo })
       return
@@ -794,7 +800,7 @@ export function SkillDetailPage() {
     return (
       <div className="space-y-6 animate-fade-up">
         <div className="h-10 w-64 animate-shimmer rounded-lg" />
-        <div className="h-5 w-96 animate-shimmer rounded-md" />
+        <div className="h-5 w-full max-w-sm animate-shimmer rounded-md" />
         <div className="h-64 animate-shimmer rounded-xl" />
       </div>
     )
@@ -844,10 +850,10 @@ export function SkillDetailPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-8 animate-fade-up">
+    <div className="max-w-[1480px] mx-auto flex flex-col lg:flex-row gap-4 animate-fade-up">
       {/* Main Content */}
-      <div className="flex-1 min-w-0 space-y-8">
-        <div className="space-y-3">
+      <div className="flex-1 min-w-0 space-y-6">
+        <div className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
           <Button
             variant="ghost"
             size="sm"
@@ -857,7 +863,7 @@ export function SkillDetailPage() {
             <ArrowLeft className="h-4 w-4" />
             {t('skillDetail.back')}
           </Button>
-          <div className="flex items-center gap-3 mb-1">
+          <div className="flex flex-wrap items-center gap-3 mb-1">
             <NamespaceBadge type="GLOBAL" name={namespace} />
             {skill.status && (
               <span className={cn(
@@ -896,7 +902,7 @@ export function SkillDetailPage() {
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="text-balance break-words text-4xl font-bold font-heading text-foreground [overflow-wrap:anywhere]">{skill.displayName}</h1>
+          <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="flex min-w-0 items-center gap-3 text-xl font-semibold [overflow-wrap:anywhere]"><ApplicationIcon type="SKILL"/>{skill.displayName}</h1>
             {isVersionDownloadable && skill.status !== 'ARCHIVED' && <ContentUseAction targetId="skill-use" label={t('publication.actions.SKILL')} />}</div>
           {skill.ownerDisplayName && (
             <div className="flex min-w-0">
@@ -1142,7 +1148,7 @@ export function SkillDetailPage() {
       </div>
 
       {/* Sidebar */}
-      <aside className="w-full lg:w-80 flex-shrink-0 space-y-5">
+      <aside className="w-full min-w-0 lg:w-1/3 flex-shrink-0 space-y-4">
         {/* File Tree Sidebar — collapsible, mirrors SecurityAuditSummary card pattern */}
         {files && files.length > 0 && (
           <Card className="p-5 space-y-3">

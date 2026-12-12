@@ -22,7 +22,7 @@ export function PublicationsPage() {
   const content = usePublicationContents(type, page)
   const tasks = usePublicationTasks(page)
   const query = tab === 'content' ? content : tasks
-  return <div className="mx-auto max-w-5xl space-y-6">
+  return <div className="min-w-0 space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-4"><DashboardPageHeader title={t('publication.mine')} />
       <Link to="/dashboard/publish" className={buttonVariants()}>{t('publication.new')}</Link></div>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
@@ -37,7 +37,7 @@ export function PublicationsPage() {
     </div>
     {query.isPending && <p role="status" className="py-8 text-sm text-muted-foreground">{t('common.loading')}</p>}
     {query.error && <p role="alert" className="text-sm text-destructive">{query.error.message}</p>}
-    {tab === 'content' && !content.isPending && !content.error && <div className="divide-y">
+    {tab === 'content' && !content.isPending && !content.error && <div className="divide-y rounded-lg border bg-card px-4">
       {content.data?.items.map(item => <article key={`${item.type}:${item.resourceId}`} className="flex flex-wrap items-center justify-between gap-4 py-5">
         <div className="min-w-0"><h2 className="break-words font-semibold">{item.name}</h2>
           <p className="mt-1 break-all text-sm text-muted-foreground">{t(`publication.types.${item.type}`)} · {item.namespace ? `@${item.namespace}/` : ''}{item.slug}{item.version ? ` · ${item.version}` : ''}</p></div>
@@ -53,7 +53,7 @@ export function PublicationsPage() {
       </article>)}
       {content.data?.items.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t('publication.emptyContent')}</p>}
     </div>}
-    {tab === 'tasks' && !tasks.isPending && !tasks.error && <div className="divide-y">
+    {tab === 'tasks' && !tasks.isPending && !tasks.error && <div className="divide-y rounded-lg border bg-card px-4">
       {tasks.data?.items.map(task => <article key={task.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
         <div className="min-w-0"><h2 className="break-words font-semibold">{task.draft.name || task.fileName || t('publication.new')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t(`publication.states.${task.status}`)}

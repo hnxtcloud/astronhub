@@ -28,21 +28,21 @@ export function PublishPage() {
     ...(search.appId ? { appId: search.appId, type: 'SOFTWARE', name: search.name } : {}),
     ...(search.projectId ? { projectId: search.projectId } : {}),
   }
-  return <div className="mx-auto w-full max-w-3xl space-y-6">
+  return <div className="w-full max-w-5xl space-y-6">
     <DashboardPageHeader title={t('publication.title')} actions={
       <Link to="/dashboard/publications" className="shrink-0 text-sm font-medium text-primary hover:underline">{t('publication.mine')}</Link>
     } />
-    <Tabs value={activeTab} onValueChange={value => {
+    <Tabs className="rounded-lg border bg-card p-4 sm:p-6" value={activeTab} onValueChange={value => {
       const tab = publicationTab(value)
       if (!tab || tab === activeTab) return
       tabSearches.current[activeTab] = { ...search, tab: activeTab }
       void navigate({ to: '/dashboard/publish', search: tabSearches.current[tab] ?? { tab } })
     }}>
-      <TabsList ariaLabel={t('publication.type')} className="grid w-full grid-cols-4 gap-1">
+      <TabsList ariaLabel={t('publication.type')} className="flex w-full gap-2">
         {publicationTabs.map(tab => {
           const Icon = tabIcons[tab]
-          return <TabsTrigger key={tab} value={tab} className="min-w-0 flex-col gap-1.5 px-1 sm:flex-row sm:gap-2">
-            <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+          return <TabsTrigger key={tab} value={tab} className="flex-1 gap-2 px-2">
+            <Icon aria-hidden="true" className="hidden h-4 w-4 shrink-0 sm:block" />
             {t(`publication.tabs.${tab}`)}
           </TabsTrigger>
         })}

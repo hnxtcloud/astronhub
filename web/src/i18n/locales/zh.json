@@ -13,19 +13,36 @@
     "save": "保存",
     "help": "帮助"
   },
+  "market": {
+    "signInSoftware": "登录后查看内部软件",
+    "title": "应用市场",
+    "home": "市场首页",
+    "host": "适用宿主",
+    "filters": "高级筛选",
+    "recent": "最近更新",
+    "total": "共 {{count}} 个结果",
+    "downloads": "下载",
+    "copies": "复制",
+    "retry": "重试",
+    "clear": "清除筛选",
+    "get": "获取软件",
+    "choose": "选择安装包",
+    "version": "版本",
+    "format": "格式"
+  },
   "catalog": {
     "eyebrow": "星枢能力目录",
-    "title": "发现内容",
-    "description": "在一个目录中发现 Skills、跨运行时 Plugins 与 MCP Servers；三类能力保持独立治理。",
-    "searchPlaceholder": "搜索全部内容",
-    "typeLabel": "能力类型",
+    "title": "应用目录",
+    "description": "在统一应用市场查找软件、技能、插件和 MCP",
+    "searchPlaceholder": "搜索软件、技能、插件或 MCP",
+    "typeLabel": "应用类型",
     "loading": "正在加载目录…",
-    "error": "目录加载失败，请稍后重试。",
-    "empty": "当前筛选下还没有已发布条目。",
+    "error": "目录加载失败，请重试",
+    "empty": "没有找到匹配的内容",
     "types": {
       "all": "全部",
-      "skill": "Skills",
-      "plugin": "Plugins",
+      "skill": "技能",
+      "plugin": "插件",
       "mcp": "MCP",
       "software": "软件"
     }
@@ -164,9 +181,14 @@
       "subtitle": "Quick Start",
       "description": "选择你的使用方式，复制说明后继续完成接入",
       "tip": "💡 提示：访问技能详情页可获取带环境变量的一键复制安装命令",
+      "discovery": "自动发现示例",
+      "discoveryExample": "以查询天气为例，Agent 可以搜索技能库，匹配 @global/weather 等可用技能，再请你确认安装。",
+      "webGuide": "在应用目录按用途搜索，打开详情后可安装技能或插件、复制 MCP 配置，或选择软件安装包。",
+      "cliExample": "也可用 npx 直接运行。以下以天气技能为例，安装前请替换为目录中实际可用的技能坐标。",
+      "cliDocs": "CLI 文档",
       "tabs": {
-        "agent": "我是 Agent",
-        "human": "我是 Human",
+        "agent": "Agent 接入",
+        "human": "网页使用",
         "cli": "CLI"
       },
       "cli": {
@@ -563,7 +585,7 @@
     "profile": "个人设置",
     "security": "安全设置",
     "notifications": "通知设置",
-    "skillsAndData": "技能与数据",
+    "skillsAndData": "应用与数据",
     "mySkills": "我的技能",
     "mySuites": "我的套件",
     "publish": "技能发布",
@@ -3240,7 +3262,7 @@
     "tabs": {
       "SKILL": "技能",
       "PLUGIN": "插件",
-      "SOFTWARE": "应用",
+      "SOFTWARE": "软件",
       "MCP": "MCP"
     },
     "materialHints": {
@@ -3323,7 +3345,7 @@
     "search": "搜索全部内容",
     "types": {
       "UNKNOWN": "尚未识别的材料",
-      "SKILL": "Skill",
+      "SKILL": "技能",
       "PLUGIN": "插件",
       "SOFTWARE": "软件",
       "MCP": "MCP"

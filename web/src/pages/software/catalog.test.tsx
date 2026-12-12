@@ -13,7 +13,14 @@ vi.mock('react-i18next', async () => {
   }
 })
 
+const navigate = vi.hoisted(() => vi.fn())
+const filters = vi.hoisted(() => vi.fn())
+function updatedFilters() {
+  return navigate.mock.lastCall?.[0].search(filters())
+}
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  useSearch: () => filters(),
   Link: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }))
 
@@ -62,6 +69,7 @@ const app = {
 describe('SoftwareCatalogPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    filters.mockReturnValue({})
     publishedAppsCalls.length = 0
     useSoftwareCategories.mockReturnValue({
       data: [{ id: 1, code: 'dev', name: 'Development', sortOrder: 0 }],
@@ -101,27 +109,36 @@ describe('SoftwareCatalogPage', () => {
       key: 'Enter',
     })
 
-    expect(publishedAppsCalls[publishedAppsCalls.length - 1]).toMatchObject({ keyword: 'demo' })
+    expect(updatedFilters()).toEqual({ q: 'demo', page: undefined })
   })
 
   it('filters by category and clears with the all-categories button', () => {
     const view = render(<SoftwareCatalogPage />)
 
     fireEvent.click(view.getByRole('button', { name: 'Development' }))
-    expect(publishedAppsCalls[publishedAppsCalls.length - 1]).toMatchObject({
-      categoryCode: 'dev',
-      page: 0,
-    })
+    expect(updatedFilters()).toEqual({ category: 'dev', page: undefined })
 
     fireEvent.click(view.getByRole('button', { name: 'softwareCatalog.allCategories' }))
-    expect(publishedAppsCalls[publishedAppsCalls.length - 1]).toMatchObject({ categoryCode: undefined })
+    expect(updatedFilters()).toEqual({ category: undefined, page: undefined })
   })
 
   it('filters by explicit operating system and architecture without guessing compatibility', () => {
     const view = render(<SoftwareCatalogPage />)
     fireEvent.change(view.getByLabelText('softwareCatalog.os'), { target: { value: 'LINUX' } })
+    expect(updatedFilters()).toMatchObject({ os: 'LINUX' })
+    filters.mockReturnValue({ os: 'LINUX' })
+    view.rerender(<SoftwareCatalogPage />)
     fireEvent.change(view.getByLabelText('softwareCatalog.arch'), { target: { value: 'NOARCH' } })
-    expect(publishedAppsCalls.at(-1)).toMatchObject({ targetOs: 'LINUX', targetArch: 'NOARCH', page: 0 })
+    expect(updatedFilters()).toEqual({ os: 'LINUX', arch: 'NOARCH', page: undefined })
+  })
+
+  it('restores all filters and pagination after returning from an app', () => {
+    filters.mockReturnValue({ os: 'LINUX', arch: 'NOARCH', q: 'editor', category: 'dev', page: 2 })
+    const view = render(<SoftwareCatalogPage />)
+    expect(view.getByDisplayValue('editor')).toBeTruthy()
+    expect(publishedAppsCalls.at(-1)).toMatchObject({
+      targetOs: 'LINUX', targetArch: 'NOARCH', keyword: 'editor', categoryCode: 'dev', page: 2,
+    })
   })
 
   it('renders loading and empty states without cards', () => {

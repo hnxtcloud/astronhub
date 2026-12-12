@@ -4,7 +4,9 @@ import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { withBasePath } from '@/shared/lib/base-path'
-import { ContentUseAction } from '@/shared/components/content-use-action'
+import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
+import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { CopyButton } from '@/shared/components/copy-button'
 import type { PluginProject, PluginRelease } from './plugin-api'
 import {
   publishedPath,
@@ -19,7 +21,7 @@ import {
 } from './plugin-access-api'
 
 const selectClass =
-  'h-10 rounded-md border border-input bg-background px-3 text-sm'
+  'h-8 rounded-sm border border-input bg-card px-3 text-sm'
 export function PluginPublishedDetail({
   namespace,
   slug,
@@ -29,6 +31,7 @@ export function PluginPublishedDetail({
 }) {
   const { t } = useTranslation()
   const plugin = usePublishedPlugin(namespace, slug)
+  const [runtime, setRuntime] = useState('')
   const [chosen, setChosen] = useState('')
   const versions = plugin.data?.versions ?? []
   const version =
@@ -38,71 +41,84 @@ export function PluginPublishedDetail({
     ''
   const base = publishedPath(namespace, slug)
   const release = usePublishedPluginRelease(base, version)
+  const distributions = release.data?.distributions ?? []
+  const selected = distributions.find(item => item.runtimeKey === runtime) ?? distributions[0]
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-[1480px] space-y-6 text-sm [overflow-wrap:anywhere]">
+      <a className="text-primary hover:underline" href={withBasePath(catalogReturnPath('/catalog?type=PLUGIN'))}>{t('skillDetail.back')}</a>
       {plugin.isLoading && <p role="status">{t('common.loading')}</p>}
       {plugin.error && <p role="alert">{plugin.error.message}</p>}
       {plugin.data && (
         <>
-          <header>
-            <p className="font-mono text-sm text-muted-foreground">
-              @{namespace}/{slug}
-            </p>
-            <div className="mt-3 flex flex-wrap items-start justify-between gap-4"><h1 className="text-2xl font-semibold">
-              {plugin.data.displayName}
-            </h1>{!!release.data?.distributions.length && <ContentUseAction targetId="plugin-use" label={t('publication.actions.PLUGIN')} />}</div>
-            <p className="mt-2 text-muted-foreground">{plugin.data.summary}</p>
+          <header className="flex items-start gap-4 rounded-lg border bg-card p-6">
+            <ApplicationIcon type="PLUGIN"/>
+            <div className="min-w-0 space-y-2">
+              <h1 className="text-xl font-semibold">{plugin.data.displayName}</h1>
+              <p className="font-mono text-xs text-muted-foreground">@{namespace}/{slug}</p>
+              <p>{plugin.data.summary}</p>
+            </div>
           </header>
-          <label className="flex flex-wrap items-center gap-3 text-sm">
-            {t('pluginAccess.publishedVersion')}
-            <select
-              className={selectClass}
-              value={version}
-              onChange={(e) => setChosen(e.target.value)}
-            >
-              {versions.map((v) => (
-                <option key={v.id} value={v.version}>
-                  {v.version}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex flex-wrap items-center gap-3 text-sm">
+              {t('pluginAccess.publishedVersion')}
+              <select
+                className={selectClass}
+                value={version}
+                onChange={(e) => setChosen(e.target.value)}
+              >
+                {versions.map((v) => (
+                  <option key={v.id} value={v.version}>
+                    {v.version}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {distributions.length > 1 && <label className="flex items-center gap-3">
+              {t('market.host')}
+              <select className={selectClass} value={selected?.runtimeKey} onChange={e => setRuntime(e.target.value)}>
+                {distributions.map(item => <option key={item.runtimeKey} value={item.runtimeKey}>{item.runtimeKey}</option>)}
+              </select>
+            </label>}
+          </div>
+          {release.isLoading && <p role="status">{t('common.loading')}</p>}
           {release.error && <p role="alert">{release.error.message}</p>}
           {release.data && (
-            <section id="plugin-use" className="scroll-mt-24 space-y-5">
-              <p className="whitespace-pre-wrap text-sm">
-                {release.data.changelog}
-              </p>
-              {release.data.distributions.map((d) => (
+            <section id="plugin-use" className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+
+              {selected && (
                 <article
-                  key={`${version}-${d.runtimeKey}`}
-                  className="space-y-3 rounded-lg border p-4"
+                  key={`${version}-${selected.runtimeKey}`}
+                  className="space-y-4 rounded-lg border bg-card p-5 lg:col-start-2 lg:row-start-1"
                 >
                   <h2 className="font-semibold">
-                    {d.runtimeKey}: {d.nativeName}@{d.nativeVersion}
+                    {selected.runtimeKey}: {selected.nativeName}@{selected.nativeVersion}
                   </h2>
                   <p className="text-sm">
-                    {t(`pluginManagement.evidence.${d.compatibilityEvidence}`)}{' '}
-                    · {t(`pluginManagement.evidence.${d.securityAssessment}`)}
+                    {t(`pluginManagement.evidence.${selected.compatibilityEvidence}`)}{' '}
+                    · {t(`pluginManagement.evidence.${selected.securityAssessment}`)}
                   </p>
                   <details>
                     <summary className="cursor-pointer text-sm">{t('pluginManagement.inspectEvidence')}</summary>
-                    <p className="mt-2 break-all font-mono text-xs">SHA256 {d.sha256}</p>
+                    <p className="mt-2 break-all font-mono text-xs">SHA256 {selected.sha256}</p>
                   </details>
                   <PluginInstallPanel
                     path={`${base}/${encodeURIComponent(version)}`}
-                    runtime={d.runtimeKey ?? ''}
+                    runtime={selected.runtimeKey ?? ''}
                   />
                   <PluginFileBrowser
                     path={`${base}/${encodeURIComponent(version)}`}
-                    runtime={d.runtimeKey ?? ''}
+                    runtime={selected.runtimeKey ?? ''}
                   />
                 </article>
-              ))}
-              <PluginMcpInventory distributions={release.data.distributions} />
+              )}
+              <div className="min-w-0 space-y-4 rounded-lg border bg-card p-5 lg:col-start-1 lg:row-start-1">
+                {release.data.changelog && <p className="whitespace-pre-wrap">{release.data.changelog}</p>}
+                <PluginMcpInventory distributions={selected ? [selected] : []} />
+                <PluginComponentList components={plugin.data.components} />
+              </div>
             </section>
           )}
-          <PluginComponentList components={plugin.data.components} />
+          {!release.data && <PluginComponentList components={plugin.data.components} />}
         </>
       )}
     </div>
@@ -192,6 +208,8 @@ function PluginInstallPanel({
   const [requested, setRequested] = useState(false)
   const [shell, setShell] = useState('posix')
   const instructions = usePluginInstructions(path, runtime, requested)
+  const command = shell === 'powershell' && instructions.data?.powershellCommand
+    ? instructions.data.powershellCommand : instructions.data?.command
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-4">
@@ -203,7 +221,7 @@ function PluginInstallPanel({
         >
           {t('pluginAccess.downloadArchive')}
         </a>
-        <Button variant="outline" onClick={() => setRequested(true)}>
+        <Button disabled={instructions.isFetching} onClick={() => setRequested(true)}>
           {t('pluginAccess.generateInstall')}
         </Button>
       </div>
@@ -226,9 +244,10 @@ function PluginInstallPanel({
               </select>
             </label>
           )}
-          <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-sm">
-            {shell === 'powershell' && instructions.data.powershellCommand ? instructions.data.powershellCommand : instructions.data.command}
-          </pre>
+          {command && <div className="space-y-2">
+            <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-sm">{command}</pre>
+            <CopyButton key={command} text={command} ariaLabel={t('landing.astronhubCli.copyInstall')} />
+          </div>}
           {instructions.data.marketplaceJson && (
             <details><summary className="cursor-pointer text-sm">{t('common.expand')}</summary>
             <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs">
@@ -304,7 +323,7 @@ function PluginComponentList({
 }) {
   const { t } = useTranslation()
   return (
-    <section className="space-y-3 border-t pt-4">
+    <section className="space-y-3">
       <h2 className="font-medium">{t('pluginAccess.components')}</h2>
       <details>
         <summary className="cursor-pointer text-xs text-muted-foreground">{t('common.help')}</summary>

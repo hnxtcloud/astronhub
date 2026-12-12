@@ -98,7 +98,7 @@ export function AuditLogPage() {
   return (
     <div className="space-y-8 animate-fade-up">
       <div>
-        <h1 className="text-4xl font-bold font-heading mb-2">{t('auditLog.title')}</h1>
+        <h1 className="text-xl font-semibold mb-2">{t('auditLog.title')}</h1>
       </div>
 
       <Card className="p-5">

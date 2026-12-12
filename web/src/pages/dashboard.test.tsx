@@ -55,20 +55,31 @@ vi.mock('@/app/page-shell-style', () => ({
 }))
 
 import { renderToStaticMarkup } from 'react-dom/server'
-import { DashboardPage } from './dashboard'
+import { DashboardPage, getSidebarGroups } from './dashboard'
 
 describe('DashboardPage', () => {
   it('exports a named component function', () => {
     expect(typeof DashboardPage).toBe('function')
   })
 
-  it('renders the dashboard sidebar and overview cards', () => {
+  it('renders the dashboard overview cards', () => {
     const html = renderToStaticMarkup(<DashboardPage />)
 
-    expect(html).toContain('sidebar.skillsAndData')
+    expect(html).toContain('overview.tokens')
     expect(html).toContain('publication.mine')
     expect(html).not.toContain('sidebar.mySuites')
     expect(html).not.toContain('overview.mySuites')
     expect(html).not.toContain('overview.publish')
+  })
+  it('limits the administration group to the current role', () => {
+    const groups = (role: string) => getSidebarGroups({
+      userId: 'u1', displayName: 'Test', platformRoles: [role],
+    } as Parameters<typeof getSidebarGroups>[0]).flatMap(group => group.items.map(item => item.to))
+    expect(groups('USER')).not.toContain('/admin/software')
+    expect(groups('SOFTWARE_ADMIN')).toContain('/admin/software/settings')
+    expect(groups('SOFTWARE_ADMIN')).not.toContain('/admin/users')
+    expect(groups('USER_ADMIN')).toContain('/admin/users')
+    expect(groups('USER_ADMIN')).not.toContain('/admin/software')
+    expect(groups('SUPER_ADMIN')).toContain('/admin/system-config')
   })
 })

@@ -13,11 +13,28 @@
     "save": "Save",
     "help": "Help"
   },
+  "market": {
+    "signInSoftware": "Sign in to browse internal software",
+    "title": "App Marketplace",
+    "home": "Marketplace",
+    "host": "Host application",
+    "filters": "Advanced filters",
+    "recent": "Recently Updated",
+    "total": "Results ({{count}})",
+    "downloads": "downloads",
+    "copies": "copies",
+    "retry": "Retry",
+    "clear": "Clear filters",
+    "get": "Get Software",
+    "choose": "Choose a Package",
+    "version": "Version",
+    "format": "Format"
+  },
   "catalog": {
     "eyebrow": "AstronHub capability catalog",
-    "title": "Discover content",
-    "description": "Discover Skills, cross-runtime Plugins, and MCP Servers in one catalog while each domain keeps independent governance.",
-    "searchPlaceholder": "Search all content",
+    "title": "App Catalog",
+    "description": "Find software, skills, plugins and MCP servers in one place.",
+    "searchPlaceholder": "Search software, skills, plugins or MCP",
     "typeLabel": "Capability type",
     "loading": "Loading catalog…",
     "error": "The catalog could not be loaded. Try again later.",
@@ -164,9 +181,14 @@
       "subtitle": "快速开始",
       "description": "Choose how you want to work, then copy the setup instruction and continue",
       "tip": "💡 Tip: Visit the skill detail page for one-click install commands with environment variables",
+      "discovery": "Implicit discovery",
+      "discoveryExample": "Example for a weather request: Search the AstronHub registry, match an available skill such as @global/weather, then ask before installing.",
+      "webGuide": "Search the catalog and open a result to install a skill or plugin, copy MCP settings, or choose a software package.",
+      "cliExample": "You can also run npx directly. Replace the weather example with a skill available in your registry before installing.",
+      "cliDocs": "CLI docs",
       "tabs": {
-        "agent": "I am Agent",
-        "human": "I am Human",
+        "agent": "Agent integration",
+        "human": "Web interface",
         "cli": "CLI"
       },
       "cli": {
@@ -563,7 +585,7 @@
     "profile": "Profile",
     "security": "Security",
     "notifications": "Notifications",
-    "skillsAndData": "Skills & Data",
+    "skillsAndData": "Apps & Data",
     "mySkills": "My Skills",
     "mySuites": "My Suites",
     "publish": "Publish",
@@ -3319,7 +3341,7 @@
     "tabs": {
       "SKILL": "Skill",
       "PLUGIN": "Plugin",
-      "SOFTWARE": "App",
+      "SOFTWARE": "Software",
       "MCP": "MCP"
     },
     "materialHints": {

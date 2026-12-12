@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -160,7 +160,6 @@ describe('SoftwareAppDetailPage', () => {
     useCreateDownloadSession.mockReturnValue({ mutateAsync, isPending: false })
 
     const view = render(<SoftwareAppDetailPage />)
-    const { fireEvent } = await import('@testing-library/react')
     fireEvent.click(view.getByRole('button', { name: 'softwareAppDetail.download' }))
 
     await vi.waitFor(() => {
@@ -169,6 +168,24 @@ describe('SoftwareAppDetailPage', () => {
     await vi.waitFor(() => {
       expect(window.location.hash).toBe('#download-token')
     })
+  })
+
+  it('uses the selected package id and hides revoked packages and recommendations', async () => {
+    const release = detail.releases[0]
+    useAppDetail.mockReturnValue({ data: { ...detail, releases: [{
+      ...release,
+      packages: [...release.packages, { ...release.packages[0], id: 17, fileName: 'portable.zip', format: 'zip' }],
+      recommendations: [{ id: 1, packageRevisionId: 12, note: 'revoked' }],
+    }] } })
+    const mutateAsync = vi.fn().mockRejectedValue(new Error('expired'))
+    useCreateDownloadSession.mockReturnValue({ mutateAsync, isPending: false })
+    const view = render(<SoftwareAppDetailPage />)
+    expect(view.getAllByRole('radio')).toHaveLength(2)
+    expect(view.queryByText(/revoked/)).toBeNull()
+    fireEvent.click(view.getByRole('radio', { name: /portable/ }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAppDetail.download' }))
+    expect(mutateAsync).toHaveBeenCalledWith(17)
+    expect((await view.findByRole('alert')).textContent).toContain('expired')
   })
 
   it('renders loading and not-found states', () => {

@@ -31,15 +31,15 @@ export function HomePage() {
   }
 
   return (
-    <div className="space-y-14 pb-8">
+    <div className="mx-auto max-w-[1480px] space-y-8 pb-8">
       {/* Hero Section */}
-      <div className="border-b border-border py-10 md:py-14">
+      <div className="market-hero rounded-lg border p-6">
         <div className="max-w-3xl">
           <div className="mb-5 flex items-baseline gap-3">
             <span className="text-xl font-semibold text-primary">星枢</span>
             <span className="font-mono text-xs text-muted-foreground">AstronHub</span>
           </div>
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-foreground md:text-4xl">
+          <h1 className="text-2xl font-semibold text-foreground">
             {t('home.subtitle')}
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">
@@ -59,7 +59,7 @@ export function HomePage() {
             {t('home.browseSkills')}
           </button>
           <button
-            className="rounded-md border border-border bg-white px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+            className="rounded-md border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
             onClick={() => navigate({ to: '/dashboard/publish' })}
           >
             {t('home.publishSkill')}
@@ -71,7 +71,7 @@ export function HomePage() {
       <section className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-3xl font-bold tracking-tight mb-2" style={{ color: 'hsl(var(--foreground))' }}>
+            <h2 className="text-xl font-semibold mb-2" style={{ color: 'hsl(var(--foreground))' }}>
               {t('home.popularTitle')}
             </h2>
           </div>
@@ -85,7 +85,7 @@ export function HomePage() {
         {isLoadingPopular ? (
           <SkeletonList count={6} />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {popularSkills?.items.map((skill) => (
               <div key={skill.id}>
                 <SkillCard
@@ -102,7 +102,7 @@ export function HomePage() {
       <section className="space-y-6 border-t border-border pt-14">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-3xl font-bold tracking-tight mb-2" style={{ color: 'hsl(var(--foreground))' }}>
+            <h2 className="text-xl font-semibold mb-2" style={{ color: 'hsl(var(--foreground))' }}>
               {t('home.latestTitle')}
             </h2>
           </div>
@@ -116,7 +116,7 @@ export function HomePage() {
         {isLoadingLatest ? (
           <SkeletonList count={6} />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {latestSkills?.items.map((skill) => (
               <div key={skill.id}>
                 <SkillCard

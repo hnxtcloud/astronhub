@@ -1,0 +1,7 @@
+.market-container {
+  @apply mx-auto w-full max-w-[1576px] px-4 sm:px-6 lg:px-12;
+}
+.market-hero {
+  background: var(--market-wash);
+  border-color: var(--market-edge);
+}

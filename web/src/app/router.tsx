@@ -750,10 +750,13 @@ const adminNamespacesRoute = createRoute({
 const softwareCatalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'software',
-  validateSearch: (search: Record<string, unknown>): { q?: string; category?: string; page?: number } => ({
+  beforeLoad: requireAuth,
+  validateSearch: (search: Record<string, unknown>): { q?: string; category?: string; os?: string; arch?: string; page?: number } => ({
     q: typeof search.q === 'string' && search.q ? search.q : undefined,
     category: typeof search.category === 'string' && search.category ? search.category : undefined,
-    page: Number(search.page) || undefined,
+    os: typeof search.os === 'string' && ['WINDOWS', 'LINUX', 'MACOS'].includes(search.os) ? search.os : undefined,
+    arch: typeof search.arch === 'string' && ['X86', 'X86_64', 'ARM64', 'NOARCH'].includes(search.arch) ? search.arch : undefined,
+    page: Number.isSafeInteger(Number(search.page)) && Number(search.page) > 0 ? Number(search.page) : undefined,
   }),
   component: SoftwareCatalogPage,
 })
@@ -761,6 +764,10 @@ const softwareCatalogRoute = createRoute({
 const softwareAppDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'software/apps/$slug',
+  beforeLoad: requireAuth,
+  validateSearch: (search: Record<string, unknown>): { returnTo?: string } => ({
+    returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined,
+  }),
   component: SoftwareAppDetailPage,
 })
 

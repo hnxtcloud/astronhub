@@ -207,7 +207,7 @@ function ReviewDetailScreen({
       <div className="flex-1 min-w-0 space-y-8">
         <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-4xl font-bold font-heading mb-2">{t('review.detail')}</h1>
+          <h1 className="text-xl font-semibold mb-2">{t('review.detail')}</h1>
           <p className="text-muted-foreground">{t('review.id')}: {review.id}</p>
         </div>
         <Button variant="outline" onClick={() => navigate({ to: backTo })}>

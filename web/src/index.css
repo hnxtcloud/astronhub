@@ -4,82 +4,68 @@
 
 @layer base {
   :root {
-    /* AstronHub — restrained enterprise palette */
-    --background: 210 14% 97%;
-    --foreground: 220 30% 12%;
+    /* XT-Design 2.0. Keep channels for Tailwind opacity modifiers and portal content. */
+    --xt-brand: #0aa798;
+    --xt-font: 'Alibaba PuHuiTi', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    --background: 60 8% 97.5%;
+    --foreground: 150 2% 23%;
     --card: 0 0% 100%;
-    --card-foreground: 220 26% 14%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 26% 14%;
-    --primary: 219 48% 34%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    /* P8 retains white button text contrast. P6 remains the brand indicator. */
+    --primary: 174 89% 21%;
     --primary-foreground: 0 0% 100%;
-    /* Surface tones */
-    --secondary: 214 18% 93%;
-    --secondary-foreground: 220 26% 14%;
-    --muted: 214 16% 94%;
-    --muted-foreground: 216 14% 39%;
-    --accent: 202 48% 36%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 55%;
+    --secondary: 175 48% 90%;
+    --secondary-foreground: var(--primary);
+    --muted: 60 4% 94%;
+    --muted-foreground: 150 1% 36%;
+    --accent: var(--secondary);
+    --accent-foreground: var(--primary);
+    --destructive: 348 79% 39%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214 18% 84%;
-    --input: 214 18% 80%;
-    --ring: 219 48% 34%;
+    --border: 90 3% 89%;
+    --input: 120 1% 74%;
+    --ring: var(--primary);
     --radius: 0.5rem;
-
-    /* Extended palette */
-    --surface-glass: 210 14% 97%;
-    --glow-primary: 219 48% 34%;
-    --glow-accent: 202 48% 36%;
-    --success: 160 60% 45%;
-    --warning: 38 92% 58%;
-
-    /* Brand */
-    --brand-start: #2D4A73;
-    --brand-end: #2D4A73;
-    --brand-gradient: #2D4A73;
-
-    /* Text semantic */
-    --text-secondary: 216 19% 29%;
-    --text-muted: 216 14% 39%;
-    --text-placeholder: 216 12% 45%;
-
-    /* Border semantic */
-    --border-card: 214 18% 84%;
-
-    /* Shadow tokens */
-    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.04);
-    --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.08);
-    --shadow-btn-primary: 0 1px 2px 0 rgb(0 0 0 / 0.06);
+    --surface-glass: var(--background);
+    --glow-primary: var(--primary);
+    --glow-accent: var(--primary);
+    --success: 152 100% 26%;
+    --warning: 31 77% 36%;
+    --brand-start: var(--xt-brand);
+    --brand-end: hsl(var(--primary));
+    --brand-gradient: hsl(var(--primary));
+    --text-secondary: 150 1% 32%;
+    --text-muted: var(--muted-foreground);
+    --text-placeholder: var(--muted-foreground);
+    --border-card: var(--border);
+    --shadow-card: none;
+    --shadow-card-hover: 0 4px 6px -1px rgb(16 24 39 / 0.03), 0 2px 4px -1px rgb(16 24 39 / 0.06);
+    --shadow-btn-primary: var(--shadow-card-hover);
+    --market-wash: linear-gradient(108deg, #f3fbfa, #dbf5ef);
+    --market-edge: #c9ebe5;
   }
 
   .dark {
-    /* Dark theme (preserved, not default) */
-    --background: 222 47% 6%;
-    --foreground: 210 40% 96%;
-    --card: 222 40% 9%;
-    --card-foreground: 210 40% 96%;
-    --popover: 222 40% 9%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 214 64% 72%;
-    --primary-foreground: 222 47% 6%;
-    --secondary: 222 30% 13%;
-    --secondary-foreground: 210 30% 85%;
-    --muted: 222 25% 15%;
-    --muted-foreground: 215 20% 55%;
-    --accent: 198 48% 64%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 222 20% 18%;
-    --input: 222 20% 18%;
-    --ring: 214 64% 72%;
-    --surface-glass: 222 35% 11%;
-    --glow-primary: 239 100% 75%;
-    --glow-accent: 271 100% 72%;
-    --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.30);
-    --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.40);
-    --shadow-btn-primary: 0 1px 2px 0 rgb(0 0 0 / 0.20);
+    color-scheme: dark;
+    --background: 180 4% 10%;
+    --card: 168 6% 14%;
+    --foreground: 60 8% 97.5%;
+    --muted-foreground: 90 3% 80%;
+    --text-secondary: 90 3% 89%;
+    --primary: 174 48% 64%;
+    --primary-foreground: 174 89% 7%;
+    --border: 168 6% 28%;
+    --input: 168 5% 44%;
+    --muted: 168 6% 22%;
+    --secondary: 174 40% 23%;
+    --destructive: 354 98% 81%;
+    --destructive-foreground: 349 77% 15%;
+    --success: 146 48% 68%;
+    --warning: 33 92% 70%;
+    --market-wash: linear-gradient(108deg, #142c29, #16433f);
+    --market-edge: #235651;
   }
 
   /* 暗色模式 card-hover */
@@ -97,19 +83,34 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 72px;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Plus Jakarta Sans', -apple-system, 'system-ui', 'SF Pro Text', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', system-ui, sans-serif;
+    font-family: var(--xt-font);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--xt-font);
     text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  select, input[type="radio"], input[type="checkbox"] {
+    accent-color: hsl(var(--primary));
+  }
+
+  select {
+    max-width: 100%;
+    min-height: 32px;
   }
 
   code, pre, kbd {

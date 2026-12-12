@@ -105,6 +105,14 @@ test.describe('Auth Entry', () => {
   test('routes configured direct password login to the direct endpoint', async ({ page }) => {
     let directRequests = 0
     let localRequests = 0
+    const user = { userId: 'direct-demo', username: 'direct-demo', displayName: 'Direct Demo', platformRoles: [] }
+    await page.route('**/api/v1/auth/me', route => route.fulfill({
+      status: directRequests ? 200 : 401,
+      json: directRequests ? { code: 0, msg: 'ok', data: user } : { code: 401, msg: 'Guest', data: null },
+    }))
+    await page.route('**/api/web/notifications/unread-count', route => route.fulfill({
+      json: { code: 0, msg: 'ok', data: { count: 0 } },
+    }))
     await page.route('**/runtime-config.js', async (route) => {
       await route.fulfill({
         status: 200,
@@ -119,7 +127,7 @@ test.describe('Auth Entry', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, msg: 'ok', data: { userId: 'direct-demo', username: 'direct-demo', displayName: 'Direct Demo', platformRoles: [] } }),
+        body: JSON.stringify({ code: 0, msg: 'ok', data: user }),
       })
     })
     await page.route('**/api/v1/auth/local/login', async (route) => {
@@ -166,16 +174,12 @@ test.describe('Auth Entry', () => {
 
       const themeSwitch = page.getByRole('switch', { name: 'Dark theme' })
       if (await themeSwitch.getAttribute('aria-checked') === 'true') await themeSwitch.click()
-      const lightArtwork = page.locator('img[src$="/login-skill-art-light.png"]')
-      const darkArtwork = page.locator('img[src$="/login-skill-art-dark.png"]')
-      await expect(lightArtwork).toBeVisible()
-      await expect.poll(() => lightArtwork.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-      await expect(page.locator('img[src$="/login-skill-art-dark.png"]')).toBeHidden()
+      const panel = page.locator('aside.market-hero')
+      await expect(panel.locator('svg[viewBox="0 0 520 192"]')).toBeVisible()
+      const lightBackground = await panel.evaluate(el => getComputedStyle(el).backgroundImage)
       await page.screenshot({ path: testInfo.outputPath(`login-${viewport.width}-light.png`) })
       await themeSwitch.click()
-      await expect(darkArtwork).toBeVisible()
-      await expect.poll(() => darkArtwork.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-      await expect(page.locator('img[src$="/login-skill-art-light.png"]')).toBeHidden()
+      await expect.poll(() => panel.evaluate(el => getComputedStyle(el).backgroundImage)).not.toBe(lightBackground)
       await page.screenshot({ path: testInfo.outputPath(`login-${viewport.width}-dark.png`) })
 
       const dimensions = await page.evaluate(() => ({
@@ -206,10 +210,10 @@ test.describe('Auth Entry', () => {
 
     await page.getByRole('button', { name: 'English' }).click()
     await page.getByRole('menuitem', { name: '中文' }).click()
-    await expect(page.getByText(/让技能\s*连接团队/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: '应用市场' })).toBeVisible()
     await page.getByRole('button', { name: '中文' }).click()
     await page.getByRole('menuitem', { name: 'Русский' }).click()
-    await expect(page.getByText(/Навыки\s*объединяют\s*команду/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Маркет приложений' })).toBeVisible()
   })
 
   test('keeps configured session bootstrap available in the organization view', async ({ page }) => {

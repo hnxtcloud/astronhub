@@ -1,10 +1,11 @@
 export const LANDING_MAIN_CLASS_NAME = 'flex-1 relative z-10'
 export const SPLIT_AUTH_MAIN_CLASS_NAME = 'flex-1 relative z-10'
 export const AUTH_MAIN_CLASS_NAME = 'flex-1 relative z-10 px-4 pb-4 sm:px-6 md:px-8'
-export const DEFAULT_MAIN_CLASS_NAME = 'flex-1 relative z-10 px-6 py-10 md:px-12'
+export const WORKSPACE_MAIN_CLASS_NAME = 'flex-1 relative z-10 p-4 lg:p-5'
+export const DEFAULT_MAIN_CLASS_NAME = 'flex-1 relative z-10 px-4 py-6 sm:px-6 md:px-12'
 export const CENTERED_MAIN_CLASS_NAME = 'flex-1 relative z-10 px-4 py-8 sm:px-6 md:px-12 md:py-10'
 export const CENTERED_SEARCH_CONTENT_CLASS_NAME = 'mx-auto w-full max-w-[1200px]'
-export const CENTERED_DASHBOARD_CONTENT_CLASS_NAME = 'mx-auto min-h-[calc(100vh-11rem)] w-full max-w-[1100px]'
+export const CENTERED_DASHBOARD_CONTENT_CLASS_NAME = 'mx-auto min-h-[calc(100vh-11rem)] w-full max-w-[1480px]'
 
 export const DASHBOARD_PATH_PREFIXES = ['/dashboard', '/settings/'] as const
 export const AUTH_ENTRY_PATHS = ['/login', '/register', '/reset-password'] as const
@@ -23,7 +24,7 @@ export function resolveAppMainContentPathname(
 }
 
 export function getAppMainContentLayout(pathname: string): AppMainContentLayout {
-  if (pathname === '/') {
+  if (['/', '/catalog', '/plugins', '/mcp-servers'].includes(pathname) || pathname.startsWith('/software/apps/')) {
     return {
       mainClassName: LANDING_MAIN_CLASS_NAME,
       contentClassName: '',
@@ -51,9 +52,9 @@ export function getAppMainContentLayout(pathname: string): AppMainContentLayout 
     }
   }
 
-  if (pathname === '/dashboard' || pathname.startsWith('/dashboard/') || pathname.startsWith('/settings/')) {
+  if (pathname.startsWith('/admin/') || pathname === '/dashboard' || pathname.startsWith('/dashboard/') || pathname.startsWith('/settings/')) {
     return {
-      mainClassName: CENTERED_MAIN_CLASS_NAME,
+      mainClassName: WORKSPACE_MAIN_CLASS_NAME,
       contentClassName: CENTERED_DASHBOARD_CONTENT_CLASS_NAME,
     }
   }

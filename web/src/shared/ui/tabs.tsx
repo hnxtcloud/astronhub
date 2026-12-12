@@ -62,7 +62,7 @@ export function TabsList({ children, className, ariaLabel }: TabsListProps) {
       aria-label={ariaLabel}
       onKeyDown={moveFocus}
       className={cn(
-        'inline-flex items-center gap-6 border-b text-sm',
+        'inline-flex max-w-full items-center gap-6 overflow-x-auto border-b text-sm',
         className
       )}
       style={{ borderColor: 'hsl(var(--border))' }}
@@ -98,9 +98,9 @@ export function TabsTrigger({ value, children, className, disabled = false }: Ta
       onClick={() => context.setValue(value)}
       data-state={isActive ? 'active' : 'inactive'}
       className={cn(
-        'inline-flex -mb-px items-center justify-center whitespace-nowrap py-3 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap border-b-2 border-transparent text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
         isActive
-          ? 'border-b-2 border-primary text-primary'
+          ? 'border-[var(--xt-brand)] font-semibold text-primary'
           : 'text-muted-foreground hover:text-foreground/80',
         className
       )}

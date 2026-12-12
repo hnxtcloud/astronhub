@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Copy, Terminal, UserRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -6,13 +7,6 @@ import { useCopyToClipboard } from '@/shared/lib/clipboard'
 import { resolvePublicRegistryUrl } from '@/shared/lib/registry-url'
 
 type LandingQuickStartTabId = 'agent' | 'human' | 'cli'
-
-interface LandingQuickStartTab {
-  id: LandingQuickStartTabId
-  label: string
-  description: string
-  command: string
-}
 
 const tabIcons: Record<LandingQuickStartTabId, LucideIcon> = {
   agent: Bot,
@@ -45,78 +39,74 @@ function CompactCopyButton({ text }: { text: string }) {
       }}
       aria-label={label}
       title={label}
-      className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-white text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
     </button>
   )
 }
 
+function Command({ text }: { text: string }) {
+  return (
+    <div className="relative rounded-md border bg-muted py-3 pl-4 pr-14">
+      <code className="block whitespace-pre-wrap break-all font-mono text-sm leading-6">{text}</code>
+      <CompactCopyButton text={text} />
+    </div>
+  )
+}
+
+const cli = 'npx -y @astron-team/skillhub@0.1.12'
+const methods = ['agent', 'human', 'cli'] as const
+
 export function LandingQuickStartSection() {
   const { t } = useTranslation()
-  const [activeTab, setActiveTab] = useState<LandingQuickStartTabId>('agent')
-  const baseUrl = useMemo(() => getAppBaseUrl(), [])
-  const tabs: LandingQuickStartTab[] = [
-    {
-      id: 'agent',
-      label: t('landing.quickStart.tabs.agent'),
-      description: t('landing.quickStart.agent.description'),
-      command: t('landing.quickStart.agent.commandTemplate', {
-        defaultValue: t('landing.quickStart.agent.command'),
-        url: `${baseUrl}/registry/skill.md`,
-      }),
-    },
-    {
-      id: 'human',
-      label: t('landing.quickStart.tabs.human'),
-      description: t('landing.quickStart.human.description'),
-      command: t('landing.quickStart.human.command'),
-    },
-    {
-      id: 'cli',
-      label: t('landing.quickStart.tabs.cli'),
-      description: t('landing.quickStart.cli.description'),
-      command: t('landing.quickStart.cli.command'),
-    },
-  ]
-  const currentTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0]
-
+  const baseUrl = getAppBaseUrl()
+  const guide = `${baseUrl}/registry/skill.md`
   return (
-    <section className="w-full border-t border-border px-6 py-6">
-      <details className="mx-auto max-w-6xl">
-        <summary className="cursor-pointer text-base font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('landing.quickStart.title')}</summary>
-
-        <div className="mt-4 min-w-0 border-y border-border">
-          <div className="flex flex-wrap gap-1 border-b border-border py-2" role="tablist">
-            {tabs.map((tab) => {
-              const isActive = tab.id === currentTab.id
-              const Icon = tabIcons[tab.id]
+    <section className="border-t py-6">
+      <details>
+        <summary className="cursor-pointer text-base font-semibold focus-visible:ring-2 focus-visible:ring-ring">
+          {t('landing.quickStart.title')}
+        </summary>
+        <Tabs defaultValue="agent" className="mt-4">
+          <TabsList ariaLabel={t('landing.quickStart.title')} className="w-full">
+            {methods.map(method => {
+              const Icon = tabIcons[method]
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={1.75} />
-                  {tab.label}
-                </button>
+                <TabsTrigger key={method} value={method} className="gap-2">
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {t(`landing.quickStart.tabs.${method}`)}
+                </TabsTrigger>
               )
             })}
-          </div>
-
-          <div className="py-6">
-            <p className="mb-4 text-sm leading-6 text-foreground md:text-base">{currentTab.description}</p>
-            <div className="relative rounded-md border border-border bg-slate-950 px-4 py-3 pr-14">
-              <div className="overflow-x-auto whitespace-nowrap">
-                <code className="font-mono text-sm text-slate-100 md:text-base">{currentTab.command}</code>
-              </div>
-              <CompactCopyButton text={currentTab.command} />
-            </div>
-          </div>
-        </div>
+          </TabsList>
+          <TabsContent value="agent" className="space-y-4 pt-4 text-sm">
+            <p>{t('landing.quickStart.agent.description')}</p>
+            <Command text={t('landing.quickStart.agent.commandTemplate', { url: guide })} />
+            <a className="block break-all text-primary hover:underline" href={guide}>{guide}</a>
+            <details>
+              <summary className="cursor-pointer font-medium">{t('landing.quickStart.discovery')}</summary>
+              <p className="mt-2 leading-6 text-muted-foreground">{t('landing.quickStart.discoveryExample')}</p>
+            </details>
+          </TabsContent>
+          <TabsContent value="human" className="space-y-4 pt-4 text-sm">
+            <p>{t('landing.quickStart.webGuide')}</p>
+            <Link className="inline-block text-primary hover:underline" to="/catalog" search={{ page: 0 }}>
+              {t('catalog.title')}
+            </Link>
+          </TabsContent>
+          <TabsContent value="cli" className="space-y-4 pt-4 text-sm">
+            <p>{t('landing.quickStart.cli.description')}</p>
+            <Command text={t('landing.quickStart.cli.command')} />
+            <p>{t('landing.quickStart.cliExample')}</p>
+            <Command text={`${cli} --version`} />
+            <Command text={`${cli} search weather --registry ${baseUrl}`} />
+            <Command text={`${cli} install @global/weather --registry ${baseUrl}`} />
+            <a className="inline-block text-primary hover:underline" href="https://github.com/iflytek/skillhub/tree/main/cli">
+              {t('landing.quickStart.cliDocs')}
+            </a>
+          </TabsContent>
+        </Tabs>
       </details>
     </section>
   )

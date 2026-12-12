@@ -1,90 +1,42 @@
-import { describe, expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { LandingPage } from './landing'
 
+const navigate = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: unknown }) => children,
-  useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: ReactNode }) => children,
+  useNavigate: () => navigate,
 }))
-
-vi.mock('react-i18next', async () => {
-  const actual = await vi.importActual<typeof import('react-i18next')>('react-i18next')
-  return {
-    ...actual,
-    useTranslation: () => ({
-      t: (key: string) => key,
-    }),
-  }
-})
-
-vi.mock('lucide-react', () => ({
-  Download: () => null,
-  PackageOpen: () => null,
-  Terminal: () => null,
-  Shield: () => null,
-  Users: () => null,
-  GitBranch: () => null,
-  Search: () => null,
-  Settings: () => null,
-}))
-
-vi.mock('@/shared/components/landing-quick-start', () => ({
-  LandingQuickStartSection: () => null,
-}))
-
-vi.mock('@/features/skill/skill-card', () => ({
-  SkillCard: () => null,
-}))
-
-vi.mock('@/shared/components/skeleton-loader', () => ({
-  SkeletonList: () => null,
-}))
-
-vi.mock('@/shared/hooks/use-skill-queries', () => ({
-  useSearchSkills: () => ({
-    data: { items: [] },
-    isLoading: false,
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('@/shared/components/landing-quick-start', () => ({ LandingQuickStartSection: () => null }))
+vi.mock('@/features/catalog-search/use-capability-catalog', () => ({
+  useCapabilityCatalog: () => ({
+    data: { items: ['SOFTWARE', 'MCP', 'SKILL', 'PLUGIN'].map(type => ({
+      type, coordinate: type, displayName: type, namespace: 'org', slug: 'demo', targets: [], primaryMetric: 5,
+    })) },
   }),
 }))
 
-vi.mock('@/shared/hooks/use-in-view', () => ({
-  useInView: () => ({ ref: vi.fn(), inView: true }),
-}))
-
-vi.mock('@/shared/lib/search-query', () => ({
-  normalizeSearchQuery: (q: string) => q.trim(),
-}))
-
-vi.mock('@/shared/ui/button', () => ({
-  Button: ({ children }: { children: unknown }) => children,
-  buttonVariants: () => '',
-}))
-
-import { renderToStaticMarkup } from 'react-dom/server'
-import { LandingPage } from './landing'
-
 describe('LandingPage', () => {
-  it('exports a named component function', () => {
-    expect(typeof LandingPage).toBe('function')
+  afterEach(cleanup)
+
+  it('presents all four types with their own metrics and retains the CLI and publication entrypoints', () => {
+    const view = render(<LandingPage />)
+    expect(view.getAllByRole('article')).toHaveLength(4)
+    expect(view.getByRole('link', { name: 'SOFTWARE' }).getAttribute('href')).toBe('/software/apps/demo?returnTo=%2F')
+    expect(view.getByText(/market.copies/)).toBeTruthy()
+    expect(view.getByText('publication.new')).toBeTruthy()
+    expect(view.getByText('landing.astronhubCli.trigger').closest('a')?.hasAttribute('download')).toBe(true)
   })
 
-  it('offers shared discovery and publishing entrypoints', () => {
-    const html = renderToStaticMarkup(<LandingPage />)
-
-    expect(html).toContain('landing.hero.title')
-    expect(html).toContain('landing.hero.exploreSkills')
-    expect(html).toContain('publication.new')
-    expect(html).toContain('landing.astronhubCli.trigger')
-    expect(html).toMatch(/href="[^"]*\/registry\/cli\/astronhub-cli-[^"]+\.tgz" download=""/)
-    expect(html).not.toContain('catalog.types.plugin')
-  })
-
-  it('puts resources before product explanations and keeps explanations collapsed', () => {
-    const html = renderToStaticMarkup(<LandingPage />)
-
-    expect(html.indexOf('home.popularTitle')).toBeLessThan(html.indexOf('landing.whySkillHub.title'))
-    expect(html.indexOf('home.latestTitle')).toBeLessThan(html.indexOf('landing.whySkillHub.title'))
-    expect(html).toContain('<details>')
-    expect(html).not.toContain('<details open')
-    expect(html).not.toContain('landing.scope.description')
-    expect(html).not.toContain('home.popularDescription')
+  it('passes the normalized query and chosen category to the catalog', () => {
+    const view = render(<LandingPage />)
+    fireEvent.change(view.getByRole('searchbox'), { target: { value: ' editor ' } })
+    fireEvent.submit(view.getByRole('search'))
+    expect(navigate).toHaveBeenCalledWith({ to: '/catalog', search: { type: undefined, q: 'editor', page: 0 } })
+    fireEvent.click(view.getByRole('button', { name: 'catalog.types.software' }))
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/catalog', search: { type: 'SOFTWARE', q: 'editor', page: 0 } })
   })
 })

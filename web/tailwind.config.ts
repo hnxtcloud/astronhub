@@ -5,10 +5,19 @@ const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      fontSize: {
+        xs: ['12px', '20px'],
+        sm: ['14px', '22px'],
+        base: ['16px', '24px'],
+        xl: ['20px', '28px'],
+        '2xl': ['24px', '32px'],
+        '3xl': ['28px', '36px'],
+        '4xl': ['36px', '44px'],
+      },
       fontFamily: {
-        display: ['Inter', 'system-ui', 'sans-serif'],
-        heading: ['Inter', 'system-ui', 'sans-serif'],
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['var(--xt-font)'],
+        heading: ['var(--xt-font)'],
+        sans: ['var(--xt-font)'],
         mono: [
           'JetBrains Mono',
           'SF Mono',
@@ -27,8 +36,8 @@ const config: Config = {
       },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'var(--radius)',
-        sm: 'calc(var(--radius) - 2px)',
+        md: '4px',
+        sm: '2px',
         xl: 'calc(var(--radius) + 4px)',
         '2xl': 'calc(var(--radius) + 8px)',
       },

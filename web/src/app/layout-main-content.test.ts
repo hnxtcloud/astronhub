@@ -5,6 +5,7 @@ import {
   CENTERED_MAIN_CLASS_NAME,
   CENTERED_SEARCH_CONTENT_CLASS_NAME,
   DEFAULT_MAIN_CLASS_NAME,
+  WORKSPACE_MAIN_CLASS_NAME,
   SPLIT_AUTH_MAIN_CLASS_NAME,
   getAppMainContentLayout,
   resolveAppMainContentPathname,
@@ -28,14 +29,15 @@ describe('getAppMainContentLayout', () => {
     expect(layout.contentClassName).toContain('max-w-[1200px]')
   })
 
-  it('centers all dashboard sub-pages within a slightly narrower content frame', () => {
+  it('reserves space for workspace navigation on dashboard and admin routes', () => {
     const layout = getAppMainContentLayout('/dashboard/skills')
 
     expect(layout).toEqual({
-      mainClassName: CENTERED_MAIN_CLASS_NAME,
+      mainClassName: WORKSPACE_MAIN_CLASS_NAME,
       contentClassName: CENTERED_DASHBOARD_CONTENT_CLASS_NAME,
     })
-    expect(layout.contentClassName).toContain('max-w-[1100px]')
+    expect(layout.contentClassName).toContain('max-w-[1480px]')
+    expect(getAppMainContentLayout('/admin/software')).toEqual(layout)
   })
 
   it('uses the full-bleed split layout for login and registration', () => {

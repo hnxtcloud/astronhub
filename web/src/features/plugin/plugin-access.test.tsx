@@ -73,6 +73,7 @@ it('keeps downloads pinned to the selected version and renders file previews as 
               inventoryJson: '[]',
               manifestJson: '{}',
             },
+            { runtimeKey: 'codex', nativeName: 'demo-codex', nativeVersion: '1.0.0' },
           ],
         }
       return new Response(JSON.stringify({ code: 0, data, msg: 'ok' }), {
@@ -93,6 +94,10 @@ it('keeps downloads pinned to the selected version and renders file previews as 
   fireEvent.change(screen.getByLabelText('Published version'), {
     target: { value: '1.0.0' },
   })
+  const host = await screen.findByLabelText('Host application')
+  fireEvent.change(host, { target: { value: 'codex' } })
+  expect(screen.getByRole('link', { name: /Download archive/i }).getAttribute('href')).toContain('runtime=codex')
+  fireEvent.change(host, { target: { value: 'claude-code' } })
   fireEvent.click(
     await screen.findByRole('button', {
       name: 'Generate installation instructions',

@@ -318,7 +318,7 @@ export function AdminNamespacesPage() {
   return (
     <div className="space-y-8 animate-fade-up">
       <div>
-        <h1 className="text-4xl font-bold font-heading mb-2">{t('adminNamespaces.title')}</h1>
+        <h1 className="text-xl font-semibold">{t('adminNamespaces.title')}</h1>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
@@ -329,7 +329,7 @@ export function AdminNamespacesPage() {
       </div>
 
       <Card className="p-5">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_180px_180px]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_180px_180px]">
           <div className="space-y-2">
             <Label htmlFor="admin-namespace-search">{t('adminNamespaces.searchLabel')}</Label>
             <div className="flex gap-2">
@@ -378,7 +378,7 @@ export function AdminNamespacesPage() {
         </div>
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(26rem,0.9fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(26rem,0.9fr)]">
         <Card className="overflow-hidden">
           {namespacesQuery.isLoading ? (
             <div className="space-y-3 p-5">
@@ -446,7 +446,7 @@ export function AdminNamespacesPage() {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-heading text-lg font-semibold">{t('adminNamespaces.membersTitle')}</h2>
                     <p className="text-sm text-muted-foreground">{t('adminNamespaces.membersDescription')}</p>

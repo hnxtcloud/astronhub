@@ -6,12 +6,11 @@ describe('AuthShell', () => {
   it('renders theme-aware product content beside the form', () => {
     const html = renderToStaticMarkup(<AuthShell><div>Login form</div></AuthShell>)
 
-    expect(html).toContain('dark:bg-slate-950')
+    expect(html).toContain('market-hero')
     expect(html).toContain('sticky top-0 hidden h-svh')
-    expect(html).toContain('authShell.heroTitle')
-    expect(html).toContain('authShell.shortTagline')
-    expect(html).toContain('login-skill-art-light.png')
-    expect(html).toContain('login-skill-art-dark.png')
+    expect(html).toContain('market.title')
+    expect(html).toContain('catalog.description')
+    expect(html).toContain('AstronHub')
     expect(html).toContain('authShell.backHome')
     expect(html).toContain('xl:hidden')
     expect(html).toContain('pt-20')

@@ -161,15 +161,15 @@ test.describe('Light and dark theme', () => {
     await page.reload()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(page.getByRole('switch', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByRole('heading', { name: 'Turn team expertise into Agent-ready skills' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'App Marketplace' })).toBeVisible()
     await expect.poll(() => page.evaluate(() => (
       window as Window & { __themeAtFirstReactContent?: boolean }
     ).__themeAtFirstReactContent)).toBe(true)
 
-    await page.getByRole('link', { name: 'Skill Marketplace', exact: true }).first().click()
-    await expect(page).toHaveURL(/\/search(?:\?|$)/)
+    await page.getByRole('link', { name: 'App Catalog', exact: true }).first().click()
+    await expect(page).toHaveURL(/\/catalog(?:\?|$)/)
     await expect(page.locator('html')).toHaveClass(/dark/)
-    await expect(page.getByPlaceholder('Search skills...')).toBeVisible()
+    await expect(page.getByRole('searchbox')).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath('dark-desktop.png'), fullPage: true })
 

@@ -243,7 +243,7 @@ export function AdminLabelsPage() {
     <div className="space-y-8 animate-fade-up">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="mb-2 text-4xl font-bold font-heading">{t('adminLabels.title')}</h1>
+          <h1 className="mb-2 text-xl font-semibold">{t('adminLabels.title')}</h1>
         </div>
         <Button type="button" onClick={openCreateDialog}>
           {t('adminLabels.createAction')}

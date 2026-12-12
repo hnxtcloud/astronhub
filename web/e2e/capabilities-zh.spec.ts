@@ -43,8 +43,8 @@ async function login(page: Page, username = authorUsername, password = process.e
 }
 async function catalog(page: Page, query: string) {
   await page.goto('/mcp-servers')
-  await expect(page.getByRole('heading', { name: '发现 Agent 能力', exact: true })).toBeVisible()
-  await page.getByPlaceholder('搜索能力名称、坐标或描述').fill(query)
+  await expect(page.getByRole('heading', { name: '应用目录', exact: true })).toBeVisible()
+  await page.getByPlaceholder('搜索软件、技能、插件或 MCP').fill(query)
   await expect(page.getByText('正在加载目录…', { exact: true })).toHaveCount(0)
 }
 async function mcpList(page: Page) {
@@ -71,10 +71,10 @@ test('M01 MCP 中文搜索、传输方式和所有者可见范围', async ({ pag
   }
   const list = await mcpList(page)
   expect(list.items?.map(item => item.slug).sort()).toEqual(['namespace', 'private', 'public'].map(k => `${fixturePrefix}-${k}`).sort())
-  await page.getByPlaceholder('搜索能力名称、坐标或描述').fill('中文验收知识库-public')
+  await page.getByPlaceholder('搜索软件、技能、插件或 MCP').fill('中文验收知识库-public')
   await expect(page.locator('main article')).toHaveCount(1)
-  await page.getByPlaceholder('搜索能力名称、坐标或描述').fill('不存在的中文能力-不存在')
-  await expect(page.getByText('当前筛选下还没有已发布条目。', { exact: true })).toBeVisible()
+  await page.getByPlaceholder('搜索软件、技能、插件或 MCP').fill('不存在的中文能力-不存在')
+  await expect(page.getByText('没有找到匹配的内容', { exact: true })).toBeVisible()
 })
 
 test('M02 MCP 外部用户仅见公开条目，私有和未发布条目不可直读', async ({ page }) => {
@@ -115,7 +115,8 @@ test('M05 MCP 中文详情、连接模板和真实剪贴板复制', async ({ pag
   const card = page.locator('article').filter({ hasText: `${fixturePrefix}-public` })
   await expect(card).toBeVisible()
   await card.getByRole('link', { name: '中文验收知识库-public', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/mcp-servers/${mcpNamespace}/${fixturePrefix}-public$`))
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/mcp-servers/${mcpNamespace}/${fixturePrefix}-public`)
+  expect(new URL(page.url()).searchParams.get('returnTo')).toContain('/catalog?')
   await expect(page.getByRole('heading', { name: '中文验收知识库-public', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '连接配置', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '中文知识检索连接', exact: true })).toBeVisible()
@@ -232,8 +233,8 @@ test('S02 公开 Skill 中文上传、真实安全扫描、审核、搜索和下
     await reviewer.page.getByRole('dialog').getByRole('button', { name: '通过', exact: true }).click()
     await expect(reviewer.page).not.toHaveURL(new RegExp(`/reviews/${review.id}$`))
     await page.goto('/catalog')
-    await page.getByRole('button', { name: 'Skills', exact: true }).click()
-    await page.getByPlaceholder('搜索能力名称、坐标或描述').fill(result.slug!)
+    await page.getByRole('button', { name: '技能', exact: true }).click()
+    await page.getByPlaceholder('搜索软件、技能、插件或 MCP').fill(result.slug!)
     await expect(page.getByRole('heading', { name: result.slug!, exact: true })).toBeVisible()
     const download = await page.request.get(`/api/v1/skills/${result.namespace}/${result.slug}/download`)
     expect(download.status()).toBe(200)
