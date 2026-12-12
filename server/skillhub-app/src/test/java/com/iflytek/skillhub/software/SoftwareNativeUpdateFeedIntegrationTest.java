@@ -36,10 +36,10 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
         var fixture = publish();
         byte[] binary = "abcdefghij".getBytes(StandardCharsets.UTF_8);
         var upload = uploads.createSession(new com.iflytek.skillhub.dto.software.SoftwareUploadSessionCreateRequest(
-                fixture.catalogId(), "app.dmg", "DMG", "MACOS", "X86_64", null, null, "1.2.3", 10L), "admin");
+                fixture.catalogId(), "app.dmg", "DMG", "MACOS", "X86_64", null, "macOS Intel", "1.2.3", 10L), "admin");
         uploads.putChunk(upload.id(), 1, 10L, new java.io.ByteArrayInputStream(binary), "admin");
         long pkg = uploads.complete(upload.id(), "admin").packageRevisionId();
-        packages.confirm(pkg, "admin"); packages.publish(pkg);
+        publishFixturePackage(pkg, "1.2.3");
         var draft = updates.create(new com.iflytek.skillhub.dto.software.SoftwareUpdateCreateRequest(
                 fixture.catalogId(), "4.0.0", "v4.0.0", "MACOS", "X86_64", "stable", "default", "ELECTRON", null), "admin");
         assertThatThrownBy(() -> updates.linkPackage(draft.id(), pkg, "pretend.zip", "admin"))
@@ -192,10 +192,10 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
     SoftwareUpdateReleaseResponse baize(Fixture fixture, String channel, String version, boolean withNotes) {
         byte[] bytes = ("portable-" + channel + "-" + version).getBytes(StandardCharsets.UTF_8);
         var upload = uploads.createSession(new SoftwareUploadSessionCreateRequest(fixture.catalogId(), "portable.zip", "ZIP",
-                "WINDOWS", "X86_64", null, null, version, (long) bytes.length), "admin");
+                "WINDOWS", "X86_64", null, "Windows x64", version, (long) bytes.length), "admin");
         uploads.putChunk(upload.id(), 1, (long) bytes.length, new ByteArrayInputStream(bytes), "admin");
         long pkg = uploads.complete(upload.id(), "admin").packageRevisionId();
-        packages.confirm(pkg, "admin"); packages.publish(pkg);
+        publishFixturePackage(pkg, version);
         var draft = updates.create(new SoftwareUpdateCreateRequest(fixture.catalogId(), version, "v" + version,
                 "WINDOWS", "X86_64", channel, "portable", "BAIZE", "0.70.0"), "admin");
         String parent = withNotes ? "dist/nested/" : "dist/";

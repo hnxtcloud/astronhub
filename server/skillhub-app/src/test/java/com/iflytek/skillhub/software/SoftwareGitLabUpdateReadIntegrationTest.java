@@ -1,5 +1,7 @@
 package com.iflytek.skillhub.software;
 import com.iflytek.skillhub.domain.software.service.SoftwarePackageService;
+import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.*;
 import com.iflytek.skillhub.domain.software.*;
@@ -32,6 +34,7 @@ class SoftwareGitLabUpdateReadIntegrationTest {
     @Autowired SoftwareApplicationRepository applications;
     @Autowired SoftwareReleaseRepository releases;
     @Autowired SoftwarePackageService packages;
+    @Autowired SoftwareInspectionTaskService inspections;
     @Autowired SoftwarePolicyStateRepository policyState;
     @Autowired SoftwarePolicyRevisionRepository policies;
     @Autowired SoftwareStorageAccountRepository accounts;
@@ -204,6 +207,21 @@ class SoftwareGitLabUpdateReadIntegrationTest {
         return publish ? updates.publish(draft.id(), "admin") : draft;
     }
 
+    /** Synthetic update assets need an inspection result before the normal confirmation step. */
+    void publishFixturePackage(long packageId, String version) {
+        String worker = "update-contract-fixture";
+        long gib = 1024L * 1024 * 1024;
+        inspections.reportWorker(worker, 1, 4 * gib, 1, "{}", Instant.now(), 12 * gib);
+        var task = inspections.claim(worker, Instant.now());
+        assertThat(task).isNotNull();
+        assertThat(task.packageRevisionId()).isEqualTo(packageId);
+        inspections.submitResult(task.taskId(), worker, task.attemptToken(),
+                new SoftwareInspectionTaskService.ResultSubmission(SoftwareInspectionOutcome.SUCCEEDED,
+                        null, "{\"version\":\"" + version + "\"}", "fixture", "1", Instant.now(), Instant.now()));
+        packages.confirm(packageId, "admin");
+        packages.publish(packageId);
+    }
+
     Fixture publish() {
         tx.executeWithoutResult(status -> {
             if (policyState.findSingleton().isEmpty()) {
@@ -217,10 +235,10 @@ class SoftwareGitLabUpdateReadIntegrationTest {
         long app = tx.execute(status -> { var entity = new SoftwareApplication(slug, "GitLab App", null, null, null, "admin"); entity.publish(); return applications.save(entity).getId(); });
         long catalog = tx.execute(status -> releases.save(new SoftwareRelease(app, "Human Version", "Original notes", "admin")).getId());
         byte[] binary = "0123456789".getBytes(StandardCharsets.UTF_8);
-        var upload = uploads.createSession(new SoftwareUploadSessionCreateRequest(catalog, "app.zip", "ZIP", "MACOS", "X86_64", null, null, "1.2.3", 10L), "admin");
+        var upload = uploads.createSession(new SoftwareUploadSessionCreateRequest(catalog, "app.zip", "ZIP", "MACOS", "X86_64", null, "macOS Intel", "1.2.3", 10L), "admin");
         uploads.putChunk(upload.id(), 1, 10L, new ByteArrayInputStream(binary), "admin");
         long packageId = uploads.complete(upload.id(), "admin").packageRevisionId();
-        packages.confirm(packageId, "admin"); packages.publish(packageId);
+        publishFixturePackage(packageId, "1.2.3");
         var snapshot = updates.create(new SoftwareUpdateCreateRequest(catalog, "1.2.3", "v1.2.3", "MACOS", "X86_64", "stable", "default", "ELECTRON", null), "admin");
         var linked = updates.linkPackage(snapshot.id(), packageId, "dist/app+demo.zip", "admin");
         byte[] yaml = ("version: 1.2.3\nfiles:\n - url: app%2Bdemo.zip\n   size: 10\n   sha512: " + linked.sha512Base64() + "\n").getBytes(StandardCharsets.UTF_8);

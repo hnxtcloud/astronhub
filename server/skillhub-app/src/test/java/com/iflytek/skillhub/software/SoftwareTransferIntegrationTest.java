@@ -338,13 +338,13 @@ class SoftwareTransferIntegrationTest {
         quotaService.reserve(CHUNK, Long.MAX_VALUE);
 
         Instant deadline = Instant.parse("2026-01-02T00:00:00Z");
-        cleanupTask.reclaimIdleSession(session.getId(), deadline);
+        cleanupTask.reclaimIdleSession(session.getId(), deadline.minusSeconds(1));
         assertThat(uploadSessionRepository.findById(session.getId()).orElseThrow().getStatus())
                 .isEqualTo(com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.ACTIVE);
         assertThat(accountRepository.findSingleton().orElseThrow().getReservedBytes()).isEqualTo(CHUNK);
 
-        // Expiry is strictly past the snapshot deadline; reaching it keeps the reservation.
-        cleanupTask.reclaimIdleSession(session.getId(), deadline.plusSeconds(1));
+        // Both the repository and the session consider the deadline itself expired.
+        cleanupTask.reclaimIdleSession(session.getId(), deadline);
 
         SoftwareUploadSession reclaimed = uploadSessionRepository.findById(session.getId())
                 .orElseThrow();

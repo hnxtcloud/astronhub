@@ -41,11 +41,10 @@ class SoftwareIntelliClientContractIntegrationTest extends SoftwareGitLabUpdateR
         String filename = "intelli-probe+1.2.4-mac.zip";
         var session = uploads.createSession(new SoftwareUploadSessionCreateRequest(
                 fixture.catalogId(), "intelli-probe.zip", "ZIP", "MACOS", "X86_64",
-                null, null, "1.2.4", (long) binary.length), "admin");
+                null, "macOS Intel", "1.2.4", (long) binary.length), "admin");
         uploads.putChunk(session.id(), 1, binary.length, new ByteArrayInputStream(binary), "admin");
         long packageId = uploads.complete(session.id(), "admin").packageRevisionId();
-        packages.confirm(packageId, "admin");
-        packages.publish(packageId);
+        publishFixturePackage(packageId, "1.2.4");
         var snapshot = updates.create(new SoftwareUpdateCreateRequest(
                 fixture.catalogId(), "1.2.4", "v1.2.4", "MACOS", "X86_64", "stable",
                 "default", "ELECTRON", null), "admin");
