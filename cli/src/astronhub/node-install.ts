@@ -1,6 +1,6 @@
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import spawn from 'cross-spawn'
+import { packageEnvironment, runManager } from './package-process'
 import { validRange } from 'semver'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
@@ -10,6 +10,7 @@ import { startRegistryProxy } from './registry-proxy'
 
 type Manager = 'npm' | 'pnpm'
 export interface NodeOptions {
+  site?: string
   pm?: string
   registry?: string
   dev?: boolean
@@ -20,6 +21,7 @@ export interface NodeOptions {
   workspaceRoot?: boolean
   json?: boolean
   nonInteractive?: boolean
+  quiet?: boolean
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -85,29 +87,11 @@ export async function nodeInstall(packages: string[], options: NodeOptions, cwd 
   // The gateway covers indirect dependencies too. dist.tarball URLs remain upstream URLs,
   // so package managers can retain stable download locations in their lockfiles.
   const proxy = await startRegistryProxy(registry, process.env.ASTRONHUB_NPM_TOKEN)
-  const forwardedSignals: Array<[NodeJS.Signals, () => void]> = []
   try {
-    await new Promise<void>((resolveRun, reject) => {
-      const child = spawn(pm, [...args, '--registry', proxy.url], {
-        cwd,
-        env: { ...process.env, ...(options.nonInteractive || options.json ? { CI: 'true' } : {}) },
-        stdio: [options.nonInteractive || options.json ? 'ignore' : 'inherit', options.json ? 'pipe' : 'inherit', 'inherit']
-      })
-      // In JSON mode reserve stdout for the structured final result.
-      child.stdout?.pipe(process.stderr)
-      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-        const handler = () => { child.kill(signal) }
-        forwardedSignals.push([signal, handler])
-        process.once(signal, handler)
-      }
-      child.once('error', () => reject(new CliError(`Cannot start ${pm}; install it and check PATH`, EXIT.usage)))
-      child.once('exit', (code, signal) => code === 0
-        ? resolveRun()
-        : reject(new CliError(`${pm} installation failed${signal ? ` (${signal})` : ''}`, EXIT.generic, { packageManagerExitCode: code })))
-    })
+    const { env } = await packageEnvironment(options.site || resolveSkillRegistry(config))
+    await runManager(pm, [...args, '--registry', proxy.url], options, env, cwd)
     return plan
   } finally {
-    for (const [signal, handler] of forwardedSignals) process.removeListener(signal, handler)
     await proxy.close()
   }
 }

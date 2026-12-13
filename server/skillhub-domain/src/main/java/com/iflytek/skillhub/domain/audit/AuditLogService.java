@@ -44,6 +44,19 @@ public class AuditLogService {
     }
 
     @Transactional
+    public AuditLog recordOrganizationAction(String actorUserId,
+                                              String action,
+                                              String organizationId,
+                                              String targetType,
+                                              String targetRef,
+                                              String requestId,
+                                              String detailJson) {
+        return auditLogRepository.save(AuditLog.organizationSuccess(
+                actorUserId, action, organizationId, targetType, targetRef, requestId,
+                detailJson, Instant.now(clock)));
+    }
+
+    @Transactional
     public AuditLog recordOrganizationCreated(String actorUserId,
                                               String organizationId,
                                               String requestId) {

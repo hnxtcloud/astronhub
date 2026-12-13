@@ -37,7 +37,8 @@ public class DependencySourcesController extends BaseApiController {
     public ApiResponse<DependencySourcesResponse> discoverDependencySources(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
         DependencySourcesSettingsResponse sources = service.current();
-        return ok("response.success.read", new DependencySourcesResponse(sources.npmRegistry(), sources.mavenRepository()));
+        return ok("response.success.read", new DependencySourcesResponse(
+                sources.npmRegistry(), sources.mavenRepository(), sources.pypiIndex(), sources.goProxy()));
     }
 
     @Operation(summary = "Read dependency source settings")

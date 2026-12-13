@@ -14,9 +14,50 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class RouteSecurityPolicyRegistryTest {
 
     private static final Set<String> ALL_SCOPES =
-            Set.of("skill:read", "skill:publish", "skill:delete", "token:manage", "software:publish");
+            Set.of("skill:read", "skill:publish", "skill:delete", "token:manage", "software:publish", "software:read",
+                    "environment:read", "environment:use", "environment:manage",
+                    "organization:create", "organization:members", "organization:roles");
 
     private final RouteSecurityPolicyRegistry registry = new RouteSecurityPolicyRegistry();
+
+    @Test
+    void environmentScopesDoNotConferOtherPermissions() {
+        String path = "/api/v1/cli/organizations/org-1/";
+        var device = Set.of("environment:read", "environment:use");
+        var admin = Set.of("environment:manage");
+        assertFalse(registry.authorizeApiToken("POST", "/api/v1/cli/organizations", admin).allowed());
+        assertFalse(registry.authorizeApiToken("POST", "/api/v1/admin/organizations", ALL_SCOPES).allowed());
+        assertTrue(registry.authorizeApiToken("POST", "/api/v1/cli/organizations", Set.of("organization:create")).allowed());
+        assertFalse(registry.authorizeApiToken("POST", path + "members", Set.of("organization:roles")).allowed());
+        assertFalse(registry.authorizeApiToken("POST", path + "roles", Set.of("organization:members")).allowed());
+        assertTrue(registry.authorizeApiToken("GET", "/api/v1/organizations", device).allowed());
+        assertTrue(registry.authorizeApiToken("GET", path + "environment/resolve", device).allowed());
+        assertFalse(registry.authorizeApiToken("GET", path + "environment/resolve", Set.of("skill:read")).allowed());
+        assertTrue(registry.authorizeApiToken("PUT", path + "environment/personal", device).allowed());
+        assertFalse(registry.authorizeApiToken("PUT", path + "environment/profile", device).allowed());
+        assertTrue(registry.authorizeApiToken("POST", path + "access/requests", device).allowed());
+        assertFalse(registry.authorizeApiToken("POST", path + "access/requests/id/approve", device).allowed());
+        assertTrue(registry.authorizeApiToken("POST", path + "access/requests/id/approve", admin).allowed());
+        assertFalse(registry.authorizeApiToken("POST", path + "feedback/reports", Set.of("environment:read")).allowed());
+        assertTrue(registry.authorizeApiToken("PUT", path + "feedback/budgets", admin).allowed());
+        assertFalse(registry.authorizeApiToken("PUT", "/api/v1/skills/1/star", admin).allowed());
+        assertFalse(registry.authorizeApiToken("POST", path + "access/requests/id/other", admin).allowed());
+    }
+
+    @Test
+    void softwareReadsRequireTheirOwnScope() {
+        for (String route : List.of("GET apps", "GET apps/demo", "GET categories",
+                "POST packages/5/download-sessions", "GET downloads/abc", "HEAD downloads/abc")) {
+            String[] parts = route.split(" ");
+            String path = "/api/v1/software/" + parts[1];
+            assertTrue(registry.authorizeApiToken(parts[0], path, Set.of("software:read")).allowed(), route);
+            assertFalse(registry.authorizeApiToken(parts[0], path, Set.of("skill:read", "software:publish")).allowed(), route);
+        }
+        assertFalse(registry.authorizeApiToken("POST", "/api/v1/admin/software/apps", Set.of("software:read")).allowed());
+        assertFalse(registry.authorizeApiToken("POST", "/api/v1/software-publishing/apps/1/uploads", Set.of("software:read")).allowed());
+        assertFalse(registry.authorizeApiToken("PUT", "/api/v1/skills/1/star", Set.of("software:read")).allowed());
+        assertFalse(registry.authorizeApiToken("PUT", "/api/v1/skills/1/star", Set.of("skill:read", "software:read")).allowed());
+    }
 
     @Test
     void accessLevel_respectsMethodSpecificPublicRoutesAndProtectedFallback() {

@@ -19,8 +19,11 @@ public class DependencySourcesAppService {
     private static final String SETTING_KEY = "cli.dependencySources";
     private static final String NPM_REGISTRY = "npmRegistry";
     private static final String MAVEN_REPOSITORY = "mavenRepository";
+    private static final String PYPI_INDEX = "pypiIndex";
+    private static final String GO_PROXY = "goProxy";
     private static final String INVALID_NPM_REGISTRY = "error.system.dependencySources.invalidNpmRegistry";
     private static final String INVALID_MAVEN_REPOSITORY = "error.system.dependencySources.invalidMavenRepository";
+    private static final String INVALID_SOURCE = "error.system.dependencySources.invalidSource";
 
     private final SystemSettingRepository settings;
     private final AuditLogService auditLog;
@@ -51,12 +54,21 @@ public class DependencySourcesAppService {
         String mavenRepository = request.mavenRepository() == null
                 ? current.mavenRepository()
                 : validateRepositoryUrl(request.mavenRepository(), INVALID_MAVEN_REPOSITORY);
-        if (npmRegistry.equals(current.npmRegistry()) && mavenRepository.equals(current.mavenRepository())) {
+        String pypiIndex = request.pypiIndex() == null
+                ? current.pypiIndex() : validateRepositoryUrl(request.pypiIndex(), INVALID_SOURCE);
+        String goProxy = request.goProxy() == null
+                ? current.goProxy() : validateRepositoryUrl(request.goProxy(), INVALID_SOURCE);
+        if (goProxy.contains(",") || goProxy.contains("|")) {
+            throw new DomainBadRequestException(INVALID_SOURCE);
+        }
+        if (npmRegistry.equals(current.npmRegistry()) && mavenRepository.equals(current.mavenRepository())
+                && pypiIndex.equals(current.pypiIndex()) && goProxy.equals(current.goProxy())) {
             return current;
         }
 
         Map<String, Object> previous = setting.getValue();
-        setting.update(Map.of(NPM_REGISTRY, npmRegistry, MAVEN_REPOSITORY, mavenRepository), actorUserId);
+        setting.update(Map.of(NPM_REGISTRY, npmRegistry, MAVEN_REPOSITORY, mavenRepository,
+                PYPI_INDEX, pypiIndex, GO_PROXY, goProxy), actorUserId);
         settings.saveAndFlush(setting);
         auditLog.record(actorUserId, "DEPENDENCY_SOURCES_UPDATE", "SYSTEM_SETTING", setting.getId(),
                 requestIds.current(), context.clientIp(), context.userAgent(),
@@ -74,6 +86,8 @@ public class DependencySourcesAppService {
         return new DependencySourcesSettingsResponse(
                 (String) value.getOrDefault(NPM_REGISTRY, ""),
                 (String) value.getOrDefault(MAVEN_REPOSITORY, ""),
+                (String) value.getOrDefault(PYPI_INDEX, ""),
+                (String) value.getOrDefault(GO_PROXY, ""),
                 setting.getVersion());
     }
 

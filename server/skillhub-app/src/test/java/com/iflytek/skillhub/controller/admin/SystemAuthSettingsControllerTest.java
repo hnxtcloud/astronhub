@@ -92,6 +92,8 @@ class SystemAuthSettingsControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.npmRegistry").value("http://npm.internal/repository/npm/"))
                 .andExpect(jsonPath("$.data.mavenRepository").value(""))
+                .andExpect(jsonPath("$.data.pypiIndex").value(""))
+                .andExpect(jsonPath("$.data.goProxy").value(""))
                 .andExpect(jsonPath("$.data.version").doesNotExist());
     }
 
@@ -101,6 +103,7 @@ class SystemAuthSettingsControllerTest {
         String path = "/api/v1/admin/system-config/dependency-sources";
         String body = """
                 {"npmRegistry":"http://npm.internal/repository/npm/",
+                 "pypiIndex":"https://python.internal/simple/","goProxy":"https://go.internal/",
                  "mavenRepository":"http://maven.internal/repository/maven-public/","version":0}
                 """;
         settings.saveAndFlush(new SystemSetting("cli.dependencySources", Map.of()));
@@ -118,6 +121,8 @@ class SystemAuthSettingsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value(1));
         mockMvc.perform(get("/api/v1/cli/dependency-sources"))
+                .andExpect(jsonPath("$.data.pypiIndex").value("https://python.internal/simple/"))
+                .andExpect(jsonPath("$.data.goProxy").value("https://go.internal/"))
                 .andExpect(jsonPath("$.data.npmRegistry").value("http://npm.internal/repository/npm/"))
                 .andExpect(jsonPath("$.data.mavenRepository").value("http://maven.internal/repository/maven-public/"));
         mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
@@ -126,6 +131,8 @@ class SystemAuthSettingsControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.npmRegistry").value(""))
+                .andExpect(jsonPath("$.data.pypiIndex").value("https://python.internal/simple/"))
+                .andExpect(jsonPath("$.data.goProxy").value("https://go.internal/"))
                 .andExpect(jsonPath("$.data.mavenRepository").value("http://maven.internal/repository/maven-public/"));
         mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
                         .contentType("application/json").content(body))
@@ -142,10 +149,22 @@ class SystemAuthSettingsControllerTest {
                 .andExpect(status().isBadRequest());
         mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
                         .contentType("application/json").content("""
-                                {"npmRegistry":"","mavenRepository":"","version":2}
+                                {"npmRegistry":"","pypiIndex":"https://user:password@index.internal","version":2}
+                                """))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("""
+                                {"npmRegistry":"","goProxy":"https://go.internal/,direct","version":2}
+                                """))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(path).with(authentication(auth("SUPER_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("""
+                                {"npmRegistry":"","mavenRepository":"","pypiIndex":"","goProxy":"","version":2}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mavenRepository").value(""))
+                .andExpect(jsonPath("$.data.pypiIndex").value(""))
+                .andExpect(jsonPath("$.data.goProxy").value(""))
                 .andExpect(jsonPath("$.data.version").value(3));
     }
 

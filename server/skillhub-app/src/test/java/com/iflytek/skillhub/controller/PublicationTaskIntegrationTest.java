@@ -293,6 +293,10 @@ class PublicationTaskIntegrationTest {
         var token = new UsernamePasswordAuthenticationToken(new PlatformPrincipal("discovery-owner", "owner", "", "", "api_token", Set.of()), null, List.of());
         mvc.perform(get("/api/v1/catalog/search?q=discovery-app&type=SOFTWARE").with(authentication(token)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        var reader = new UsernamePasswordAuthenticationToken(token.getPrincipal(), null,
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("SCOPE_software:read")));
+        mvc.perform(get("/api/v1/catalog/search?q=discovery-app&type=SOFTWARE").with(authentication(reader)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].slug").value("discovery-app"));
         mvc.perform(get("/api/web/publications/content").with(authentication(actor("discovery-owner"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].type").value("SOFTWARE"));
         mvc.perform(get("/api/web/publications/content").with(authentication(actor("another-content-owner"))))

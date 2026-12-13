@@ -680,6 +680,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cli/organizations/{orgId}/feedback/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the organization resource license allowance and estimated cost */
+        put: operations["setEnvironmentBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/environment/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEnvironmentProfile"];
+        put: operations["replaceEnvironmentProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/environment/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replacePersonalEnvironment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/environment/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEnvironmentAssignment"];
+        put: operations["assignEnvironment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{userId}/status": {
         parameters: {
             query?: never;
@@ -3524,6 +3589,157 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["authorizeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCliOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inspectCliRoles"];
+        put?: never;
+        post: operations["changeCliRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inspectCliMember"];
+        put?: never;
+        post: operations["changeCliMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/feedback/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit an organization member's deployment receipt or use event */
+        post: operations["reportDeployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List personal requests and delegations, or the organization owner's review queue */
+        get: operations["listEnvironmentAccess"];
+        put?: never;
+        /** Request a time-limited organization approval */
+        post: operations["requestEnvironmentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke an approval and its delegations or withdraw a pending request */
+        post: operations["revokeEnvironmentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject another member’s pending request */
+        post: operations["rejectEnvironmentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests/{id}/delegate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delegate a personal approval to another member until the specified instant */
+        post: operations["delegateEnvironmentAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve another member’s pending request */
+        post: operations["approveEnvironmentAccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7269,6 +7485,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cli/organizations/{orgId}/feedback/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summarize organization deployment receipts from the last 30 days */
+        get: operations["environmentSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/feedback/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace a resource change through each deployed environment */
+        get: operations["environmentImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/environment/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resolveEnvironment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect an organization access request or delegation */
+        get: operations["getEnvironmentAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/organizations/{orgId}/access/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check the caller's organization approval for an exact resource and operation */
+        get: operations["checkEnvironmentAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cli/dependency-sources": {
         parameters: {
             query?: never;
@@ -8629,6 +8929,89 @@ export interface components {
             defaultValue?: string;
             validationHint?: string;
         };
+        ResourceBudgetRequest: {
+            coordinate?: string;
+            license?: string;
+            /** Format: int32 */
+            seats: number;
+            costCenter?: string;
+            currency?: string;
+            /** Format: int64 */
+            unitCostMinor: number;
+            /** Format: int64 */
+            revision: number;
+        };
+        ApiResponseTerms: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["Terms"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        Terms: {
+            coordinate?: string;
+            license?: string;
+            /** Format: int32 */
+            seats?: number;
+            costCenter?: string;
+            currency?: string;
+            /** Format: int64 */
+            unitCostMinor?: number;
+            /** Format: int64 */
+            revision?: number;
+        };
+        EnvironmentProfile: {
+            /** @enum {string} */
+            layer?: "ENTERPRISE" | "DEPARTMENT" | "POSITION" | "PROJECT" | "PERSONAL" | "ASSIGNMENT";
+            key?: string;
+            /** Format: int64 */
+            revision?: number;
+            resources?: components["schemas"]["EnvironmentRule"][];
+        };
+        EnvironmentRule: {
+            id?: string;
+            ref?: string;
+            needs?: string[];
+            range?: string;
+            agent?: string;
+            from?: string;
+            bin?: string;
+            /** Format: int64 */
+            packageId?: number;
+            profile?: string;
+            bearerEnv?: string;
+            mandatory?: boolean;
+            approvalRequired?: boolean;
+            denied?: boolean;
+        };
+        ApiResponseEnvironmentProfile: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["EnvironmentProfile"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        EnvironmentAssignment: {
+            userId?: string;
+            /** Format: int64 */
+            revision?: number;
+            department?: string;
+            position?: string;
+            projects?: string[];
+        };
+        ApiResponseEnvironmentAssignment: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["EnvironmentAssignment"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
         AdminUserStatusUpdateRequest: {
             status: string;
         };
@@ -8683,6 +9066,10 @@ export interface components {
             npmRegistry: string;
             /** @description Omit to keep the current Maven repository, or send an empty string to clear it */
             mavenRepository?: string;
+            /** @description Simple index for pip and uv. Omit to preserve or send an empty string to clear */
+            pypiIndex?: string;
+            /** @description Single Go module proxy. Omit to preserve or send an empty string to clear */
+            goProxy?: string;
             /** Format: int64 */
             version: number;
         };
@@ -8698,6 +9085,8 @@ export interface components {
         DependencySourcesSettingsResponse: {
             npmRegistry: string;
             mavenRepository: string;
+            pypiIndex: string;
+            goProxy: string;
             /** Format: int64 */
             version: number;
         };
@@ -10229,6 +10618,156 @@ export interface components {
         AuthorizeRequest: {
             userCode?: string;
         };
+        OrganizationCreateRequest: {
+            slug: string;
+            displayName: string;
+            initialOwnerUserId: string;
+        };
+        ApiResponseOrganizationCreateResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["OrganizationCreateResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        OrganizationCreateResponse: {
+            id?: string;
+            slug?: string;
+            displayName?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED";
+            /** Format: int64 */
+            authorityVersion?: number;
+        };
+        OrganizationRoleChange: {
+            userId?: string;
+            /** @enum {string} */
+            role?: "ORG_OWNER" | "IDENTITY_ADMIN" | "LOGIN_SECRET_ADMIN" | "MEMBER_ADMIN" | "ORG_AUDITOR";
+            bindingId?: string;
+        };
+        ApiResponseOrganizationRoleView: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["OrganizationRoleView"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        OrganizationRoleView: {
+            organizationId?: string;
+            bindingId?: string;
+            userId?: string;
+            /** @enum {string} */
+            role?: "ORG_OWNER" | "IDENTITY_ADMIN" | "LOGIN_SECRET_ADMIN" | "MEMBER_ADMIN" | "ORG_AUDITOR";
+            /** @enum {string} */
+            status?: "ACTIVE" | "REVOKED";
+        };
+        OrganizationMemberChange: {
+            /** @enum {string} */
+            action: "ADD" | "SUSPEND" | "REACTIVATE";
+            target: string;
+        };
+        ApiResponseOrganizationMemberView: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["OrganizationMemberView"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        OrganizationMemberView: {
+            organizationId?: string;
+            membershipId?: string;
+            userId?: string;
+            /** @enum {string} */
+            status?: "INVITED" | "PROVISIONED" | "ACTIVE" | "SUSPENDED" | "DEPROVISIONED";
+            /** Format: int64 */
+            authorityVersion?: number;
+        };
+        DeploymentReportRequest: {
+            reportId?: string;
+            deploymentId?: string;
+            action?: string;
+            entries?: components["schemas"]["Entry"][];
+        };
+        Entry: {
+            id?: string;
+            coordinate?: string;
+            version?: string;
+            needs?: string[];
+            source?: string;
+            applied?: boolean;
+            /** @enum {string} */
+            failure?: "INSTALL" | "VERIFY" | "POLICY";
+        };
+        ApiResponseDeploymentReceipt: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["DeploymentReceipt"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        DeploymentReceipt: {
+            reportId?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            replayed?: boolean;
+        };
+        EnvironmentAccessRequest: {
+            coordinate?: string;
+            operation?: string;
+            reason?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        ApiResponseEnvironmentAccessView: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["EnvironmentAccessView"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        EnvironmentAccessView: {
+            id?: string;
+            organizationId?: string;
+            userId?: string;
+            coordinate?: string;
+            operation?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "REVOKED" | "EXPIRED" | "INVALIDATED";
+            reason?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            decidedBy?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decisionReason?: string;
+            revokedBy?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            revocationReason?: string;
+            parentId?: string;
+            delegatedBy?: string;
+        };
+        EnvironmentAccessDecision: {
+            reason?: string;
+        };
+        EnvironmentAccessDelegation: {
+            userId?: string;
+            reason?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
         SessionBootstrapRequest: {
             provider: string;
         };
@@ -10522,29 +11061,6 @@ export interface components {
             /** Format: int64 */
             id?: number;
             status?: string;
-        };
-        OrganizationCreateRequest: {
-            slug: string;
-            displayName: string;
-            initialOwnerUserId: string;
-        };
-        ApiResponseOrganizationCreateResponse: {
-            /** Format: int32 */
-            code?: number;
-            msg?: string;
-            data?: components["schemas"]["OrganizationCreateResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            requestId?: string;
-        };
-        OrganizationCreateResponse: {
-            id?: string;
-            slug?: string;
-            displayName?: string;
-            /** @enum {string} */
-            status?: "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED";
-            /** Format: int64 */
-            authorityVersion?: number;
         };
         AdminNamespaceDetailResponse: {
             /** Format: int64 */
@@ -12544,6 +13060,160 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        ApiResponseListOrganizationRoleView: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["OrganizationRoleView"][];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        Allowance: {
+            terms?: components["schemas"]["Terms"];
+            /** Format: int32 */
+            occupied?: number;
+            /** Format: int32 */
+            excess?: number;
+            /** Format: int64 */
+            estimatedCostMinor?: number;
+        };
+        ApiResponseSummary: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["Summary"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        Summary: {
+            /** Format: date-time */
+            since?: string;
+            truncated?: boolean;
+            /** Format: int64 */
+            attempts?: number;
+            /** Format: int64 */
+            failedAttempts?: number;
+            /** Format: int32 */
+            deployments?: number;
+            uses?: {
+                [key: string]: number;
+            };
+            applied?: {
+                [key: string]: number;
+            };
+            failures?: {
+                [key: string]: {
+                    [key: string]: {
+                        [key: string]: number;
+                    };
+                };
+            };
+            versions?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            dependencies?: {
+                [key: string]: string[];
+            };
+            allowances?: components["schemas"]["Allowance"][];
+        };
+        ApiResponseImpact: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["Impact"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        Impact: {
+            /** Format: date-time */
+            since?: string;
+            truncated?: boolean;
+            coordinate?: string;
+            /** Format: int32 */
+            deployments?: number;
+            direct?: string[];
+            transitive?: string[];
+            impactedVersions?: {
+                [key: string]: string[];
+            };
+        };
+        ApiResponseEnvironmentResolution: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["EnvironmentResolution"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        EnvironmentResolution: {
+            identity?: components["schemas"]["OrganizationAccessSnapshot"];
+            department?: string;
+            position?: string;
+            projects?: string[];
+            project?: string;
+            layers?: components["schemas"]["Origin"][];
+            resources?: components["schemas"]["EnvironmentSelection"][];
+            deniedCoordinates?: string[];
+        };
+        EnvironmentSelection: {
+            rule?: components["schemas"]["EnvironmentRule"];
+            origin?: components["schemas"]["Origin"];
+            source?: string;
+            approvalRequired?: boolean;
+            allowed?: boolean;
+        };
+        OrganizationAccessSnapshot: {
+            organizationId?: string;
+            membershipId?: string;
+            userId?: string;
+            /** Format: int64 */
+            organizationAuthorityVersion?: number;
+            /** Format: int64 */
+            membershipAuthorityVersion?: number;
+        };
+        Origin: {
+            /** @enum {string} */
+            layer?: "ENTERPRISE" | "DEPARTMENT" | "POSITION" | "PROJECT" | "PERSONAL" | "ASSIGNMENT";
+            key?: string;
+            /** Format: int64 */
+            revision?: number;
+        };
+        ApiResponsePageResponseEnvironmentAccessView: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["PageResponseEnvironmentAccessView"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        PageResponseEnvironmentAccessView: {
+            items?: components["schemas"]["EnvironmentAccessView"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ApiResponseEnvironmentAccessCheck: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["EnvironmentAccessCheck"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        EnvironmentAccessCheck: {
+            allowed?: boolean;
+        };
         ApiResponseDependencySourcesResponse: {
             /** Format: int32 */
             code?: number;
@@ -12556,6 +13226,8 @@ export interface components {
         DependencySourcesResponse: {
             npmRegistry: string;
             mavenRepository: string;
+            pypiIndex: string;
+            goProxy: string;
         };
         ApiResponseListAuthProviderResponse: {
             /** Format: int32 */
@@ -14900,6 +15572,159 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMcpRevisionView"];
+                };
+            };
+        };
+    };
+    setEnvironmentBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTerms"];
+                };
+            };
+        };
+    };
+    getEnvironmentProfile: {
+        parameters: {
+            query: {
+                layer: "ENTERPRISE" | "DEPARTMENT" | "POSITION" | "PROJECT" | "PERSONAL" | "ASSIGNMENT";
+                key?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentProfile"];
+                };
+            };
+        };
+    };
+    replaceEnvironmentProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentProfile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentProfile"];
+                };
+            };
+        };
+    };
+    replacePersonalEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentProfile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentProfile"];
+                };
+            };
+        };
+    };
+    getEnvironmentAssignment: {
+        parameters: {
+            query: {
+                userId: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAssignment"];
+                };
+            };
+        };
+    };
+    assignEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAssignment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAssignment"];
                 };
             };
         };
@@ -19828,6 +20653,316 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMessageResponse"];
+                };
+            };
+        };
+    };
+    createCliOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOrganizationCreateResponse"];
+                };
+            };
+        };
+    };
+    inspectCliRoles: {
+        parameters: {
+            query: {
+                userId: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListOrganizationRoleView"];
+                };
+            };
+        };
+    };
+    changeCliRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationRoleChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOrganizationRoleView"];
+                };
+            };
+        };
+    };
+    inspectCliMember: {
+        parameters: {
+            query: {
+                userId: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOrganizationMemberView"];
+                };
+            };
+        };
+    };
+    changeCliMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationMemberChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOrganizationMemberView"];
+                };
+            };
+        };
+    };
+    reportDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeploymentReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDeploymentReceipt"];
+                };
+            };
+        };
+    };
+    listEnvironmentAccess: {
+        parameters: {
+            query?: {
+                scope?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    requestEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    revokeEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAccessDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    rejectEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAccessDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    delegateEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAccessDelegation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    approveEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAccessDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
                 };
             };
         };
@@ -25616,6 +26751,124 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    environmentSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSummary"];
+                };
+            };
+        };
+    };
+    environmentImpact: {
+        parameters: {
+            query: {
+                coordinate: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseImpact"];
+                };
+            };
+        };
+    };
+    resolveEnvironment: {
+        parameters: {
+            query?: {
+                project?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentResolution"];
+                };
+            };
+        };
+    };
+    getEnvironmentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessView"];
+                };
+            };
+        };
+    };
+    checkEnvironmentAccess: {
+        parameters: {
+            query: {
+                coordinate: string;
+                operation: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnvironmentAccessCheck"];
+                };
             };
         };
     };

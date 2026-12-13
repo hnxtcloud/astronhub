@@ -1,10 +1,10 @@
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
-import { registryUrl } from './config'
+import { registryUrl, sourceUrl, sourceKeys, type Sources } from './config'
 
 const configurationHelp = 'Set the AstronHub site with astronhub config fetch --registry <AstronHub URL>, or pass --registry <npm URL> to install'
 
-export async function fetchDependencySources(site?: string): Promise<{ npmRegistry: string; mavenRepository: string }> {
+export async function fetchDependencySources(site?: string): Promise<Sources> {
   if (!site) {
     throw new CliError('Configure the AstronHub site first', EXIT.usage, { next: configurationHelp })
   }
@@ -35,12 +35,14 @@ export async function fetchDependencySources(site?: string): Promise<{ npmRegist
     if (typeof data !== 'object' || data === null || !('npmRegistry' in data) || typeof data.npmRegistry !== 'string') {
       throw new Error()
     }
-    const mavenRepository = 'mavenRepository' in data ? data.mavenRepository : ''
-    if (typeof mavenRepository !== 'string') throw new Error()
-    return {
-      npmRegistry: data.npmRegistry === '' ? '' : registryUrl(data.npmRegistry),
-      mavenRepository: mavenRepository === '' ? '' : registryUrl(mavenRepository)
+    const sources: Sources = { npmRegistry: '', mavenRepository: '', pypiIndex: '', goProxy: '' }
+    for (const key of sourceKeys) {
+      const value = (data as Record<string, unknown>)[key]
+      if (value === undefined || value === '') continue
+      if (typeof value !== 'string') throw new Error()
+      sources[key] = sourceUrl(key, value)
     }
+    return sources
   } catch {
     throw new CliError('AstronHub returned invalid dependency source settings', EXIT.usage, { next: configurationHelp })
   }

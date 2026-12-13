@@ -48,6 +48,11 @@ class OpenApiContractExportTest {
         assertThat(document.path("paths").has("/api/v1/mcp-servers")).isTrue();
         assertThat(document.path("paths").has("/api/v1/catalog/search")).isTrue();
         assertThat(document.path("paths").has("/api/v1/software/apps")).isTrue();
+        assertThat(document.path("paths").has("/api/v1/cli/organizations")).isTrue();
+        String organization = "/api/v1/cli/organizations/{orgId}/";
+        for (String path : java.util.List.of("members", "roles", "environment/resolve", "access/requests", "feedback/reports")) {
+            assertThat(document.path("paths").has(organization + path)).as(path).isTrue();
+        }
         assertThat(document.path("components").path("schemas").has("CapabilityCatalogItem")).isTrue();
 
         Path output = Path.of(System.getProperty("astronhub.openapi.output", "target/openapi/openapi.json"))

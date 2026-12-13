@@ -159,6 +159,21 @@ public class OrganizationMembership {
         updatedAt = transitionTime;
     }
 
+    /** Changing the member's environment invalidates prior grants, including delegated access. */
+    public void recordEnvironmentChange(String newDepartment, Instant occurredAt) {
+        if (status != OrganizationMembershipStatus.ACTIVE) {
+            throw invalidTransition(OrganizationMembershipStatus.ACTIVE);
+        }
+        if (newDepartment != null && (newDepartment.length() > 256
+                || !newDepartment.equals(newDepartment.strip())
+                || newDepartment.chars().anyMatch(Character::isISOControl))) {
+            throw new DomainBadRequestException("error.environment.invalid");
+        }
+        updatedAt = requireCurrentOrLater(occurredAt);
+        department = optionalText(newDepartment);
+        authorityVersion++;
+    }
+
     public void suspend(Instant occurredAt) {
         if (status == OrganizationMembershipStatus.SUSPENDED) {
             return;

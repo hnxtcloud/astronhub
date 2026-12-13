@@ -1,6 +1,6 @@
 # AstronHub CLI (preview)
 
-安装企业私服中的 Agent Skills 和 Node 依赖。包名 `astronhub-cli`，命令名 `astronhub`。
+搜索企业内网资源，安装和管理软件、Agent Skills、插件、MCP 配置与 Node 依赖。包名 `astronhub-cli`，命令名 `astronhub`。
 运行要求为 Node.js 22 或更高版本。安装 Node 依赖时需已安装 npm 或 pnpm。
 
 ## 从 AstronHub 首页安装
@@ -52,7 +52,7 @@ astronhub install axios
 astronhub config fetch --json
 ```
 
-超级管理员可在「系统配置 → CLI 依赖源」设置 npm 私服地址和 Maven 仓库地址。`astronhub config fetch --json` 返回 `npmRegistry` 和 `mavenRepository`，未配置的地址显示为空字符串。`astronhub install` 使用 npm 地址安装 Node 依赖，Maven 地址目前可通过 `config fetch` 读取。
+管理员可通过现有管理 API 配置 npm、Maven、PyPI 和 Go 代理。旧管理页面可维护 npm 和 Maven，提交时保留另外两个地址。`astronhub config fetch --json` 返回 `npmRegistry`、`mavenRepository`、`pypiIndex` 和 `goProxy`，未配置的地址显示为空字符串。
 
 也可以由企业通过环境变量统一下发 `ASTRONHUB_SKILL_REGISTRY`。CLI 按命令行站点地址、该环境变量、本地 `skillRegistry`、安装包预置站点的顺序选择 AstronHub。
 
@@ -66,8 +66,200 @@ astronhub config --json
 配置保存在 `~/.astronhub/config.json`，可用 `ASTRONHUB_HOME` 指定隔离的配置目录。
 安装 Node 依赖时，优先使用 `--registry`、`ASTRONHUB_NPM_REGISTRY` 或本地 `npmRegistry`，其次使用管理员设置的默认源。已有本地覆盖的用户可从配置文件中移除 `npmRegistry` 来启用服务端默认源。
 站点不可用或尚未配置默认源时，CLI 会提示修复配置。旧版服务端仍可通过本地覆盖继续使用。
-需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，AstronHub 技能操作用 `ASTRONHUB_TOKEN` 或登录凭据。
+需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，AstronHub 目录操作用 `ASTRONHUB_TOKEN` 或登录凭据。
 npm 私服的 token 应具备读取元数据和压缩包的权限。原生 npm/pnpm 获取私服压缩包时，仍需有效的 `.npmrc` 认证配置。
+
+## 统一目录与安装
+
+```powershell
+astronhub search "代码审查" --type plugin --limit 10 --page 0 --json
+astronhub info plugin:@global/java-dev
+astronhub info mcp:@global/gitlab
+astronhub install skill:@global/code-review@1.0.0 --agent codex
+astronhub search --type software
+astronhub info software:tool
+astronhub install software:tool --dry-run
+astronhub install software:tool@1.2.3
+astronhub list --json
+astronhub update software:tool --check
+astronhub update software:tool
+astronhub uninstall software:tool
+```
+
+统一目录支持 skill、plugin、mcp、software。前三类省略命名空间时默认使用 `@global`。裸包名和 `npm:` 前缀使用 npm 依赖源。带市场类型的命令中 `--registry` 指向 AstronHub 站点。
+
+访问软件需要 `software:read`。旧令牌不会自动获得权限，可重新通过设备登录获取。CLI 根据当前操作系统和架构匹配已发布包，优先使用发行版本中的推荐包。多个非语义版本需要指定 `@版本`，包有歧义或指定了 Linux 发行版时需核对后使用 `--package-id 数字`。
+
+ZIP、TAR.GZ 和 TAR.XZ 便携包会校验文件大小和 SHA-256，解压至用户目录下按站点隔离的目录，命令返回实际路径。不会自动修改 PATH。归档不能包含链接、特殊文件、重名路径或超过 20 万个条目，总解压大小限制为 16 GiB。更新先校验新包，再替换现有目录。检测到便携包本地修改时会拒绝覆盖或卸载，备份后可使用 `--force`。
+
+### 原生软件包
+
+原生安装程序会在当前系统身份下运行。先用 `--dry-run` 核对发布者提供的版本、格式、包 ID 和摘要。安装、更新或卸载系统软件需显式加 `--yes`，CLI 不自动提权或重启。保留本地安装文件用于恢复。执行后查询系统的包标识和版本，应用本身的业务可用性仍需另行验证。
+
+| 格式 | 处理方式 |
+| --- | --- |
+| MSI | 提取 ProductCode、ProductVersion 和可选 UpgradeCode，使用 Windows Installer 静默安装，返回是否需重启 |
+| EXE | 独立程序使用 `--installer portable`。NSIS 或 Inno 安装包使用 `--installer nsis` 或 `--installer inno`，并提供 `--product-key` 指定 Windows 卸载项键名。要求唯一、无参数的本地卸载器，登记的 DisplayVersion 应和包原始版本一致 |
+| DEB、RPM | 用系统已有的 dpkg 或 rpm 管理单个已验证的包。依赖应预先就绪 |
+| DMG | 只读挂载并复制唯一的顶层 .app 到受管目录，校验签名及系统信任结果 |
+
+```powershell
+astronhub install software:editor --installer inno --product-key editor_is1 --dry-run
+astronhub install software:editor --installer inno --product-key editor_is1 --yes
+astronhub update software:editor --yes
+astronhub uninstall software:editor --dry-run
+astronhub uninstall software:editor --yes
+astronhub repair software:editor
+```
+
+发现已有的非受管系统软件或系统身份变化时停止操作。原生安装中断后，`list` 会报告 `pending-recovery`。执行 `repair` 根据系统实际状态确认新版本或恢复原记录。旧版也丢失时，需加 `--yes` 才会重新核对目录中的已发布原包和本地摘要并重装旧版。系统出现残缺安装或多个冲突版本时需先通过系统包管理器消除冲突。
+
+开发验证时，在 `cli` 下运行 `bun run build:astronhub`，将 `dist/astronhub-cli/bin/astronhub.mjs` 和 `scripts/smoke-native.mjs` 分别只读挂载到一次性容器的 `/cli.mjs`、`/smoke.mjs`。禁用网络、设置 `ASTRONHUB_SMOKE=1` 后，在带有 Node 和 dpkg 或 rpm、rpmbuild 的镜像中运行 `node /smoke.mjs deb` 或 `node /smoke.mjs rpm`。该脚本会安装并卸载一个临时系统包。
+
+### 插件
+
+```powershell
+astronhub install plugin:@global/demo -a codex --dry-run
+astronhub plugin add @global/demo -a codex --yes
+astronhub plugin update @global/demo -a codex --check
+astronhub plugin update @global/demo -a codex --yes
+astronhub plugin remove @global/demo -a codex --yes
+```
+
+宿主可选 `codex`、`claude-code` 和 `pi`，对应命令需在 PATH 上。CLI 核对发行版、分发包摘要和原生清单后，为 Codex 和 Claude Code 注册本地插件市场，为 Pi 注册本地包。完成后从宿主读回注册状态。不要直接修改受管市场或插件目录。插件需额外依赖时，需先确保宿主可以在内网解析依赖。
+
+### MCP
+
+```powershell
+astronhub info mcp:@team/demo
+astronhub install mcp:@team/demo -a codex --profile http --set TENANT=demo --bearer-env DEMO_TOKEN --dry-run
+astronhub mcp add @team/demo -a codex --profile http --set TENANT=demo --bearer-env DEMO_TOKEN --yes
+astronhub mcp update @team/demo -a codex --check
+astronhub mcp update @team/demo -a codex --yes
+astronhub mcp remove @team/demo -a codex --yes
+```
+
+有多个可用连接时需选定 `--profile`。Codex 使用 `CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），Claude Code 和 generic 使用当前项目的 `.mcp.json`。支持 stdio 和流式 HTTP，后两种宿主还支持旧版 HTTP SSE。预览后核对命令、参数、目标 URL 和配置路径。CLI 只写入并核对配置，宿主启动或连接服务后才能验证服务可用性。
+
+`--set` 可重复，仅用于公开变量，值会保存在本机。密钥由宿主环境提供。HTTP 的 `--bearer-env` 接受环境变量名。stdio 的秘密变量通过配置中的环境引用传入，禁止把它们嵌入命令参数。遇到同名的非受管配置或本地改动时停止，保留原配置。
+
+### 清单、更新与恢复
+
+```powershell
+astronhub list --json
+astronhub doctor --json
+astronhub update --check --json
+astronhub update --yes --non-interactive --json
+astronhub repair skill:@global/demo -a codex --dry-run
+astronhub repair skill:@global/demo -a codex --yes
+```
+
+`list` 和 `doctor` 按站点读取本机记录。缺失、本地修改、环境变量缺失、宿主状态无法确认或安装待恢复时，`doctor` 输出问题并返回退出码 6。`update --check` 只检查，`update --yes` 处理本站点的受管资源，包括同一 Skill 的各安装目标。其他项目的 MCP 配置会跳过。批量操作逐项返回结果，部分失败时保留成功项并返回非零退出码。
+
+`repair` 可以恢复缺失的 Skill 目录、插件注册和 MCP 配置。先预览，再使用 `--yes`。原始发布版本或摘要无法匹配时停止，MCP 发生修订时需单独预览更新。缺失的密钥需要在宿主环境中补充。系统软件恢复方式见上文。
+
+## 多版本运行时与 CLI 工具
+
+```powershell
+astronhub runtime search node
+astronhub runtime install node@22.22.3 --from software:node --dry-run
+astronhub runtime install node@22.22.3 --yes
+astronhub runtime install node@24.19.0 --yes
+astronhub runtime use node@24.19.0
+astronhub runtime which node
+astronhub runtime exec node -- --version
+astronhub runtime exec node@22.22.3 --json -- --version
+astronhub runtime install java@17.0.15 --from software:jre --yes
+astronhub runtime install python@3.13.5 --yes
+astronhub runtime use java@17.0.15
+astronhub runtime use python@3.13.5
+astronhub runtime list
+astronhub runtime env --json
+astronhub runtime unuse node
+astronhub runtime remove node@22.22.3 --yes
+astronhub tool search formatter
+astronhub tool install fmt@1.0.0 --from software:formatter --bin tools/fmt.exe --yes
+astronhub tool use fmt@1.0.0
+astronhub tool exec fmt -- --help
+```
+
+版本号和包名仅为示例。两组命令复用软件目录，默认源是 `software:<名称>`，可通过 `--from` 指定实际条目。管理员需提供包含普通文件的独立 ZIP、TAR.GZ 或 TAR.XZ 包，Unix 下可执行文件需带执行位。按名称寻找包根目录或 bin 下的程序，也可用 `--bin` 指定包内相对路径。Windows 入口需为 EXE。需要符号链接的原始发行包需先在发布端适配。
+
+安装运行时会执行版本查询，结果须与发行版本一致。工具可以使用任意符合命名规则的名称，安装时只校验文件。各版本独立保存，`use` 设置本站点的本机默认版本，`exec` 也可以显式选择其他版本。选择只作用于 CLI 子进程。调用方可以读取 `env --json` 的 PATH 和 JAVA_HOME 等字段。更新所有资源时跳过固定版本的运行时和工具。升级请先安装新版本、切换并验证，再移除旧版本。
+
+执行参数放在 `--` 之后，CLI 会传递子进程退出码。默认透传终端输入输出。使用 `--json` 时返回 stdout、stderr 和 exitCode，每个输出流保留前 1 Mi 个字符，超限时 `truncated` 为 true。
+
+## 依赖源与原生包管理器
+
+```powershell
+astronhub source list --json
+astronhub source set pip https://packages.internal/simple/
+astronhub source check uv --json
+astronhub source clear pip
+astronhub deps npm axios --dry-run
+astronhub deps pnpm
+astronhub deps pip "requests==2.32.5"
+astronhub deps uv
+astronhub deps maven verify --dry-run
+astronhub deps go
+```
+
+`source set` 和 `clear` 只修改本机覆盖。读取时依次使用环境变量、本机覆盖和管理端默认值。地址限不含凭据、查询参数或片段的 HTTP(S) URL。检查命令匿名请求源根地址，报告 HTTP 状态且不跟随跳转。某些代理没有根路径索引，可通过项目依赖安装验证实际访问。检查失败或未配置时退出码为 6。
+
+| 包管理器 | 环境变量 | 行为 |
+| --- | --- | --- |
+| npm、pnpm | `ASTRONHUB_NPM_REGISTRY` | 复用 Node 依赖安装流程 |
+| pip、uv | `ASTRONHUB_PYPI_INDEX` | 在项目 `.venv` 内安装，首次使用会调用 Python 创建环境。支持包名、单个版本约束，省略参数时读取仅含此类条目的 requirements.txt |
+| Maven | `ASTRONHUB_MAVEN_REPOSITORY` | 调用 PATH 上的 mvn，临时 settings.xml 设置统一镜像。无参数时运行 dependency:go-offline。执行结束清理临时文件 |
+| Go | `ASTRONHUB_GO_PROXY` | 仅指定一个模块代理，未提供包名时执行 go mod download，有参数时执行 go get。保留模块校验要求，内网应提供所需的校验服务 |
+
+所有 `deps` 命令支持 `--dry-run`。使用 `--registry` 时指定的是 AstronHub 站点。包管理器及项目构建脚本仍会使用其余项目设置，配置源本身不提供网络隔离。
+
+## 项目环境
+
+```powershell
+astronhub init --project
+astronhub plan --json
+astronhub setup --dry-run --json
+astronhub setup --yes --non-interactive --json
+astronhub doctor --project --json
+astronhub plan --offline --json
+astronhub repair --project --yes --json
+astronhub plan --refresh --json
+astronhub sync --refresh --yes --json
+```
+
+在项目根目录使用 `init --project` 创建空清单。已有清单只做校验。普通 `init` 仍用于安装 Agent 使用声明。按本企业已发布的资源编辑 `astronhub.yaml`，例如下面这份清单。
+
+```yaml
+version: 1
+cliNode: ">=22"
+resources:
+  - id: node
+    ref: runtime:node
+    range: "^22.0.0"
+    from: software:node
+  - id: review
+    ref: skill:@global/code-review@1.0.0
+    agent: codex
+  - id: formatter
+    ref: tool:fmt@1.0.0
+    from: software:formatter
+    needs: [node]
+  - id: tickets
+    ref: mcp:@team/tickets
+    agent: codex
+    profile: http
+    set: [TENANT=demo]
+    bearerEnv: TICKETS_TOKEN
+    needs: [review]
+```
+
+- `resources` 支持 Skill、Plugin、MCP、Software、Runtime 和 Tool。每项有唯一 `id`，`needs` 引用前置资源。可在顶层用 `platforms: [win32-x64, linux-x64]` 限定环境。CLI 会检查循环依赖、重复目标、宿主、平台及版本约束。可选 `range` 对软件包、运行时、工具和插件选择兼容版本，对 Skill 校验解析结果。MCP 使用修订号。
+- 首次 `setup --yes` 在全部预检通过后、开始安装前写入 `astronhub.lock`。锁文件固定站点、平台、清单摘要、资源顺序、版本、内容摘要和适用的包 ID。中断不会撤销已经成功的安装。再次执行时只补齐缺失或版本不匹配的项。遇到本地修改、同版本内容变化、来源不匹配时会停止。
+- `setup` 和 `sync` 默认沿用现有锁。变更清单或主动升级时，先用 `plan --refresh` 核对，再执行 `sync --refresh --yes` 重新解析。清单去掉资源不会卸载本机副本。项目设置只在该目录中优先于个人运行时和工具选择。选择在安装全部验证通过后生效。软件和插件仍按各自的安装范围管理。
+- `doctor --project` 和 `plan --offline` 只检查锁文件和本机记录。未解析、缺失或有冲突时返回非零退出码，`missing` 列出相关资源 ID。离线执行不会下载缺包。`repair --project` 按现有锁补齐丢失项，不自动升级。源代码项目的 npm、pip、Maven 等依赖仍由 `deps` 和对应包管理器的项目文件管理。
+- 将清单和锁文件一同交给同一平台的其他使用者。不要把密钥写入项目文件。CLI 不执行清单里的任意命令，插件和运行时安装期间仍可能运行发布者的程序，应先审核来源。
 
 ## Node 依赖
 
@@ -117,7 +309,153 @@ astronhub skill remove @global/code-review
 默认安装到当前项目 `.agents/skills`；Codex 使用相同共享目录，Claude Code 使用 `.claude/skills`。
 其他 Agent 沿用原 CLI 的 profile；`--dir` 可指定目录，与 `--agent` / `-g` 互斥。
 登录凭据和 Skill 安装记录与原 CLI 共用 `~/.skillhub`。移除操作只移除本地安装，不删除服务器上的 Skill。
-更新需要显式指定坐标，暂不提供隐式全部更新。`--skill-version` 可选择 Skill 版本。
+`skill update` 需要显式指定坐标，`--skill-version` 可选择安装版本。移除时先检查全部选中目标，发现修改时停止，备份后可显式加 `--force`。
+
+## New API 与 WeKnora
+
+使用者在本机配置已有服务的地址。保留路径前缀，地址不能含有凭据、查询参数或片段。也可用 `ASTRONHUB_NEW_API_URL` 和 `ASTRONHUB_WEKNORA_URL` 覆盖本机设置。
+
+```powershell
+astronhub config set newApiUrl https://models.internal/
+astronhub config set weknoraUrl https://knowledge.internal/
+astronhub model list --json
+astronhub model info team/demo
+astronhub model use team/demo
+astronhub model current
+astronhub model check
+astronhub model quota
+astronhub model configure -a generic --json
+astronhub model configure -a codex --dry-run
+astronhub model configure -a codex --yes
+astronhub kb list --json
+astronhub kb info kb-1
+astronhub kb connect kb-1
+astronhub kb current
+astronhub kb search "项目交付规范" --limit 5 --json
+astronhub kb search "项目交付规范" --kb kb-2 --json
+```
+
+- New API 使用 `ASTRONHUB_NEW_API_KEY`，WeKnora 使用 `ASTRONHUB_WEKNORA_KEY`。由使用者的环境或企业密钥管理工具提供，不要写进清单、命令参数或日志。两类接口分别使用 Bearer 和 X-API-Key，遇到重定向停止请求。当前选择按服务地址隔离。切换令牌后根据服务返回的实际权限重新查询。
+- `model info` 和 `model check` 检查令牌能看到的模型目录。只有 `model check --probe --yes` 会发出一次简短的 Responses API 推理请求，可能消耗额度。`model quota` 显示网关返回的令牌额度原值，用户总额仅在网关允许时返回。参考 [New API 模型路由](https://github.com/QuantumNous/new-api/blob/main/router/relay-router.go) 和 [令牌用量接口](https://docs.newapi.pro/zh/docs/api/management/token-management/usage-token-get)。
+- `generic` 返回提供方配置和环境变量名称。`codex` 生成 `$CODEX_HOME/astronhub.config.toml`，默认目录为 `~/.codex`。使用支持独立配置文件的 Codex 运行 `codex --profile astronhub`。CLI 会保护已有或手动修改的文件。连接前需确认所选模型和网关支持 Responses API。参考 [Codex 模型提供方配置](https://developers.openai.com/codex/config-advanced/)。
+- `kb connect` 验证指定知识库并记住 ID。`kb search` 每次只查询一个知识库，返回原始命中片段和来源标识。使用 `--kb` 可临时指定其他授权库。仅在调用时查询，CLI 不保存检索正文。参考 [WeKnora 知识库接口](https://github.com/Tencent/WeKnora/blob/main/website-docs/04-api/02-api-knowledge.md) 和 [知识搜索接口](https://github.com/Tencent/WeKnora/blob/main/docs/api/knowledge-search.md)。
+
+## Agent、工作流和企业服务
+
+定义文件采用 JSON。下面是三份独立文件的内容，示例中的模型 ID 和知识库 ID 要替换为已授权的实际 ID。
+
+`assistant.json`
+
+```json
+{
+  "kind": "agent", "name": "manuals", "version": "1.0.0",
+  "description": "查询团队操作手册", "model": "team/demo",
+  "kb": "kb-1", "instructions": "依据检索到的手册回答问题，标出来源。"
+}
+```
+
+`flow.json`
+
+```json
+{
+  "kind": "workflow", "name": "handover", "version": "1.0.0",
+  "description": "提取交付检查项",
+  "steps": [
+    { "action": "search", "kb": "kb-1", "limit": 5 },
+    { "action": "respond", "model": "team/demo", "instructions": "列出交付所需的检查项。" }
+  ]
+}
+```
+
+`entry.json`
+
+```json
+{
+  "kind": "service", "name": "tickets", "version": "1.0.0",
+  "description": "团队工单服务", "type": "api", "owner": "IT",
+  "url": "https://tickets.internal/api", "documentation": "https://tickets.internal/docs"
+}
+```
+
+```powershell
+astronhub workflow import flow.json
+astronhub workflow run local/handover@1.0.0 --local --dry-run
+astronhub workflow run local/handover@1.0.0 --local --input "交付检查" --yes
+astronhub agent publish assistant.json --namespace team --dry-run
+astronhub agent publish assistant.json --namespace team --yes
+astronhub agent add @team/manuals@1.0.0
+astronhub agent info @team/manuals@1.0.0 --local
+astronhub service publish entry.json --namespace team --dry-run
+astronhub service list --json
+astronhub service info @team/tickets
+```
+
+三类定义复用 Skill 版本与审核机制，对应的 Skill 名称以 `agent-`、`workflow-`、`service-` 开头。只打包生成的 `SKILL.md` 和校验后的 `astronhub.json`。提交默认使用 `namespace-only`，响应中的 `status` 表示服务端实际状态。收到 `PENDING_REVIEW` 时仍需审核。目录查询以名称前缀筛选 Skill 搜索候选，读取和安装时核对声明类型、身份、版本和指纹。
+
+本地 `import` 直接使用当前用户提供的定义，`add` 下载市场版本。执行市场来源的本地定义前会再次向市场核对。工作流最多 12 步，仅支持顺序检索和模型回答。上一步输出会作为下一步输入，可能将知识片段发送至模型网关，执行前请核对数据范围和额度。使用 `--dry-run` 查看步骤，使用 `--yes` 授权一次执行。服务类型可为 `web` 或 `api`，只提供目录信息。
+
+## 其他客户端集成
+
+```powershell
+astronhub match "代码审查" -a codex --json
+astronhub mcp serve
+```
+
+`match` 汇总目录搜索结果，按名称、摘要关键词和宿主匹配排序。客户端可以将 `astronhub` 作为本地命令、`["mcp","serve"]` 作为参数、项目根目录作为工作目录启动 [MCP stdio 服务](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。使用 [MCP 工具调用](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) 获取结构化结果。默认提供 `match_task`、`resource_info`、`list_installed`、`plan_project`、`verify_project`、`doctor`、`list_models`、`list_knowledge_bases` 和 `search_knowledge`。
+
+只向可信客户端开放 `astronhub mcp serve --allow-apply`。调用方先展示 `plan_project` 的在线计划，请使用者确认后再将本会话的 `planId` 和 `confirm: true` 传给 `apply_project`。服务会重新解析，发现计划变化时拒绝，提交后计划 ID 失效。调用完成后用 `verify_project` 验证。客户端负责展示确认界面，服务本身不弹窗。
+
+## 组织管理的研发环境
+
+新组织由持有 `organization:create` 的平台超级管理员创建。负责人用 `organization:roles` 授予成员管理权限，成员管理员用 `organization:members` 加入已有平台账户。各条命令按相应角色切换凭证，写入前可用 `--dry-run` 代替 `--yes`。使用 `org member` 可查询用于 `org suspend`、`org reactivate` 的成员 ID，使用 `org roles` 可查询用于 `org revoke-role` 的角色绑定 ID。
+
+```powershell
+astronhub org create --slug engineering --name "研发中心" --user OWNER_USER_ID --yes --json
+astronhub org grant --org ORG_ID --user OWNER_USER_ID --role MEMBER_ADMIN --yes --json
+astronhub org add --org ORG_ID --user USER_ID --yes --json
+```
+
+在空项目中用当前登录用户选择组织。从 `env list` 取得组织 ID，项目键来自成员映射。只使用企业、部门、岗位和个人方案时，可省略 `--project-key`。
+
+```powershell
+astronhub env list --json
+astronhub env resolve --org ORG_ID --project-key atlas --json
+astronhub init --project --org ORG_ID --project-key atlas
+astronhub plan --json
+astronhub setup --yes --json
+astronhub doctor --project --json
+```
+
+环境按企业、部门、岗位、项目、个人顺序合并。强制设置会锁定资源和安装来源，禁止规则优先。受管项目的 `astronhub.yaml` 保留空的 `resources`，增补项由个人方案维护。锁文件绑定当前成员及方案。方案改变后先执行 `plan --refresh`，确认后使用 `sync --refresh --yes`。受管项目仅支持离线检查，`policy.verified=false` 表示本次未联网核对权限。权限撤销会阻止后续受管安装，已安装项目的处置和原市场资源权限单独管理。
+
+用 `env resolve` 查看申请所需的 `source`。将下面的示例时间和标识替换为实际值。
+
+```powershell
+astronhub access request software:node --org ORG_ID --expires-at 2030-01-01T00:00:00Z --reason "项目构建" --dry-run
+astronhub access request software:node --org ORG_ID --expires-at 2030-01-01T00:00:00Z --reason "项目构建" --yes --json
+astronhub access status REQUEST_ID --org ORG_ID --json
+```
+
+MCP 默认可用 `resolve_environment` 和 `access_status`。提交申请需单独启用 `mcp serve --allow-request`，在调用 `request_access` 时传入 `org`、`coordinate`、`expiresAt`、`reason` 和 `confirm: true`。申请、执行分别授权，审批和撤销仅通过直接 CLI 或管理接口操作。
+
+组织负责人可用 `env profile`、`env set` 管理各层方案。成员管理员使用 `env assignment` 和 `env assign`。使用带 `environment:manage` 的管理令牌和对应角色。普通用户可在 `env set` 中更新本人的 PERSONAL 方案。写入须提交包含当前 `revision` 的 JSON 文件，首次创建用 0。
+
+受管项目执行时会提交部署别名、资源坐标、版本、依赖及执行结果。检查返回的 `feedback.recorded`。组织负责人及审计员可用 `feedback summary ORG_ID`、`feedback impact ORG_ID --coordinate software:node` 查阅最近 30 天回执。使用 `feedback budget` 配置许可、席位、单价和成本中心，统计用于超限提示和费用估算。
+
+## 普通项目离线分发
+
+在联网端和审核端各用 `offline keygen <新目录>` 生成单独的密钥对。私钥留在各自受保护的目录内，提前将两份公钥交给目标机。各端配置相同的原始市场 URL。下面的 `$digest` 来自审核过的 `inspect` 输出。
+
+```powershell
+astronhub offline export ./release --signing-key ./source/private.pem --json
+astronhub offline inspect ./release --trusted-source ./trust/source.pem --json
+astronhub offline review ./release --trusted-source ./trust/source.pem --signing-key ./reviewer/private.pem --expected-digest $digest --yes
+astronhub offline install ./release --trusted-source ./trust/source.pem --trusted-reviewer ./trust/reviewer.pem --expected-digest $digest --dry-run
+astronhub offline install ./release --trusted-source ./trust/source.pem --trusted-reviewer ./trust/reviewer.pem --expected-digest $digest --yes
+astronhub offline verify ./release --trusted-source ./trust/source.pem --trusted-reviewer ./trust/reviewer.pem
+```
+
+若清单中的文件缺失，联网端可用 `offline refill ./release --trusted-source ./trust/source.pem --expected-digest $digest --yes` 补齐。分发只覆盖项目清单声明的资源，语言包管理器的传递依赖仍需独立镜像。不要随包复制签名私钥、凭证或访问令牌。
 
 ## Agent 使用声明
 
@@ -137,5 +475,5 @@ astronhub install axios --non-interactive --json
 astronhub skill add @global/code-review -a codex --non-interactive --json
 ```
 
-`--json` 的 stdout 用于结构化结果；依赖安装日志写入 stderr。以退出码确认执行是否成功。
+`--json` 的 stdout 用于结构化结果，依赖安装日志写入 stderr。单项命令报错时，stderr 返回包含 `ok`、`message`、`exitCode` 和可选 `details` 的 JSON。以退出码确认执行是否成功。`--quiet` 抑制普通成功输出，保留 JSON 结果和错误。`--non-interactive` 不代表同意安装，需确认的操作仍要显式传 `--yes`。
 退出码：0 成功；1 操作失败；2 SkillHub 认证失败；3 网络错误；4 文件操作失败；5 用法/配置错误；6 校验失败。

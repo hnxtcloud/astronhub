@@ -1,41 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { astronhubHarness } from '../helpers/astronhub'
 import { gzipSync } from 'node:zlib'
 import { zipSync, strToU8 } from 'fflate'
 import { startFakeRegistry } from '../helpers/fake-registry'
 import { detectManager } from '../../src/astronhub/node-install'
+import { unpackSoftware } from '../../src/astronhub/software-archive'
 import { startRegistryProxy } from '../../src/astronhub/registry-proxy'
 
-const entry = process.env.ASTRONHUB_TEST_ENTRY || fileURLToPath(new URL('../../src/astronhub.ts', import.meta.url))
-const runtime = process.env.ASTRONHUB_TEST_ENTRY ? 'node' : process.execPath
-const cleanup: Array<() => void | Promise<void>> = []
-afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
-
-async function temporaryProject() {
-  const root = await mkdtemp(join(tmpdir(), 'astronhub-test-'))
-  cleanup.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
-  const cwd = join(root, 'project')
-  const home = join(root, 'home')
-  await mkdir(cwd)
-  await mkdir(home)
-  await writeFile(join(cwd, 'package.json'), JSON.stringify({ name: 'fixture-app', version: '1.0.0', private: true }))
-  return { root, cwd, home }
-}
-
-async function run(args: string[], fixture: Awaited<ReturnType<typeof temporaryProject>>, extra: Record<string, string> = {}) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ASTRONHUB_|SKILLHUB_)/i.test(key)))
-  const child = Bun.spawn([runtime, entry, ...args], {
-    cwd: fixture.cwd,
-    env: { ...env, CI: 'true', HOME: fixture.home, USERPROFILE: fixture.home, ASTRONHUB_HOME: join(fixture.home, '.astronhub'), ...extra },
-    stdout: 'pipe', stderr: 'pipe'
-  })
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
-  return { stdout, stderr, code }
-}
+const { run, cleanup, temporaryProject } = astronhubHarness()
 
 /** Build a small real npm tarball without invoking a package manager or the network. */
 function tarball(pkg: Record<string, unknown>) {
@@ -108,6 +83,10 @@ describe('AstronHub CLI', () => {
     const alias = await run(['node', 'add', 'axios', '--dry-run', '--json'], fixture)
     expect(alias.code).toBe(0)
     expect(JSON.parse(alias.stdout)).toMatchObject({ pm: 'pnpm', packages: ['axios'] })
+    expect(await run(['config', 'show', '--quiet'], fixture)).toEqual({ code: 0, stdout: '', stderr: '' })
+    expect(JSON.parse((await run(['config', 'show', '--quiet', '--json'], fixture)).stdout)).toMatchObject({ ok: true })
+    const error = await run(['update', '--quiet', '--json'], fixture)
+    expect(JSON.parse(error.stderr)).toMatchObject({ ok: false, exitCode: 5 })
   })
 
   test('fetch saves the chosen site and installs use its current default unless overridden', async () => {
@@ -253,6 +232,287 @@ describe('AstronHub CLI', () => {
     }, 120_000)
   }
 
+  test('portable archives extract tar.gz and reject traversal, duplicates and device paths', async () => {
+    const { cwd } = await temporaryProject()
+    const file = join(cwd, 'package')
+    await writeFile(file, tarball({ name: 'test' }))
+    await unpackSoftware(file, join(cwd, 'app'), 'TAR_GZ')
+    expect(await readFile(join(cwd, 'app/package/index.js'), 'utf8')).toContain('42')
+    for (const [index, name] of ['../escape', 'Demo', 'aux.txt', 'path:stream'].entries()) {
+      await writeFile(file, zipSync({ demo: strToU8('a'), [name]: strToU8('b') }))
+      await expect(unpackSoftware(file, join(cwd, String(index)), 'ZIP')).rejects.toThrow()
+    }
+  })
+
+  test('catalog preserves the site prefix and software stays scoped, verified and reversible', async () => {
+    const fixture = await temporaryProject()
+    let version = '1.0.0'
+    let format = 'ZIP'
+    let damaged = false
+    let downloads = 0
+    const server = Bun.serve({
+      hostname: '127.0.0.1', port: 0,
+      fetch(req) {
+        const url = new URL(req.url)
+        if (req.headers.get('Authorization') !== 'Bearer sk_fixture') return new Response('', { status: 403 })
+        const ok = (data: unknown) => Response.json({ code: 0, data })
+        // A TAR.XZ containing one executable named tool with contents "abc".
+        const bytes = format === 'TAR_XZ' ? Buffer.from('/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Cf/AFpdADob7NgA3P0Uib6CCRarmLJPkP+6wWR7nD2EOyp+74roX3JI4SdD3Lt/RfhRjpHJEhacI11IOdfCGxgDJQD/JgNT857ZmugLq1Hch5AFe9fYf8+f1qovPfHmAAAAAF9ki0f/TkQwAAF2gFAAAAAxhcVkscRn+wIAAAAABFla', 'base64')
+          : format === 'EXE' ? strToU8('portable fixture')
+            : format === 'ZIP' ? zipSync({ 'tool/info.txt': strToU8(version) }, { mtime: new Date('2020-01-01') }) : tarball({ version })
+        const pkg = {
+          id: version.startsWith('1') ? 1 : 2, format, status: 'PUBLISHED', targetArch: 'NOARCH',
+          targetOs: process.platform === 'win32' ? 'WINDOWS' : process.platform === 'darwin' ? 'MACOS' : 'LINUX',
+          byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')
+        }
+        switch (url.pathname) {
+          case '/hub/api/v1/catalog/search':
+            if (url.searchParams.get('type') !== 'SOFTWARE' || url.searchParams.get('q') !== '内部 工具') break
+            return ok({ items: [{ type: 'SOFTWARE', coordinate: 'software:tool', version }], total: 1 })
+          case '/hub/api/v1/software/apps/tool':
+            return ok({ slug: 'tool', status: 'PUBLISHED', releases: [
+              { displayVersion: '9.0.0', packages: [{ ...pkg, status: 'TAKEN_DOWN' }] },
+              { displayVersion: version, packages: [{ ...pkg, id: 3, targetArch: 'UNKNOWN' }, pkg] }
+            ] })
+          case `/hub/api/v1/software/packages/${pkg.id}/download-sessions`:
+            if (req.method !== 'POST') break
+            downloads++
+            return ok({ sessionId: 'session', downloadUrl: 'https://unused.invalid' })
+          case '/hub/api/v1/software/downloads/session':
+            return new Response(damaged ? new Uint8Array(bytes.length) : new Uint8Array(bytes))
+        }
+        return new Response('', { status: 404 })
+      }
+    })
+    cleanup.push(() => server.stop(true))
+    const env = { ASTRONHUB_SKILL_REGISTRY: `${server.url}hub`, ASTRONHUB_TOKEN: 'sk_fixture' }
+    const execute = (...args: string[]) => run([...args, '--json'], fixture, env)
+    const success = async (...args: string[]) => {
+      const result = await execute(...args)
+      expect(result.stderr).toBe('')
+      expect(result.code).toBe(0)
+      return JSON.parse(result.stdout)
+    }
+    const ref = 'software:tool'
+    expect((await success('search', '内部', '工具', '--type', 'software')).items[0].coordinate).toBe(ref)
+    expect((await success('info', ref + '@1.0.0')).detail.releases).toHaveLength(1)
+    expect((await execute('install', 'software:../bad')).code).toBe(5)
+    expect((await success('install', ref, '--dry-run')).packageId).toBe(1)
+    expect(downloads).toBe(0)
+    const { path } = await success('install', ref + '@1.0.0')
+    const file = join(path, 'tool/info.txt')
+    expect(await readFile(file, 'utf8')).toBe('1.0.0')
+    expect((await success('install', ref)).changed).toBe(false)
+    version = '2.0.0'
+    expect((await success('update', ref, '--check')).updateAvailable).toBe(true)
+    expect((await success('update', '--check')).items[0].updateAvailable).toBe(true)
+    expect((await execute('update')).code).toBe(5)
+    expect(downloads).toBe(1)
+    damaged = true
+    expect((await execute('update', ref)).code).toBe(6)
+    expect(await readFile(file, 'utf8')).toBe('1.0.0')
+    damaged = false
+    await success('update', ref)
+    expect(await readFile(file, 'utf8')).toBe('2.0.0')
+    await writeFile(file, 'local')
+    expect((await success('list')).items[0]).toMatchObject({ coordinate: ref, status: 'modified' })
+    const doctor = await execute('doctor')
+    expect(doctor.code).toBe(6)
+    expect(JSON.parse(doctor.stdout).issues[0].coordinate).toBe(ref)
+    const batch = await execute('update', '--yes')
+    expect(batch.code).toBe(1)
+    expect(JSON.parse(batch.stdout).items[0]).toMatchObject({ ok: false, coordinate: ref })
+    expect((await execute('uninstall', ref)).code).toBe(6)
+    expect(await readFile(file, 'utf8')).toBe('local')
+    await success('uninstall', ref, '--force')
+    expect((await success('list')).items).toHaveLength(0)
+    format = 'TAR_GZ'
+    await success('install', ref)
+    expect(await readFile(join(path, 'package/index.js'), 'utf8')).toContain('42')
+    format = 'TAR_XZ'
+    await success('install', ref)
+    expect(await readFile(join(path, 'tool'), 'utf8')).toBe('abc')
+    await success('uninstall', ref)
+    if (process.platform === 'win32') {
+      format = 'MSI'
+      expect((await success('install', ref, '--dry-run')).requiresConfirmation).toBe(true)
+      expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
+      format = 'EXE'
+      expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
+      await success('install', ref, '--installer', 'portable')
+      expect(await readFile(join(path, 'tool.exe'), 'utf8')).toBe('portable fixture')
+      await success('uninstall', ref)
+    }
+  }, 30_000)
+
+  for (const host of ['codex', 'claude-code']) {
+    test(`${host} MCP installs, validates, updates and removes only its own entry`, async () => {
+      const fixture = await temporaryProject()
+      const codex = host === 'codex'
+      const home = join(fixture.home, '.codex')
+      await mkdir(home)
+      const config = codex ? join(home, 'config.toml') : join(fixture.cwd, '.mcp.json')
+      const initial = codex ? '# keep me\r\n[mcp_servers.other]\r\ncommand = "demo"\r\n'
+        : '{"mcpServers":{"other":{"command":"demo"}}}'
+      await writeFile(config, initial)
+      let revision = 2
+      const server = Bun.serve({
+        hostname: '127.0.0.1', port: 0, fetch(req) {
+          if (new URL(req.url).pathname !== '/api/v1/mcp-servers/team/demo/connection-profiles') return new Response('', { status: 404 })
+          return Response.json({ code: 0, data: { revision, profiles: [
+            { profileKey: 'local', configurationAvailable: true, transportType: 'STDIO', commandTemplate: 'node',
+              arguments: ['demo.mjs', String(revision)], variables: [
+                { name: 'DEMO_TOKEN', secret: true, required: true },
+                { name: 'TENANT', required: true }
+              ] },
+            { profileKey: 'http', configurationAvailable: true, transportType: 'STREAMABLE_HTTP',
+              endpointTemplate: 'https://example.invalid/${TENANT}/mcp', variables: [{ name: 'TENANT', required: true }] }
+          ] } })
+        }
+      })
+      cleanup.push(() => server.stop(true))
+      const secret = 'private-value-do-not-store'
+      const env = { CODEX_HOME: home, ASTRONHUB_SKILL_REGISTRY: server.url.toString(), DEMO_TOKEN: secret }
+      const ref = 'mcp:@team/demo'
+      const execute = (...args: string[]) => {
+        const batch = args[0] === 'list' || (args[0] === 'update' && args[1] === '--yes')
+        return run([...args, ...(batch ? [] : ['-a', host]), '--non-interactive', '--json'], fixture, env)
+      }
+      const success = async (...args: string[]) => {
+        const result = await execute(...args)
+        expect(result.stderr).toBe('')
+        expect(result.stdout).not.toContain(secret)
+        return JSON.parse(result.stdout)
+      }
+      expect((await execute('install', ref, '--yes')).code).toBe(5)
+      const rejected = await execute('install', ref, '--profile', 'local', '--set', 'DEMO_TOKEN=' + secret, '--yes')
+      expect(rejected.code).toBe(6)
+      expect(rejected.stderr).not.toContain(secret)
+      const plan = await success('install', ref, '--profile', 'http', '--set', 'TENANT=space here', '--bearer-env', 'DEMO_TOKEN', '--dry-run')
+      expect(plan.connection.url).toBe('https://example.invalid/space%20here/mcp')
+      expect(await readFile(config, 'utf8')).toBe(initial)
+      const add = await success('mcp', 'add', '@team/demo', '--profile', 'local', '--set', 'TENANT=demo', '--yes')
+      expect(add.status).toBe('configured')
+      const first = await readFile(config, 'utf8')
+      expect(first).not.toContain(secret)
+      expect(first).toContain('DEMO_TOKEN')
+      expect(first).toContain('other')
+      if (codex) expect(first.replaceAll('\r\n', '')).not.toContain('\n')
+      if (codex && process.env.ASTRONHUB_TEST_HOSTS?.split(',').includes(host)) {
+        const child = Bun.spawn([process.platform === 'win32' ? 'codex.cmd' : 'codex', 'mcp', 'get', 'team--demo', '--json'], {
+          cwd: fixture.cwd, env: { ...process.env, ...env }, stdout: 'pipe'
+        })
+        expect((await new Response(child.stdout).json()).transport.env_vars).toEqual(['DEMO_TOKEN'])
+        expect(await child.exited).toBe(0)
+      }
+      expect((await success('list')).items[0].status).toBe('configured')
+      const manifest = 'version: 1\nresources:\n  - id: demo\n    ref: mcp:@team/demo\n    agent: ' +
+        host + '\n    profile: local\n    set: [TENANT=demo]\n'
+      await writeFile(join(fixture.cwd, 'astronhub.yaml'), manifest)
+      const setup = await run(['setup', '--yes', '--json'], fixture, env)
+      expect(setup.code).toBe(0)
+      expect(JSON.parse(setup.stdout).applied).toEqual([])
+      expect(await readFile(join(fixture.cwd, 'astronhub.lock'), 'utf8')).not.toContain(secret)
+      await writeFile(config, initial)
+      expect((await success('list')).items[0].status).toBe('missing')
+      expect((await success('repair', ref, '--dry-run')).changed).toBe(false)
+      expect(await readFile(config, 'utf8')).toBe(initial)
+      expect((await success('repair', ref, '--yes')).changed).toBe(true)
+      revision++
+      await writeFile(config, initial)
+      expect((await execute('repair', ref, '--yes')).code).toBe(6)
+      expect(await readFile(config, 'utf8')).toBe(initial)
+      await writeFile(config, first)
+      expect((await run(['sync', '--yes', '--json'], fixture, env)).code).toBe(6)
+      expect((await success('update', ref, '--check')).updateAvailable).toBe(true)
+      expect(await readFile(config, 'utf8')).toBe(first)
+      expect((await success('update', '--yes')).items[0].version).toBe('3')
+      const latest = await readFile(config, 'utf8')
+      await writeFile(config, latest.replace('demo.mjs', 'edited.mjs'))
+      expect((await execute('uninstall', ref, '--yes')).code).toBe(6)
+      expect((await success('list')).items[0].status).toBe('modified')
+      await writeFile(config, latest)
+      await success('mcp', 'remove', '@team/demo', '--yes')
+      const final = await readFile(config, 'utf8')
+      if (codex) expect(final).toBe(initial)
+      else expect(JSON.parse(final)).toEqual(JSON.parse(initial))
+    }, 40_000)
+  }
+
+  for (const host of ['codex', 'claude-code', 'pi']) {
+    test(`${host} plugin plan and isolated host lifecycle`, async () => {
+      const fixture = await temporaryProject()
+      const name = 'demo'
+      const ref = 'plugin:@global/demo'
+      const env = {
+        ASTRONHUB_SKILL_REGISTRY: '', CODEX_HOME: join(fixture.home, '.codex'),
+        CLAUDE_CONFIG_DIR: join(fixture.home, '.claude'), PI_CODING_AGENT_DIR: join(fixture.home, 'pi-home'),
+        HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1'
+      }
+      await mkdir(env.CODEX_HOME)
+      await mkdir(env.CLAUDE_CONFIG_DIR)
+      let version = '1.0.0'
+      let corrupt = false
+      let downloads = 0
+      const server = Bun.serve({
+        hostname: '127.0.0.1', port: 0,
+        fetch(request) {
+          const path = new URL(request.url).pathname
+          const ok = (data: unknown) => Response.json({ code: 0, data })
+          const manifest = { name, description: 'Offline plugin', version }
+          const bytes = host === 'pi' ? tarball({ ...manifest, pi: { extensions: [] } }) : zipSync({
+            [host === 'codex' ? '.codex-plugin/plugin.json' : '.claude-plugin/plugin.json']: strToU8(JSON.stringify(manifest)),
+            'skills/test/SKILL.md': strToU8('---\nname: test\ndescription: Offline test\n---\n# Test\n')
+          }, { mtime: new Date('2020-01-01') })
+          const sha256 = createHash('sha256').update(bytes).digest('hex')
+          const distribution = { runtimeKey: host, nativeName: name, nativeVersion: version, sha256 }
+          if (path.endsWith('/versions')) return ok({ id: 5, latestReleaseId: 7, versions: [{ id: 7, version, runtimes: [host] }] })
+          if (path.endsWith('/' + version)) return ok({ projectId: 5, id: 7, version, distributions: [distribution] })
+          if (path.endsWith('/install')) return ok({ runtime: host, nativeName: name, version, sha256, command: 'never execute recipe text' })
+          if (path.endsWith('/download')) {
+            downloads++
+            return new Response(corrupt ? new Uint8Array(8) : new Uint8Array(bytes))
+          }
+          return new Response('', { status: 404 })
+        }
+      })
+      cleanup.push(() => server.stop(true))
+      env.ASTRONHUB_SKILL_REGISTRY = server.url.toString()
+      const perform = (...args: string[]) => run([...args, '--json', '--non-interactive'], fixture, env)
+      const success = async (...args: string[]) => {
+        const result = await perform(...args)
+        expect(result.stderr).toBe('')
+        expect(result.code).toBe(0)
+        return JSON.parse(result.stdout)
+      }
+      expect((await success('plugin', 'add', '@global/demo', '-a', host, '--dry-run')).version).toBe(version)
+      expect((await perform('install', ref, '-a', host)).code).toBe(5)
+      expect(downloads).toBe(0)
+      corrupt = true
+      expect((await perform('install', ref, '-a', host, '--yes')).code).toBe(6)
+      expect(downloads).toBe(1)
+      if (!process.env.ASTRONHUB_TEST_HOSTS?.split(',').includes(host)) return
+      corrupt = false
+      const result = await success('install', ref, '-a', host, '--yes')
+      expect(result.status).toBe('ok')
+      expect((await success('list')).items[0]).toMatchObject({ status: 'ok', host, version })
+      await writeFile(join(fixture.cwd, 'astronhub.yaml'),
+        'version: 1\nresources:\n  - id: plugin\n    ref: plugin:@global/demo\n    agent: ' + host + '\n')
+      expect((await success('setup', '--yes')).applied).toEqual([])
+      if (host === 'pi') {
+        await writeFile(join(env.PI_CODING_AGENT_DIR, 'settings.json'), '{}')
+        expect((await success('repair', ref, '-a', host, '--dry-run')).status).toBe('missing')
+        expect((await success('repair', ref, '-a', host, '--yes')).status).toBe('ok')
+      }
+      version = '1.1.0'
+      expect((await success('update', ref, '-a', host, '--check')).updateAvailable).toBe(true)
+      expect((await success('plugin', 'update', '@global/demo', '-a', host, '--yes')).version).toBe(version)
+      expect((await success('list')).items[0]).toMatchObject({ status: 'ok', host, version })
+      expect((await success('uninstall', ref, '-a', host, '--yes')).changed).toBe(true)
+      expect((await success('list')).items).toHaveLength(0)
+    }, 120_000)
+  }
+
   test('Skill add uses existing authenticated API, validates/extracts package and records inventory', async () => {
     const fixture = await temporaryProject()
     const skillText = '---\nname: demo\ndescription: A fixture\n---\n# Demo\n'
@@ -266,5 +526,36 @@ describe('AstronHub CLI', () => {
     expect(JSON.parse(await readFile(join(fixture.home, '.skillhub/inventory.json'), 'utf8')).items).toHaveLength(1)
     const list = await run(['skill', 'list', '--registry', registry.url, '--json'], fixture)
     expect(JSON.parse(list.stdout).items).toHaveLength(1)
-  })
+    const env = { ASTRONHUB_SKILL_REGISTRY: registry.url, ASTRONHUB_TOKEN: 'sk_fixture' }
+    const preview = await run(['install', 'skill:@global/demo@1.2.3', '--dry-run', '--json'], fixture, env)
+    expect(JSON.parse(preview.stdout)).toMatchObject({ dryRun: true, detail: { version: '1.2.3' } })
+    const typed = await run(['install', 'skill:@global/demo@1.2.3', '--agent', 'claude-code', '--json'], fixture, env)
+    expect(typed.code).toBe(0)
+    expect(await readFile(join(fixture.cwd, '.claude/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
+    const batch = await run(['update', '--check', '--json'], fixture, env)
+    expect(JSON.parse(batch.stdout).items).toEqual([expect.objectContaining({ coordinate: 'skill:@global/demo', updateAvailable: false })])
+    const remove = ['uninstall', 'skill:@global/demo', '--json']
+    const repair = ['repair', 'skill:@global/demo', '-a', 'codex', '--json']
+    await writeFile(join(fixture.cwd, 'astronhub.yaml'),
+      'version: 1\nresources:\n  - id: skill\n    ref: skill:@global/demo\n    agent: codex\n')
+    expect((await run(['setup', '--yes', '--json'], fixture, env)).code).toBe(0)
+    await rm(join(fixture.cwd, '.agents/skills/demo'), { recursive: true })
+    expect(JSON.parse((await run([...repair, '--dry-run'], fixture, env)).stdout).targets).toHaveLength(1)
+    expect((await run(repair, fixture, env)).code).toBe(5)
+    expect((await run([...repair, '--yes'], fixture, env)).code).toBe(0)
+    await rm(join(fixture.cwd, '.agents/skills/demo'), { recursive: true })
+    expect((await run(['repair', '--project', '--yes', '--json'], fixture, env)).code).toBe(0)
+    expect(await readFile(join(fixture.cwd, '.agents/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
+    const targets = await run([...remove, '--dry-run'], fixture, env)
+    expect(JSON.parse(targets.stdout).targets).toHaveLength(2)
+    const changed = join(fixture.cwd, '.claude/skills/demo/SKILL.md')
+    await writeFile(changed, skillText + 'extra')
+    expect((await run(remove, fixture, env)).code).toBe(6)
+    expect(await readFile(changed, 'utf8')).toBe(skillText + 'extra')
+    expect(await readFile(join(fixture.cwd, '.agents/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
+    expect((await run([...remove, '-a', 'codex'], fixture, env)).code).toBe(0)
+    expect(JSON.parse((await run(['list', '--json'], fixture, env)).stdout).items).toEqual([
+      expect.objectContaining({ host: 'claude-code', status: 'modified' })
+    ])
+  }, 20_000)
 })

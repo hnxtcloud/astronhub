@@ -79,6 +79,42 @@ class SoftwareMachinePublishingIntegrationTest {
     }
 
     @Test
+    void softwareReaderCanDiscoverAndDownloadPublishedBytesButPublisherAloneCannot() throws Exception {
+        var f = fixture();
+        long release = data(call(f.app, "POST", "/releases", "{\"displayVersion\":\"1.0.0\"}", f.token)).path("id").asLong();
+        String input = """
+                {"releaseId":%d,"fileName":"demo.exe","format":"EXE","targetOs":"WINDOWS",
+                 "targetArch":"X86_64","originalFullVersion":"1.0.0","applicabilityNote":"Test platform","byteSize":3}
+                """.formatted(release);
+        long upload = data(call(f.app, "POST", "/uploads", input, f.token)).path("id").asLong();
+        assertThat(raw(f, "PUT", "/uploads/" + upload + "/chunks/1", "abc".getBytes()).statusCode()).isEqualTo(200);
+        long pkg = data(call(f.app, "POST", "/uploads/" + upload + "/complete", null, f.token)).path("packageRevisionId").asLong();
+        completeInspection(pkg, "reader-inspector");
+        data(call(f.app, "POST", "/packages/" + pkg + "/confirm", "{\"rawVersionFields\":{\"version\":\"1.0.0\"}}", f.token));
+        data(call(f.app, "POST", "/packages/" + pkg + "/publish", null, f.token));
+
+        var reader = tokens.createToken(f.owner, "reader", "[\"software:read\"]");
+        jdbc.update("UPDATE api_token SET scope_json='[\"software:read\"]' FORMAT JSON WHERE id=?", reader.entity().getId());
+        String slug = apps.findById(f.app).orElseThrow().getSlug();
+        String detail = "/api/v1/software/apps/" + slug;
+        assertThat(readSoftware("GET", detail, f.token).statusCode()).isEqualTo(403);
+        assertThat(data(readSoftware("GET", "/api/v1/catalog/search?type=SOFTWARE&q=" + slug, reader.rawToken()))
+                .path("items").path(0).path("slug").asText()).isEqualTo(slug);
+        assertThat(data(readSoftware("GET", detail, reader.rawToken())).path("releases").path(0)
+                .path("packages").path(0).path("id").asLong()).isEqualTo(pkg);
+        String sessions = "/api/v1/software/packages/" + pkg + "/download-sessions";
+        String url = data(readSoftware("POST", sessions, reader.rawToken())).path("downloadUrl").asText();
+        assertThat(readSoftware("GET", url, f.token).statusCode()).isEqualTo(403);
+        assertThat(readSoftware("GET", url, reader.rawToken()).body()).isEqualTo("abc");
+    }
+
+    private HttpResponse<String> readSoftware(String method, String path, String token) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Authorization", "Bearer " + token)
+                .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
     void fullArtifactSetCannotPublishUntilInspectionConfirmationAndMetadataValidationComplete() throws Exception {
         var f = fixture();
         var release = data(call(f.app, "POST", "/releases", "{\"displayVersion\":\"Human release\",\"releaseNotes\":\"Original notes\"}", f.token));

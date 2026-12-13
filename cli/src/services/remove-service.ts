@@ -4,6 +4,7 @@ import { InventoryStore } from '../stores/inventory-store'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
 import { acquireSkillTargetLock } from './skill-target-lock'
+import { snapshotSkillDirectory } from './skill-fingerprint'
 
 /**
  * Validate that child path is strictly under parent directory.
@@ -15,6 +16,8 @@ function isPathUnder(child: string, parent: string): boolean {
 }
 
 export interface RemoveLocalOptions {
+  dryRun?: boolean | undefined
+  protectChanges?: boolean | undefined
   registry: string
   namespace?: string | undefined
   slug: string
@@ -66,25 +69,34 @@ export async function removeLocalSkill(options: RemoveLocalOptions): Promise<Rem
   }
 
   try {
-    for (const { target } of [...targetsToRemove]
-      .sort((left, right) => left.target.installDir.localeCompare(right.target.installDir))) {
-      releases.push(await acquireSkillTargetLock(target.rootDir, options.slug))
+    if (!options.dryRun) {
+      for (const { target } of [...targetsToRemove]
+        .sort((left, right) => left.target.installDir.localeCompare(right.target.installDir))) {
+        releases.push(await acquireSkillTargetLock(target.rootDir, options.slug))
+      }
     }
 
     for (const { item, target } of targetsToRemove) {
       let existed = true
       try {
         await stat(target.installDir)
-      } catch {
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
         existed = false
       }
 
-      if (existed) {
-        await rm(target.installDir, { recursive: true })
+      if (existed && options.protectChanges &&
+          (!item.fingerprint || (await snapshotSkillDirectory(target.installDir)).fingerprint !== item.fingerprint)) {
+        throw new CliError('Local Skill changed or has no baseline. Back it up before using --force', EXIT.validation,
+          { path: target.installDir })
       }
-
-      await store.removeTarget(options.registry, item.namespace, options.slug, target.installDir)
       removed.push({ namespace: item.namespace, agent: target.agent, dir: target.installDir, existed })
+    }
+    if (!options.dryRun) {
+      for (const entry of removed) {
+        if (entry.existed) await rm(entry.dir, { recursive: true })
+        await store.removeTarget(options.registry, entry.namespace, options.slug, entry.dir)
+      }
     }
   } finally {
     for (const release of releases.reverse()) await release()

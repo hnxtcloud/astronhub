@@ -8,6 +8,8 @@ import { EXIT } from '../shared/constants'
 import { hasExplicitNamespace, resolveSkillName } from '../shared/skill-name-parser'
 
 export interface RemoveCommandOptions {
+  dryRun?: boolean | undefined
+  protectChanges?: boolean | undefined
   agent?: string[] | undefined
   all?: boolean | undefined
   remote?: boolean | undefined
@@ -19,6 +21,7 @@ export interface RemoveCommandOptions {
 }
 
 export async function removeCommand(skillNameArg: string, options: RemoveCommandOptions): Promise<string> {
+  if (options.remote && options.dryRun) throw new CliError('Remote removal preview is not supported', EXIT.usage)
   if (options.all && options.agent?.length) {
     throw new CliError('--all cannot be used with --agent', EXIT.usage)
   }
@@ -64,6 +67,8 @@ export async function removeCommand(skillNameArg: string, options: RemoveCommand
     ? namespace
     : undefined
   const result = await removeLocalSkill({
+    dryRun: options.dryRun,
+    protectChanges: options.protectChanges,
     registry,
     namespace: namespaceFilter,
     slug,
@@ -71,6 +76,9 @@ export async function removeCommand(skillNameArg: string, options: RemoveCommand
     all: options.all
   })
 
+  if (options.dryRun) return options.json
+    ? JSON.stringify({ ok: true, dryRun: true, operation: 'uninstall', scope: 'local', targets: result.removed })
+    : result.removed.map(r => `Would remove ${r.namespace}/${slug} from ${r.dir} (${r.agent})`).join('\n')
   if (options.json) {
     return JSON.stringify({ ok: true, scope: 'local', removed: result.removed })
   }

@@ -17,7 +17,32 @@ import org.springframework.util.AntPathMatcher;
 @Component
 public class RouteSecurityPolicyRegistry {
 
+    private static final String CLI_ORG = "/api/v1/cli/organizations/*/";
     private static final List<RouteAuthorizationPolicy> AUTHORIZATION_POLICIES = List.of(
+            RouteAuthorizationPolicy.roles(HttpMethod.POST, "/api/v1/cli/organizations", "SUPER_ADMIN"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "members"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "roles"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "members"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "roles"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "environment/resolve"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "environment/profile"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "environment/assignment"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.PUT, CLI_ORG + "environment/profile"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.PUT, CLI_ORG + "environment/personal"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.PUT, CLI_ORG + "environment/assignment"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "access/check"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "access/requests"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "access/requests/*"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "access/requests"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "access/requests/*/delegate"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "access/requests/*/revoke"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "access/requests/*/approve"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "access/requests/*/reject"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "feedback/summary"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, CLI_ORG + "feedback/impact"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, CLI_ORG + "feedback/reports"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.PUT, CLI_ORG + "feedback/budgets"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/organizations"),
             RouteAuthorizationPolicy.authenticated(null, "/api/web/publications/**"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/updates/**"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/updates/**"),
@@ -175,7 +200,12 @@ public class RouteSecurityPolicyRegistry {
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/web/namespaces/*"),
             // Software center: catalog browsing and downloads require login;
             // admin routes additionally enforce SOFTWARE_ADMIN via @PreAuthorize.
-            RouteAuthorizationPolicy.authenticated(null, "/api/v1/software/**"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/apps"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/apps/*"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/categories"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.POST, "/api/v1/software/packages/*/download-sessions"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/downloads/*"),
+            RouteAuthorizationPolicy.authenticated(HttpMethod.HEAD, "/api/v1/software/downloads/*"),
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/software-publishing/apps/**"),
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/admin/software/**"),
             RouteAuthorizationPolicy.authenticated(null, "/api/v1/admin/**"),
@@ -196,7 +226,37 @@ public class RouteSecurityPolicyRegistry {
     );
 
     private static final List<ApiTokenPolicy> API_TOKEN_POLICIES = List.of(
+            ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/cli/organizations", ApiTokenScopes.ORGANIZATION_CREATE),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "members", ApiTokenScopes.ORGANIZATION_MEMBERS),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "roles", ApiTokenScopes.ORGANIZATION_ROLES),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "members", ApiTokenScopes.ORGANIZATION_MEMBERS),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "roles", ApiTokenScopes.ORGANIZATION_ROLES),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/organizations", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "environment/resolve", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "environment/profile", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "environment/assignment", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.PUT, CLI_ORG + "environment/profile", ApiTokenScopes.ENVIRONMENT_MANAGE),
+            ApiTokenPolicy.require(HttpMethod.PUT, CLI_ORG + "environment/personal", ApiTokenScopes.ENVIRONMENT_USE),
+            ApiTokenPolicy.require(HttpMethod.PUT, CLI_ORG + "environment/assignment", ApiTokenScopes.ENVIRONMENT_MANAGE),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "access/check", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "access/requests", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "access/requests/*", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "access/requests", ApiTokenScopes.ENVIRONMENT_USE),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "access/requests/*/delegate", ApiTokenScopes.ENVIRONMENT_USE),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "access/requests/*/revoke", ApiTokenScopes.ENVIRONMENT_USE),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "access/requests/*/approve", ApiTokenScopes.ENVIRONMENT_MANAGE),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "access/requests/*/reject", ApiTokenScopes.ENVIRONMENT_MANAGE),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "feedback/summary", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, CLI_ORG + "feedback/impact", ApiTokenScopes.ENVIRONMENT_READ),
+            ApiTokenPolicy.require(HttpMethod.POST, CLI_ORG + "feedback/reports", ApiTokenScopes.ENVIRONMENT_USE),
+            ApiTokenPolicy.require(HttpMethod.PUT, CLI_ORG + "feedback/budgets", ApiTokenScopes.ENVIRONMENT_MANAGE),
             ApiTokenPolicy.require(null, "/api/v1/software-publishing/apps/**", "software:publish"),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps/*", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/categories", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/software/packages/*/download-sessions", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/downloads/*", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.HEAD, "/api/v1/software/downloads/*", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.allow(null, "/api/v1/health"),
             ApiTokenPolicy.allow(null, "/api/v1/auth/providers"),
             ApiTokenPolicy.allow(null, "/api/v1/auth/methods"),
@@ -339,8 +399,7 @@ public class RouteSecurityPolicyRegistry {
             "ANY /api/v1/admin/**",
             "ANY /api/v1/plugin-management/**",
             "ANY /api/v1/mcp-management/**",
-            // Software center is an intranet browser surface: session only.
-            "ANY /api/v1/software/**",
+            // Software administration remains session only.
             "ANY /api/v1/admin/software/**",
             // Internal inspector API: shared secret header, never a user token.
             "ANY /api/v1/internal/software/**",
@@ -414,7 +473,7 @@ public class RouteSecurityPolicyRegistry {
                 continue;
             }
             if (policy.requiredScope() == null) {
-                return !policy.readOnly() && tokenScopes.equals(ApiTokenScopes.READ_ONLY_SKILL_SCOPES)
+                return !policy.readOnly() && ApiTokenScopes.requiresExplicitWriteScope(tokenScopes)
                         ? ApiTokenAuthorizationDecision.unsupported(path)
                         : ApiTokenAuthorizationDecision.allow();
             }

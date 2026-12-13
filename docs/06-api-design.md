@@ -275,6 +275,8 @@ Public API 的可见性规则：
 
 ## 7.5 CLI API（Bearer Token 认证，CLI 主流程由 Device Flow 获取凭证）
 
+使用 Bearer Token 时，统一搜索 `GET /api/v1/catalog/search` 仅向具有 `software:read` 的令牌返回软件。该范围允许读取 `GET /api/v1/software/apps`、`GET /api/v1/software/apps/{slug}` 和 `GET /api/v1/software/categories`，通过 `POST /api/v1/software/packages/{packageId}/download-sessions` 创建下载会话，并通过 `GET` 或 `HEAD /api/v1/software/downloads/{sessionId}` 读取文件或元数据。下载会话继续校验所属用户、有效期和发布状态。该范围不允许软件管理和机器发布。
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/v1/whoami` | 当前 Bearer Token 对应的用户信息 |
@@ -345,15 +347,37 @@ Admin API 按最小权限拆分，不再统一要求 SUPER_ADMIN：
 |------|------|------|
 | GET | `/api/v1/admin/audit-logs` | 审计日志查询 |
 
+### CLI 组织环境
+
+通过 `GET /api/v1/organizations` 分页获取登录用户所在组织。平台超级管理员可用显式 `organization:create` 范围调用 `POST /api/v1/cli/organizations`，复用组织创建服务和初始负责人校验。原管理后台保持会话认证。下表使用共同前缀 `/api/v1/cli/organizations/{orgId}/`，每个请求独立校验当前身份与令牌范围。
+
+| 方法 | 相对路径 | 令牌范围 | 用途 |
+|---|---|---|---|
+| GET / POST | `members` | organization:members | 按 userId 查成员。ADD 传平台用户 ID，SUSPEND、REACTIVATE 传成员关系 ID |
+| GET / POST | `roles` | organization:roles | 查成员当前角色，传 userId 和 role 授予角色，传 bindingId 撤销 |
+| GET | `environment/resolve?project=...` | environment:read | 当前成员的有效环境、来源和授权决定 |
+| GET | `environment/profile?layer=...&key=...` | environment:read | 查看管理员方案或本人个人方案 |
+| PUT | `environment/profile` | environment:manage | 负责人更新组织方案 |
+| PUT | `environment/personal` | environment:use | 本人更新个人方案 |
+| GET / PUT | `environment/assignment` | environment:read / environment:manage | 成员管理员按 userId 查询或更新映射 |
+| GET | `access/check`、`access/requests`、`access/requests/{id}` | environment:read | 检查授权、列表和审批状态 |
+| POST | `access/requests`、`access/requests/{id}/delegate`、`access/requests/{id}/revoke` | environment:use | 申请、委托和撤销 |
+| POST | `access/requests/{id}/approve`、`access/requests/{id}/reject` | environment:manage | 组织负责人审批 |
+| POST | `feedback/reports` | environment:use | 按报告 ID 幂等上报 |
+| GET | `feedback/summary`、`feedback/impact?coordinate=...` | environment:read | 负责人或审计员查询用量和影响 |
+| PUT | `feedback/budgets` | environment:manage | 负责人设置许可和成本 |
+
+详细约束见[组织方案](31-environment-profiles.md)、[申请与委托](32-environment-access.md)和[部署回执](34-environment-feedback.md)。
+
 ### CLI 依赖源
 
 | 方法 | 路径 | 权限与用途 |
 |------|------|------------|
-| GET | `/api/v1/cli/dependency-sources` | 匿名读取 `data.npmRegistry` 和 `data.mavenRepository`，客户端可在登录前发现默认源 |
-| GET | `/api/v1/admin/system-config/dependency-sources` | 超级管理员读取 `npmRegistry`、`mavenRepository` 和 `version` |
-| PUT | `/api/v1/admin/system-config/dependency-sources` | 超级管理员通过会话和 CSRF 更新，提交 `{npmRegistry, mavenRepository, version}` |
+| GET | `/api/v1/cli/dependency-sources` | 匿名读取 `npmRegistry`、`mavenRepository`、`pypiIndex`、`goProxy` 四个默认源 |
+| GET | `/api/v1/admin/system-config/dependency-sources` | 超级管理员读取上述字段及 `version` |
+| PUT | `/api/v1/admin/system-config/dependency-sources` | 超级管理员通过会话和 CSRF 更新，提交 `{npmRegistry, mavenRepository, pypiIndex, goProxy, version}` |
 
-两个地址均接受无认证信息、查询参数和片段的 HTTP(S) URL，用空字符串清除对应地址。旧客户端可省略 `mavenRepository`，服务端保留已有 Maven 地址。更新校验版本并记录审计，版本过期返回 409。
+所有地址均接受无认证信息、查询参数和片段的 HTTP(S) URL，用空字符串清除对应地址。`pypiIndex` 是 pip 和 uv 使用的 Simple Index 地址。`goProxy` 只接受单个模块代理，禁止使用逗号或竖线拼接回退源。旧客户端可省略后面三个地址，服务端保留已有值。更新校验版本并记录审计，版本过期返回 409。
 
 ## 7.7 Namespace 管理 API（需命名空间 OWNER 或 ADMIN）
 

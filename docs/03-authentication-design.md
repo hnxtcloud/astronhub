@@ -480,6 +480,8 @@ CLI 主认证基线调整为 OAuth Device Flow。用户在 CLI 中发起授权�
 - 轮询：CLI 使用 `device_code` 轮询授权结果
 - 完成：服务端签发 CLI 可用凭证，CLI 持 `Authorization: Bearer <token>` 调用后续接口
 
+新签发的设备授权凭证包含 `software:read`，允许登录用户通过 CLI 查看已发布软件及下载。已有令牌不自动扩权。使用旧凭证的用户可以重新执行设备授权，或在创建 API Token 时显式指定该范围。普通自助令牌的默认范围保持不变。单独的 `software:publish` 仅用于机器发布，不包含软件下载权限。
+
 API Token 仍保留，但定位从“CLI 唯一认证方式”调整为“平台通用凭证能力”：
 
 - 用途：自动化脚本、兼容层调用、手工 Token 管理、后续系统集成
@@ -487,7 +489,10 @@ API Token 仍保留，但定位从“CLI 唯一认证方式”调整为“平台
 - 校验：从 `Authorization: Bearer <token>` 提取 → 哈希比对 → 加载关联用户 → 检查用户状态
 - 失败闭合与身份优先级：共享认证过滤器只识别 Bearer scheme。有效 Bearer 覆盖已加载的 Web Session 身份；Bearer 为空、格式错误、未知、过期、已吊销、用户缺失或用户禁用时立即返回 401，即使存在有效 Session 也不得回退。缺少 `Authorization` 头或使用 Basic/其他非 Bearer scheme 时保留有效 Session；若无 Session，公共读接口按匿名访问，`whoami` 返回 401
 - 作用域：`skill:read`, `skill:publish`, `skill:delete`, `token:manage`
-- 默认权限：Web 自助创建和 CLI Device Flow 均签发 `skill:read`、`skill:publish`、`skill:delete`；`token:manage` 仅在调用方显式请求时授予
+- Web 自助创建和 CLI Device Flow 均签发 `skill:read`、`skill:publish`、`skill:delete`。新设备令牌额外包含 `software:read`、`environment:read` 与 `environment:use`。已有令牌保持原有范围。
+- `environment:read` 用于读取组织、环境、申请和回执统计。`environment:use` 用于个人方案更新、申请、委托、撤销和回执上报。`environment:manage` 用于组织方案、岗位项目映射、审批和预算，须显式签发。各范围独立，服务端同时检查组织成员关系和相应角色。访问原始资源仍遵循资源域和命名空间的权限。
+- `token:manage` 仅在调用方显式请求时授予。组织审批委托的范围和失效条件见[访问申请与委托](32-environment-access.md)。
+- 组织创建、成员管理、角色管理分别使用显式范围 `organization:create`、`organization:members`、`organization:roles`。组织创建还必须持有平台超级管理员角色。组织内权限沿用已有管理矩阵和最后一位负责人的保护规则。见[组织配置](31-environment-profiles.md)。
 - 拒绝原因：API Token 缺少作用域或不能访问某个接口时，403 响应返回本地化的安全原因和 `requestId`；其他授权失败仍返回通用信息，避免暴露内部异常
 
 > **一期作用域说明（非最小权限）**：一期 Token 作用域为粗粒度动作级别，不与 namespace 绑定。Token 继承用户的全部权限——如果用户是某个 namespace 的 MEMBER，则该用户的任何 Token（只要包含 `skill:publish` scope）都可以向该 namespace 发布技能。这是有意的一期简化，不满足最小权限原则。后续版本计划引入 namespace 级别的 Token 作用域限定（如 `namespace:ai-team:skill:publish`），或通过 `api_token_scope` 子表实现 Token 与 namespace 的绑定。

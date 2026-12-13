@@ -82,10 +82,22 @@ public class AuditLog {
                                                String organizationId,
                                                String requestId,
                                                Instant createdAt) {
-        AuditLog log = new AuditLog(actorUserId, action, "ORGANIZATION", null,
-                requestId, null, null, null, createdAt);
+        return organizationSuccess(actorUserId, action, organizationId, "ORGANIZATION",
+                organizationId, requestId, null, createdAt);
+    }
+
+    static AuditLog organizationSuccess(String actorUserId,
+                                        String action,
+                                        String organizationId,
+                                        String targetType,
+                                        String targetRef,
+                                        String requestId,
+                                        String detailJson,
+                                        Instant createdAt) {
+        AuditLog log = new AuditLog(actorUserId, action, targetType, null,
+                requestId, null, null, detailJson, createdAt);
         log.organizationId = organizationId;
-        log.targetRef = organizationId;
+        log.targetRef = targetRef;
         log.result = "SUCCESS";
         return log;
     }

@@ -1,13 +1,18 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
+import { readOptional, writeAtomic } from './local-files'
 
-export interface AstronConfig {
-  npmRegistry?: string
+export const sourceKeys = ['npmRegistry', 'mavenRepository', 'pypiIndex', 'goProxy'] as const
+export type SourceKey = typeof sourceKeys[number]
+export type Sources = Record<SourceKey, string>
+
+export interface AstronConfig extends Partial<Sources> {
   skillRegistry?: string
+  newApiUrl?: string
+  weknoraUrl?: string
   packageManager?: 'npm' | 'pnpm'
 }
 
@@ -32,6 +37,11 @@ export function registryUrl(value: string): string {
   return `${url.href.replace(/\/+$/, '')}/`
 }
 
+export function sourceUrl(key: SourceKey, value: string) {
+  if (key === 'goProxy' && /[,|]/.test(value)) throw new CliError('Expected a single Go proxy URL', EXIT.usage)
+  return registryUrl(value)
+}
+
 export async function readConfig(): Promise<AstronConfig> {
   let text: string
   try { text = await readFile(configPath(), 'utf8') } catch (error) {
@@ -42,25 +52,38 @@ export async function readConfig(): Promise<AstronConfig> {
     const value: unknown = JSON.parse(text)
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error()
     const config = value as AstronConfig
-    if (config.npmRegistry !== undefined) config.npmRegistry = registryUrl(config.npmRegistry)
-    if (config.skillRegistry !== undefined) config.skillRegistry = registryUrl(config.skillRegistry)
+    for (const key of sourceKeys) {
+      if (config[key] !== undefined) config[key] = sourceUrl(key, config[key])
+    }
+    for (const key of ['skillRegistry', 'newApiUrl', 'weknoraUrl'] as const) {
+      if (config[key] !== undefined) config[key] = registryUrl(config[key])
+    }
     if (config.packageManager !== undefined && !['npm', 'pnpm'].includes(config.packageManager)) throw new Error()
     return config
   } catch { throw new CliError('Invalid AstronHub configuration; fix config.json', EXIT.usage) }
 }
 
 export async function setConfig(key: string, value: string): Promise<AstronConfig> {
-  if (!['npmRegistry', 'skillRegistry', 'packageManager'].includes(key)) {
-    throw new CliError('Config key must be npmRegistry, skillRegistry or packageManager', EXIT.usage)
+  if (![...sourceKeys, 'skillRegistry', 'newApiUrl', 'weknoraUrl', 'packageManager'].includes(key)) {
+    throw new CliError('Unknown configuration key', EXIT.usage)
   }
   if (key === 'packageManager' && value !== 'npm' && value !== 'pnpm') {
     throw new CliError('packageManager must be npm or pnpm', EXIT.usage)
   }
-  const config = { ...await readConfig(), [key]: key === 'packageManager' ? value : registryUrl(value) }
   const path = configPath()
-  await mkdir(dirname(path), { recursive: true })
-  const temporary = `${path}.${randomUUID()}.tmp`
-  await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
-  await rename(temporary, path)
+  const raw = await readOptional(path)
+  const config = { ...await readConfig(), [key]: key === 'packageManager' ? value :
+    ['skillRegistry', 'newApiUrl', 'weknoraUrl'].includes(key) ? registryUrl(value) : sourceUrl(key as SourceKey, value) }
+  await writeAtomic(path, JSON.stringify(config, null, 2) + '\n', raw)
   return config
+}
+
+export async function clearSource(key: SourceKey) {
+  const path = configPath()
+  const raw = await readOptional(path)
+  const config = await readConfig()
+  if (config[key] === undefined) return false
+  delete config[key]
+  await writeAtomic(path, JSON.stringify(config, null, 2) + '\n', raw)
+  return true
 }
