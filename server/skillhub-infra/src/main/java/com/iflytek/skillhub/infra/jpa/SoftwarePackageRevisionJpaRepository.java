@@ -2,11 +2,13 @@ package com.iflytek.skillhub.infra.jpa;
 
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevisionRepository;
+import com.iflytek.skillhub.domain.software.SoftwarePackageStatus;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+/** Uses SQL row locks to serialize storage changes and deletion of a package revision. */
 @Repository
 public interface SoftwarePackageRevisionJpaRepository
         extends JpaRepository<SoftwarePackageRevision, Long>, SoftwarePackageRevisionRepository {
@@ -18,6 +20,20 @@ public interface SoftwarePackageRevisionJpaRepository
     @Override
     @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM software_package_revision WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<SoftwarePackageRevision> findLockedById(@org.springframework.data.repository.query.Param("id") Long id);
+
+    @Override
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT * FROM software_package_revision
+            WHERE release_id = :releaseId AND sha256 = :sha256
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<SoftwarePackageRevision> findLockedByReleaseIdAndSha256(
+            @org.springframework.data.repository.query.Param("releaseId") Long releaseId,
+            @org.springframework.data.repository.query.Param("sha256") String sha256);
+
+    @Override
+    boolean existsByReleaseIdAndStatusAndCreatedByAndByteSize(
+            Long releaseId, SoftwarePackageStatus status, String createdBy, long byteSize);
 
     @Override
     List<SoftwarePackageRevision> findByReleaseIdOrderByIdDesc(Long releaseId);

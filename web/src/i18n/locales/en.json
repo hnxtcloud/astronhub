@@ -13,7 +13,29 @@
     "save": "Save",
     "help": "Help"
   },
+  "density": {
+    "label": "Display density",
+    "compact": "Compact",
+    "standard": "Standard",
+    "comfortable": "Comfortable"
+  },
   "market": {
+    "grid": "Grid view",
+    "list": "List view",
+    "explore": "Explore by task",
+    "code": "Code review",
+    "data": "Data analysis",
+    "docs": "Documents",
+    "noApps": "No apps have been published yet",
+    "action": {
+      "SOFTWARE": "Get software",
+      "SKILL": "Install guide",
+      "PLUGIN": "Install plugin",
+      "MCP": "Configuration"
+    },
+    "view": "View options",
+    "searchHint": "Find apps",
+    "suites": "Browse skill suites",
     "signInSoftware": "Sign in to browse internal software",
     "title": "App Marketplace",
     "home": "Marketplace",
@@ -31,7 +53,7 @@
     "format": "Format"
   },
   "catalog": {
-    "eyebrow": "AstronHub capability catalog",
+    "eyebrow": "xthub capability catalog",
     "title": "App Catalog",
     "description": "Find software, skills, plugins and MCP servers in one place.",
     "searchPlaceholder": "Search software, skills, plugins or MCP",
@@ -39,6 +61,7 @@
     "loading": "Loading catalog…",
     "error": "The catalog could not be loaded. Try again later.",
     "empty": "No published entries match the current filters.",
+    "copies": "Copied {{value}} times",
     "types": {
       "all": "All",
       "skill": "Skills",
@@ -68,18 +91,23 @@
   "landing": {
     "hero": {
       "title": "Your team's Agent capability catalog",
-      "subtitle": "Find and use your team’s Skills, plugins, MCP servers and software.",
+      "subtitle": "Discover software, skills, plugins and MCP servers shared by your team.",
       "searchPlaceholder": "Search by name, coordinate, or description",
       "exploreSkills": "Browse the catalog",
       "publishSkill": "Open dashboard"
     },
+    "recommendations": {
+      "empty": "No skills to show yet.",
+      "error": "Could not load skills.",
+      "retry": "Retry"
+    },
     "astronhubCli": {
-      "trigger": "Download AstronHub CLI",
+      "trigger": "Download xthub-cli",
       "instructions": "Install guide",
-      "title": "Install AstronHub CLI",
+      "title": "Install xthub-cli",
       "requirements": "Requires Node.js 22 or later and npm.",
       "installStep": "1. Run the install command in your terminal",
-      "configureStep": "2. Connect to this AstronHub site",
+      "configureStep": "2. Connect to this xthub site",
       "copyInstall": "Copy install command",
       "copyConfigure": "Copy site setup command",
       "download": "Download package (.tgz)",
@@ -172,17 +200,18 @@
     "ctaTitle": "Ready to Get Started?",
     "ctaDescription": "Start your local development environment with a single command and experience the complete skill management workflow",
     "ctaButton": "Try Now",
-    "footerLicense": "© 2026 AstronHub. Apache License 2.0.",
+    "footerLicense": "© 2026 xthub. Apache License 2.0.",
     "footerDocs": "Docs",
     "footerGithub": "GitHub",
     "footerCommunity": "Community",
     "quickStart": {
       "title": "Quick Start",
       "subtitle": "快速开始",
+      "setupOptions": "View setup options",
       "description": "Choose how you want to work, then copy the setup instruction and continue",
       "tip": "💡 Tip: Visit the skill detail page for one-click install commands with environment variables",
       "discovery": "Implicit discovery",
-      "discoveryExample": "Example for a weather request: Search the AstronHub registry, match an available skill such as @global/weather, then ask before installing.",
+      "discoveryExample": "Example for a weather request: Search the xthub registry, match an available skill such as @global/weather, then ask before installing.",
       "webGuide": "Search the catalog and open a result to install a skill or plugin, copy MCP settings, or choose a software package.",
       "cliExample": "You can also run npx directly. Replace the weather example with a skill available in your registry before installing.",
       "cliDocs": "CLI docs",
@@ -192,23 +221,23 @@
         "cli": "CLI"
       },
       "cli": {
-        "description": "Install the SkillHub CLI locally to run skillhub install for skills.",
+        "description": "Install the SkillHub CLI to search for and install skills from this registry.",
         "command": "npm i -g @astron-team/skillhub"
       },
       "agent": {
-        "description": "Send a prompt to your Agent to set up the AstronHub Registry",
-        "command": "Read https://www.example.com/registry/skill.md and follow the instructions to set up AstronHub Skills Registry",
-        "commandTemplate": "Read {{url}} and follow the instructions to set up AstronHub Skills Registry"
+        "description": "Send a prompt to your Agent to set up the xthub Registry",
+        "command": "Read https://www.example.com/registry/skill.md and follow the instructions to set up xthub Skills Registry",
+        "commandTemplate": "Read {{url}} and follow the instructions to set up xthub Skills Registry"
       },
       "human": {
-        "description": "Use the SkillHub CLI to search for and install Skills",
+        "description": "Use the xthub CLI to search for and install Skills",
         "command": "npx @astron-team/skillhub@latest search <keyword> --registry https://www.example.com",
         "commandTemplate": "npx @astron-team/skillhub@latest search <keyword> --registry {{url}}"
       },
       "steps": {
         "configureEnv": {
           "title": "1. Configure Environment Variables",
-          "description": "Configure ClawHub CLI to connect to AstronHub"
+          "description": "Configure ClawHub CLI to connect to xthub"
         },
         "installSkills": {
           "title": "2. Install Skills",
@@ -256,7 +285,7 @@
         "networkBoundary": "Deploy inside your organization and retain control of registry data",
         "deployment": {
           "title": "Self-hosted deployment",
-          "description": "Run SkillHub on your infrastructure with Docker Compose or the provided Kubernetes manifests, using local or S3-compatible object storage."
+          "description": "Run xthub on your infrastructure with Docker Compose or the provided Kubernetes manifests, using local or S3-compatible object storage."
         },
         "security": {
           "title": "Validation and review",
@@ -281,7 +310,7 @@
       },
       "cta": {
         "title": "Build your team skill registry",
-        "description": "Review the source and deployment guide, then run SkillHub in your own environment.",
+        "description": "Review the source and deployment guide, then run xthub in your own environment.",
         "deploy": "View source",
         "docs": "Read the docs"
       },
@@ -310,10 +339,10 @@
           "registryTab": "Registry setup",
           "discoveryTab": "Implicit discovery",
           "live": "Agent live",
-          "instruction": "Read {{url}} and follow it to configure the SkillHub Skills Registry",
+          "instruction": "Read {{url}} and follow it to configure the xthub Skills Registry",
           "instructionLead": "Copy this instruction and send it to your Agent",
           "instructionPrefix": "Read",
-          "instructionSuffix": "and follow it to configure the SkillHub Skills Registry.",
+          "instructionSuffix": "and follow it to configure the xthub Skills Registry.",
           "copyInstruction": "Copy instruction",
           "copyErrorDescription": "Select and copy the Registry setup instruction manually.",
           "steps": {
@@ -325,7 +354,7 @@
           "discovery": {
             "intentTitle": "Identify the task",
             "intentDescription": "Real-time weather and travel advice are needed",
-            "searchTitle": "Search SkillHub Registry",
+            "searchTitle": "Search xthub Registry",
             "searchDescription": "Match @global/weather · v1.3.0",
             "readTitle": "Read skill instructions",
             "readDescription": "Confirm the input and invocation contract"
@@ -374,12 +403,12 @@
     "quickStart": {
       "title": "Quick Start",
       "subtitle": "快速开始",
-      "description": "Get started with AstronHub in just a few simple steps",
+      "description": "Get started with xthub in just a few simple steps",
       "tip": "💡 Tip: Visit the skill detail page for one-click install commands with environment variables",
       "steps": {
         "configureEnv": {
           "title": "1. Configure Environment Variables",
-          "description": "Configure ClawHub CLI to connect to AstronHub"
+          "description": "Configure ClawHub CLI to connect to xthub"
         },
         "installSkills": {
           "title": "2. Install Skills",
@@ -425,7 +454,7 @@
     "clear": "Clear search"
   },
   "login": {
-    "title": "Login to AstronHub",
+    "title": "Login to xthub",
     "subtitle": "Choose a method to continue",
     "eyebrow": "Welcome back",
     "tabEnterprise": "Organization login",
@@ -436,7 +465,7 @@
     "enterpriseConfigHint": "Work login entries are enabled by administrators.",
     "noEnterpriseMethods": "No work account login is available yet. Use a personal account for now, or contact your administrator.",
     "personalTitle": "Password login",
-    "personalHint": "Use your AstronHub username and password.",
+    "personalHint": "Use your xthub username and password.",
     "otherMethods": "Or continue with",
     "orgLoginHint": "For organizations with single sign-on configured",
     "externalIdentityMethods": "External identity sources",
@@ -458,7 +487,7 @@
     "register": "Sign up now",
     "oauthHint": "After OAuth authentication, you will be automatically redirected back to this site.",
     "enterpriseSsoTitle": "Enterprise SSO",
-    "enterpriseSsoHint": "This deployment has the compatibility layer enabled. If your browser already has a {{name}} session, you can try establishing an AstronHub session directly.",
+    "enterpriseSsoHint": "This deployment has the compatibility layer enabled. If your browser already has a {{name}} session, you can try establishing an xthub session directly.",
     "enterpriseSsoAutoHint": "This deployment has automatic {{name}} probing enabled. If it does not succeed, you can continue with the standard login methods.",
     "enterpriseSsoAction": "Try {{name}}",
     "enterpriseSsoSubmitting": "Trying {{name}}...",
@@ -923,7 +952,7 @@
     "subtitle": "Manage platform users and permissions",
     "searchLabel": "Search users",
     "searchPlaceholder": "Search username or email...",
-    "searchHint": "Enter a username or email, then press Enter or click Search.",
+    "searchHint": "Find apps",
     "searchAction": "Search",
     "clearSearch": "Clear",
     "filterLabel": "Status filter",
@@ -1197,7 +1226,7 @@
     "suiteMembershipMore": "Showing {{shown}} of {{total}} suite memberships. Remaining results are available through the paginated API.",
     "suiteMembershipUnavailable": "Currently unavailable",
     "installMethodClawhub": "ClawHub CLI",
-    "installMethodSkillhub": "SkillHub CLI",
+    "installMethodSkillhub": "xthub CLI",
     "installCommandUnsafeVersion": "This version cannot be represented safely in a cross-platform command. Ask the publisher to correct it.",
     "download": "Download",
     "labelsSectionTitle": "Labels",
@@ -1376,7 +1405,7 @@
     "installForAgent": {
       "button": "Install for Agent",
       "copied": "Agent prompt copied",
-      "prompt": "Follow {{guideUrl}} to connect SkillHub and install {{skill}} version {{version}} from this SkillHub."
+      "prompt": "Follow {{guideUrl}} to connect to xthub and install {{skill}} version {{version}} from this registry."
     },
     "promotionSourceVersion": "Choose a published team version",
     "promotionStateLoading": "Loading global publication status…",
@@ -1506,7 +1535,7 @@
     "addDialogDescription": "Search platform users or enter a user ID directly. Added users can collaborate in this namespace immediately.",
     "searchLabel": "Search users",
     "searchPlaceholder": "Search by username, email, or user ID",
-    "searchHint": "Enter at least 2 characters to search. Results will include the user ID you can add directly.",
+    "searchHint": "Find apps",
     "searchAction": "Search",
     "searchTooShort": "Search keywords must be at least 2 characters",
     "searchResultsTitle": "Candidate users",
@@ -1664,13 +1693,13 @@
     "loginWith": "Login with {{name}}"
   },
   "authShell": {
-    "eyebrow": "SkillHub",
+    "eyebrow": "xthub",
     "backHome": "Back to home",
     "heroTitle": "Discover, preserve, and reuse\nyour team's skills",
     "heroSubtitle": "Start with a SKILL.md.\nTurn experience into a capability your team can share.",
     "heroFooter": "Bring team knowledge together and unlock skill value",
     "shortTagline": "Skills\nBuild\nTogether",
-    "capabilities": "What you can do with SkillHub",
+    "capabilities": "What you can do with xthub",
     "discoverTitle": "Discover skills",
     "discoverDescription": "Find reusable skills and practices across your team.",
     "shareTitle": "Share knowledge",
@@ -1791,7 +1820,7 @@
     "intro": "Manage CLI dependency sources, sign-in methods, and initial roles for external accounts.",
     "dependencySources": {
       "title": "CLI dependency sources",
-      "help": "AstronHub CLI can discover both default URLs. To clear a URL, leave its field blank and save.",
+      "help": "xthub-cli can discover both default URLs. To clear a URL, leave its field blank and save.",
       "npmRegistry": "Private npm registry URL",
       "mavenRepository": "Maven repository URL",
       "save": "Save dependency sources"
@@ -1882,11 +1911,11 @@
     "community": "Community",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
-    "copyright": "© 2026 AstronHub. All rights reserved."
+    "copyright": "© 2026 xthub. All rights reserved."
   },
   "publish": {
     "title": "Publish Skill",
-    "subtitle": "Upload skill package to AstronHub",
+    "subtitle": "Upload skill package to xthub",
     "reviewNotice": {
       "title": "Review Notice",
       "description": "Submitted skill packages require admin review before publication."
@@ -2211,6 +2240,11 @@
     "allArchitectures": "All architectures"
   },
   "softwareAppDetail": {
+    "cliInstall": "Install with xthub-cli",
+    "copy": "Copy command",
+    "copied": "Copied",
+    "copyFailed": "Copy failed. Select the command above to copy it manually.",
+    "cliHint": "Requires xthub-cli 0.3.0 or later. After the first install, open a new terminal and run {{command}}.",
     "backToCatalog": "Back to catalog",
     "notFound": "Application not found",
     "noReleases": "No releases published yet",
@@ -2222,8 +2256,13 @@
     "recommendations": "Administrator recommendations"
   },
   "softwareAdmin": {
+    "cliCommand": "CLI command name",
+    "cliHint": "Enter the executable name without .exe for ZIP, TAR.GZ or TAR.XZ archives. Leave blank to disable CLI installation.",
+    "cliInvalid": "Start with a lowercase letter. Use lowercase letters, digits, hyphens and underscores. Avoid reserved system and xthub names.",
     "title": "Software management",
     "createApp": "New application",
+    "guestAccess": "Allow guest browsing and downloads",
+    "guestAccessHint": "Guests can find the published app on the home page and in the marketplace and download its published installers.",
     "createAppDescription": "Register an application in the software catalog.",
     "searchPlaceholder": "Search by name or slug…",
     "allStatuses": "All statuses",
@@ -2598,7 +2637,7 @@
       "cancelFailed": "Failed to cancel the Bundle operation",
       "openingTask": "Opening the publishing task…",
       "taskListTitle": "Suite publishing tasks",
-      "taskListDescription": "Handle tasks that need your input first; SkillHub advances the rest automatically.",
+      "taskListDescription": "Handle tasks that need your input first. xthub advances the rest automatically.",
       "taskDetailTitle": "Suite publishing task",
       "taskDetailDescription": "Track member publishing and Suite draft creation outside the authoring page.",
       "backToTasks": "Back to publishing tasks",
@@ -2697,7 +2736,7 @@
       },
       "noMembers": "No member progress yet.",
       "cancelConfirmTitle": "Stop creating this Suite?",
-      "cancelConfirmDescription": "SkillHub will stop waiting for members and will not create the Suite draft. Skill versions and review tasks already created remain available and are not withdrawn.",
+      "cancelConfirmDescription": "xthub will stop waiting for members and will not create the Suite draft. Skill versions and review tasks already created remain available and are not withdrawn.",
       "cancelConfirmAction": "Stop creating Suite",
       "cancelledTitle": "Suite creation stopped",
       "cancelledDescription": "This task remains in history. Existing Skill versions and review tasks are not withdrawn or deleted.",
@@ -3202,7 +3241,7 @@
     "componentIndependence": "Links reference existing fixed versions. Each component keeps its own permissions and lifecycle; unavailable components are omitted. Linking does not create, publish or install a component.",
     "unlink": "Remove link",
     "governance": "Catalog governance",
-    "externalCopies": "Hiding, archiving, restricting visibility or yanking stops AstronHub access. Copies already distributed through Git, npm or downloads remain available outside AstronHub. Publication history is retained.",
+    "externalCopies": "Hiding, archiving, restricting visibility or yanking stops xthub access. Copies already distributed through Git, npm or downloads remain available outside xthub. Publication history is retained.",
     "reason": "Governance reason",
     "changeVisibility": "Change visibility",
     "yank": "Yank version",
@@ -3245,7 +3284,7 @@
   },
   "pluginRecovery": {
     "title": "Recovery and channel actions",
-    "historyWarning": "Original plans and successful receipts are retained. Changing defaults never redirects approved work. Already distributed copies remain outside AstronHub.",
+    "historyWarning": "Original plans and successful receipts are retained. Changing defaults never redirects approved work. Already distributed copies remain outside xthub.",
     "revision": "Revision",
     "unknown": "The remote result is unknown. Reconcile the original target before retrying or replacing it.",
     "original": "Original plan and revisions",

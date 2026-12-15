@@ -198,10 +198,12 @@ public class RouteSecurityPolicyRegistry {
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/namespaces/*"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/web/namespaces"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/web/namespaces/*"),
-            // Software center: catalog browsing and downloads require login;
-            // admin routes additionally enforce SOFTWARE_ADMIN via @PreAuthorize.
+            // Guest details and direct downloads enforce per-application access in the software services.
+            // Admin routes additionally enforce SOFTWARE_ADMIN via @PreAuthorize.
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/apps"),
-            RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/apps/*"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/software/apps/*"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/software/packages/*/download"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/api/v1/software/packages/*/download"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/categories"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.POST, "/api/v1/software/packages/*/download-sessions"),
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/downloads/*"),
@@ -253,6 +255,8 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(null, "/api/v1/software-publishing/apps/**", "software:publish"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps/*", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/packages/*/download", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.HEAD, "/api/v1/software/packages/*/download", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/categories", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/software/packages/*/download-sessions", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/downloads/*", ApiTokenScopes.SOFTWARE_READ),

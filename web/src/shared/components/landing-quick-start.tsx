@@ -48,7 +48,7 @@ function CompactCopyButton({ text }: { text: string }) {
 
 function Command({ text }: { text: string }) {
   return (
-    <div className="relative rounded-md border bg-muted py-3 pl-4 pr-14">
+    <div className="relative rounded-md border border-border bg-muted py-3 pl-4 pr-14">
       <code className="block whitespace-pre-wrap break-all font-mono text-sm leading-6">{text}</code>
       <CompactCopyButton text={text} />
     </div>
@@ -65,7 +65,7 @@ export function LandingQuickStartSection() {
   return (
     <section className="border-t py-6">
       <details>
-        <summary className="cursor-pointer text-base font-semibold focus-visible:ring-2 focus-visible:ring-ring">
+        <summary className="xt-section-title cursor-pointer rounded-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring">
           {t('landing.quickStart.title')}
         </summary>
         <Tabs defaultValue="agent" className="mt-4">

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Copy } from 'lucide-react'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
 import { withBasePath } from '@/shared/lib/base-path'
-import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { ApplicationIcon } from '@/shared/components/application-icon'
 import { ApiError } from '@/api/client'
 import { useMcpServerDetail, type McpConnectionProfile } from '@/features/mcp/mcp-api'
 import { buildMcpClientConfiguration } from '@/features/mcp/connection-configuration'
@@ -34,8 +34,8 @@ export function McpServerDetailPage() {
       )}
       {!query.isError && query.data && (
         <>
-          <header className="flex items-start gap-4 rounded-lg border bg-card p-6">
-            <ApplicationIcon type="MCP"/>
+          <header className="flex items-start gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6">
+            <ApplicationIcon type="MCP" slug={slug} size="detail" />
             <div className="min-w-0 space-y-2">
               <p className="break-all font-mono text-sm text-muted-foreground">{query.data.entry.coordinate}</p>
               <h1 className="text-xl font-semibold">{query.data.entry.displayName}</h1>

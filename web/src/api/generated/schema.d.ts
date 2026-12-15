@@ -100,6 +100,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/software/packages/{packageId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a package from a guest-enabled application
+         * @description GET streams the published package; HEAD returns headers only. Both recheck guest access and publication and support Range and If-Range.
+         */
+        get: operations["downloadGuestPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Download a package from a guest-enabled application
+         * @description GET streams the published package; HEAD returns headers only. Both recheck guest access and publication and support Range and If-Range.
+         */
+        head: operations["downloadGuestPackage_1"];
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/software/downloads/{sessionId}": {
         parameters: {
             query?: never;
@@ -948,6 +972,40 @@ export interface paths {
         get?: never;
         /** Update app (admin app) */
         put: operations["updateApp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/software/apps/{id}/guest-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set guest browsing and downloads for a software application */
+        put: operations["setGuestAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/software/apps/{id}/cli-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear the portable CLI command for a software application */
+        put: operations["setCliCommand"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6842,7 +6900,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a published application with releases, packages, and recommendations */
+        /**
+         * Get a published application with releases, packages, and recommendations
+         * @description Guests can read applications whose guest access is enabled.
+         */
         get: operations["getAppDetail"];
         put?: never;
         post?: never;
@@ -9336,6 +9397,48 @@ export interface components {
             categoryName?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        SoftwareGuestAccessRequest: {
+            enabled: boolean;
+        };
+        ApiResponseSoftwareGuestAccessRequest: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["SoftwareGuestAccessRequest"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        SoftwareCliCommandRequest: {
+            /** @description Executable basename without extension, or null to disable CLI installation */
+            cliCommand: string | null;
+        };
+        ApiResponseSoftwareAppAdminSummaryResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["SoftwareAppAdminSummaryResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        SoftwareAppAdminSummaryResponse: {
+            /** Format: int64 */
+            id?: number;
+            slug?: string;
+            name?: string;
+            description?: string;
+            iconObjectKey?: string;
+            categoryCode?: string;
+            categoryName?: string;
+            status?: string;
+            guestAccessEnabled?: boolean;
+            cliCommand?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         SoftwareUpdateSourceRequest: {
             anonymousEnabled: boolean;
@@ -12444,6 +12547,7 @@ export interface components {
             categoryCode?: string;
             categoryName?: string;
             status?: string;
+            cliCommand?: string | null;
             /** Format: date-time */
             createdAt?: string;
             releases?: components["schemas"]["SoftwareReleaseResponse"][];
@@ -12670,6 +12774,7 @@ export interface components {
             primaryMetric?: number;
             /** Format: date-time */
             updatedAt?: string;
+            platformVersions?: components["schemas"]["SoftwarePlatformVersion"][];
         };
         PageResponseCapabilityCatalogItem: {
             items?: components["schemas"]["CapabilityCatalogItem"][];
@@ -12679,6 +12784,14 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        SoftwarePlatformVersion: {
+            /** @enum {string} */
+            targetOs?: "WINDOWS" | "LINUX" | "UNKNOWN" | "MACOS";
+            /** @enum {string} */
+            targetArch?: "X86" | "X86_64" | "ARM64" | "NOARCH" | "UNKNOWN";
+            targetDistro?: string;
+            version?: string;
         };
         ApiResponseCapabilityCatalogItem: {
             /** Format: int32 */
@@ -13451,21 +13564,6 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
-        SoftwareAppAdminSummaryResponse: {
-            /** Format: int64 */
-            id?: number;
-            slug?: string;
-            name?: string;
-            description?: string;
-            iconObjectKey?: string;
-            categoryCode?: string;
-            categoryName?: string;
-            status?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
         ApiResponseListSoftwarePublisherResponse: {
             /** Format: int32 */
             code?: number;
@@ -13966,6 +14064,102 @@ export interface operations {
                     "application/json": components["schemas"]["GitLabTag"][];
                     "application/octet-stream": string;
                 };
+            };
+        };
+    };
+    downloadGuestPackage: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: string;
+                "If-Range"?: string;
+            };
+            path: {
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full object for GET, headers for HEAD. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Selected byte range. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Package unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsatisfiable range. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloadGuestPackage_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: string;
+                "If-Range"?: string;
+            };
+            path: {
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full object for GET, headers for HEAD. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Selected byte range. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Package unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsatisfiable range. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -16159,6 +16353,58 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSoftwareAppSummaryResponse"];
+                };
+            };
+        };
+    };
+    setGuestAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareGuestAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSoftwareGuestAccessRequest"];
+                };
+            };
+        };
+    };
+    setCliCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareCliCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSoftwareAppAdminSummaryResponse"];
                 };
             };
         };

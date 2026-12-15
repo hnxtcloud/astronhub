@@ -7,7 +7,7 @@ This document describes the recommended workflow for developing SkillHub locally
 - Docker Desktop (for dependency services and staging)
 - Java 21 (for running the backend locally)
 - Node.js 22 + pnpm (for running the frontend locally)
-- Bun 1.3.13 and npm (to build the AstronHub CLI package served from the homepage). Run `make cli-install` after cloning or changing the CLI lockfile.
+- Bun 1.3.13 and npm (to build the `xthub-cli` package served from the homepage). Run `make cli-install` after cloning or changing the CLI lockfile.
 - `gh` CLI (for creating pull requests): https://cli.github.com/
 
 ## Stage 1: Local Development (fast iteration)

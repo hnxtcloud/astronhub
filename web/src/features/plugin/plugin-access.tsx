@@ -5,7 +5,7 @@ import { Input } from '@/shared/ui/input'
 import { Textarea } from '@/shared/ui/textarea'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
-import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { ApplicationIcon } from '@/shared/components/application-icon'
 import { CopyButton } from '@/shared/components/copy-button'
 import type { PluginProject, PluginRelease } from './plugin-api'
 import {
@@ -50,8 +50,8 @@ export function PluginPublishedDetail({
       {plugin.error && <p role="alert">{plugin.error.message}</p>}
       {plugin.data && (
         <>
-          <header className="flex items-start gap-4 rounded-lg border bg-card p-6">
-            <ApplicationIcon type="PLUGIN"/>
+          <header className="flex items-start gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6">
+            <ApplicationIcon type="PLUGIN" slug={slug} size="detail" />
             <div className="min-w-0 space-y-2">
               <h1 className="text-xl font-semibold">{plugin.data.displayName}</h1>
               <p className="font-mono text-xs text-muted-foreground">@{namespace}/{slug}</p>

@@ -8,9 +8,9 @@ interface BrandMarkProps {
 }
 
 /**
- * 统一展示 SkillHub 项目头像，复用 public/favicon.svg 避免首页、页脚重复绘制字母占位图标。
+ * Reuses the site favicon as the brand mark.
  */
-export function BrandMark({ className, imageClassName, alt = 'SkillHub' }: BrandMarkProps) {
+export function BrandMark({ className, imageClassName, alt = 'xthub' }: BrandMarkProps) {
   return (
     <span className={cn('inline-flex items-center justify-center overflow-hidden rounded-xl', className)}>
       <img

@@ -68,9 +68,8 @@ export function LoginPage() {
 
   return (
     <AuthShell>
-      <div className="flex flex-col gap-5 animate-fade-up xl:min-h-[calc(100svh-12rem)]">
+      <div className="flex flex-col gap-5 motion-safe:animate-fade-up">
         <div className="space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">{t('login.eyebrow')}</p>
           <h1 className="text-2xl font-semibold text-foreground">{t('login.title')}</h1>
           <p className="text-sm text-muted-foreground">
             {t('login.subtitle')}

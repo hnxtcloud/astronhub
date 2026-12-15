@@ -2,14 +2,14 @@ import { spawn } from 'node:child_process'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
 
-export type Command = (file: string, args: string[], params?: Record<string, string>) => Promise<{
+export type Command = (file: string, args: string[], params?: Record<string, string>, showWindow?: boolean) => Promise<{
   code: number
   output: string
 }>
 
 // Installers get only OS settings, never the CLI's bearer tokens, npm secrets or
 // project environment. All callers use literal programs and argument vectors.
-export const runNative: Command = async (file, args, params = {}) => {
+export const runNative: Command = async (file, args, params = {}, showWindow = false) => {
   const env: Record<string, string> = {
     ...params,
     PATH: process.platform === 'win32' ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot}` : '/usr/sbin:/usr/bin:/sbin:/bin',
@@ -25,7 +25,7 @@ export const runNative: Command = async (file, args, params = {}) => {
   }
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
-      windowsHide: true, shell: false, env, stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: !showWindow, shell: false, env, stdio: ['ignore', 'pipe', 'ignore'],
       cwd: process.platform === 'win32' ? process.env.SystemRoot : '/'
     })
     let output = ''

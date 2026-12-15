@@ -13,6 +13,8 @@ import com.iflytek.skillhub.dto.software.SoftwareAppCreateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareAppDetailResponse;
 import com.iflytek.skillhub.dto.software.SoftwareAppSummaryResponse;
 import com.iflytek.skillhub.dto.software.SoftwareAppUpdateRequest;
+import com.iflytek.skillhub.dto.software.SoftwareGuestAccessRequest;
+import com.iflytek.skillhub.dto.software.SoftwareCliCommandRequest;
 import com.iflytek.skillhub.dto.PageResponse;
 import com.iflytek.skillhub.dto.software.SoftwareCategoryCreateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareCategoryResponse;
@@ -111,6 +113,30 @@ public class SoftwareAdminAppController extends BaseApiController {
         SoftwareApplication app = adminAppService.updateApp(id, request, principal.userId(),
                 AuditRequestContext.from(httpRequest));
         return ok("response.success.updated", toSummary(app));
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Set guest browsing and downloads for a software application")
+    @PutMapping("/apps/{id}/guest-access")
+    @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
+    public ApiResponse<SoftwareGuestAccessRequest> setGuestAccess(
+            @PathVariable Long id,
+            @Valid @RequestBody SoftwareGuestAccessRequest request,
+            @AuthenticationPrincipal PlatformPrincipal principal,
+            HttpServletRequest httpRequest) {
+        adminAppService.setGuestAccess(id, request.enabled(), principal.userId(), AuditRequestContext.from(httpRequest));
+        return ok("response.success.updated", request);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Set or clear the portable CLI command for a software application")
+    @PutMapping("/apps/{id}/cli-command")
+    @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
+    public ApiResponse<SoftwareAppAdminSummaryResponse> setCliCommand(
+            @PathVariable Long id,
+            @Valid @RequestBody SoftwareCliCommandRequest request,
+            @AuthenticationPrincipal PlatformPrincipal principal,
+            HttpServletRequest httpRequest) {
+        return ok("response.success.updated", adminAppService.setCliCommand(
+                id, request.cliCommand(), principal.userId(), AuditRequestContext.from(httpRequest)));
     }
 
     @io.swagger.v3.oas.annotations.Operation(summary = "Publish app (admin app)")

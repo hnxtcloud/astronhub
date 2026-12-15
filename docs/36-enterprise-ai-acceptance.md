@@ -23,7 +23,7 @@
 
 ## 运行与判断
 
-从仓库根目录执行。未传路径时使用 `cli/dist/astronhub-cli/bin/astronhub.mjs`。若验收独立分发包，可在脚本名后传入解包后可信的 `bin/astronhub.mjs` 路径。该文件会接收测试凭据。
+从仓库根目录执行。未传路径时使用 `cli/dist/xthub-cli/bin/xthub.mjs`。若验收独立分发包，可在脚本名后传入解包后可信的 `bin/xthub.mjs` 路径。该文件会接收测试凭据。
 
 ```powershell
 $env:ASTRONHUB_ENTERPRISE_AI = '1'

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 export function astronhubHarness() {
   const entry = process.env.ASTRONHUB_TEST_ENTRY || fileURLToPath(new URL('../../src/astronhub.ts', import.meta.url))
   const runtime = process.env.ASTRONHUB_TEST_ENTRY ? 'node' : process.execPath
+  const preloadUrl = new URL('./astronhub-default-site.mjs', import.meta.url)
+  const preload = process.env.ASTRONHUB_TEST_ENTRY ? ['--import', preloadUrl.href] : ['--preload', fileURLToPath(preloadUrl)]
   const cleanup: Array<() => void | Promise<void>> = []
   afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
@@ -22,8 +24,8 @@ export function astronhubHarness() {
   }
 
   async function run(args: string[], fixture: Awaited<ReturnType<typeof temporaryProject>>, extra: Record<string, string> = {}) {
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ASTRONHUB_|SKILLHUB_)/i.test(key)))
-    const child = Bun.spawn([runtime, entry, ...args], {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ASTRONHUB_|SKILLHUB_|npm_config_registry$)/i.test(key)))
+    const child = Bun.spawn([runtime, ...preload, entry, ...args], {
       cwd: fixture.cwd,
       env: { ...env, CI: 'true', HOME: fixture.home, USERPROFILE: fixture.home, ASTRONHUB_HOME: join(fixture.home, '.astronhub'), ...extra },
       stdout: 'pipe', stderr: 'pipe'

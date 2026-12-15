@@ -1,21 +1,49 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from '@tanstack/react-router'
-import { ChevronRight, Download, FileBox } from 'lucide-react'
+import { Check, ChevronRight, Copy, Download, FileBox } from 'lucide-react'
+import { useCopyToClipboard } from '@/shared/lib/clipboard'
 import type { SoftwareAppDetail, SoftwarePackage } from '@/api/types'
+import { useAuth } from '@/features/auth/use-auth'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
-import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { ApplicationIcon } from '@/shared/components/application-icon'
 import { useAppDetail, useCreateDownloadSession } from '@/features/software/use-software-queries'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
 import { cn } from '@/shared/lib/utils'
-import { Button } from '@/shared/ui/button'
+import { Button, buttonVariants } from '@/shared/ui/button'
 
 function platform(pkg: SoftwarePackage) {
   return pkg.targetOs + '/' + pkg.targetArch + (pkg.targetDistro ? ' (' + pkg.targetDistro + ')' : '')
 }
 
-function DownloadPanel({ pkg }: { pkg: SoftwarePackage }) {
+function CliInstall({ app, pkg }: { app: SoftwareAppDetail; pkg: SoftwarePackage }) {
+  const { t } = useTranslation()
+  const [copied, copy] = useCopyToClipboard()
+  const [failed, setFailed] = useState(false)
+  if (!app.cliCommand || !['ZIP', 'TAR_GZ', 'TAR_XZ'].includes(pkg.format.toUpperCase())) return null
+  const registry = window.location.origin + withBasePath('/')
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(app.slug) || !Number.isSafeInteger(pkg.id) ||
+      !/^https?:\/\/[\w.:[\]-]+\/[\w./-]*$/.test(registry)) return null
+  const command = `xthub install tool:${app.slug} --package-id ${pkg.id} --registry ${registry}`
+  return <section className="space-y-2 border-t pt-4">
+    <div className="flex items-center justify-between">
+      <h3 className="font-medium">{t('softwareAppDetail.cliInstall')}</h3>
+      <Button variant="ghost" size="sm" onClick={() => {
+        setFailed(false)
+        void copy(command).catch(() => setFailed(true))
+      }}>
+        {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        {t(copied ? 'softwareAppDetail.copied' : 'softwareAppDetail.copy')}
+      </Button>
+    </div>
+    <code className="block select-all break-all rounded bg-secondary p-3 text-xs leading-5">{command}</code>
+    <p className="text-xs text-muted-foreground">{t('softwareAppDetail.cliHint', { command: app.cliCommand })}</p>
+    {failed && <p role="alert" className="text-destructive">{t('softwareAppDetail.copyFailed')}</p>}
+  </section>
+}
+
+function DownloadPanel({ app, pkg, guest }: { app: SoftwareAppDetail; pkg: SoftwarePackage; guest: boolean }) {
   const { t } = useTranslation()
   const download = useCreateDownloadSession()
   const [error, setError] = useState('')
@@ -48,10 +76,18 @@ function DownloadPanel({ pkg }: { pkg: SoftwarePackage }) {
         </div>)}
       </dl>
       {pkg.applicabilityNote && <p className="whitespace-pre-line rounded bg-secondary p-3">{pkg.applicabilityNote}</p>}
-      <Button disabled={download.isPending} onClick={start} className="h-10 w-full rounded shadow-none">
-        <Download size={16} aria-hidden/>{t('softwareAppDetail.download')}
-      </Button>
+      {guest ? (
+        <a href={withBasePath(`/api/v1/software/packages/${pkg.id}/download`)} download
+          className={cn(buttonVariants({ size: 'lg' }), 'w-full rounded shadow-none')}>
+          <Download size={16} aria-hidden/>{t('softwareAppDetail.download')}
+        </a>
+      ) : (
+        <Button disabled={download.isPending} onClick={start} className="h-10 w-full rounded shadow-none">
+          <Download size={16} aria-hidden/>{t('softwareAppDetail.download')}
+        </Button>
+      )}
       {error && <p role="alert" className="text-destructive">{error}</p>}
+      <CliInstall app={app} pkg={pkg} />
       {pkg.sha256 && <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">SHA-256</summary>
         <code className="mt-2 block break-all">{pkg.sha256}</code>
@@ -60,7 +96,7 @@ function DownloadPanel({ pkg }: { pkg: SoftwarePackage }) {
   )
 }
 
-function PublishedApp({ app }: { app: SoftwareAppDetail }) {
+function PublishedApp({ app, guest }: { app: SoftwareAppDetail; guest: boolean }) {
   const { t, i18n } = useTranslation()
   const [selectedId, setSelectedId] = useState<number>()
   const releases = app.releases.map(release => ({
@@ -77,8 +113,8 @@ function PublishedApp({ app }: { app: SoftwareAppDetail }) {
         </a>
         <ChevronRight aria-hidden size={14}/><span className="truncate">{app.name}</span>
       </nav>
-      <div className="flex items-start gap-4 rounded-lg border bg-card p-6">
-        <ApplicationIcon type="SOFTWARE"/>
+      <div className="flex items-start gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6">
+        <ApplicationIcon type="SOFTWARE" slug={app.slug} size="detail" />
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold leading-7">{app.name}</h1>
@@ -127,7 +163,7 @@ function PublishedApp({ app }: { app: SoftwareAppDetail }) {
               </section>
             ))}
           </div>
-          <DownloadPanel key={selected.id} pkg={selected}/>
+          <DownloadPanel key={selected.id} app={app} pkg={selected} guest={guest}/>
         </div>
       ) : <p>{t('softwareAppDetail.noReleases')}</p>}
     </>
@@ -137,15 +173,22 @@ function PublishedApp({ app }: { app: SoftwareAppDetail }) {
 export function SoftwareAppDetailPage() {
   const { t } = useTranslation()
   const { slug } = useParams({ from: '/software/apps/$slug' })
-  const detail = useAppDetail(slug)
+  const { user, isLoading: authLoading } = useAuth()
+  const detail = useAppDetail(slug, user?.userId ?? null, authLoading)
   return (
     <div className="market-container space-y-6 py-6 text-sm leading-[22px] [overflow-wrap:anywhere]">
-      {detail.isLoading ? <p role="status">{t('common.loading')}</p> : detail.data ? (
-        <PublishedApp key={slug} app={detail.data}/>
+      {authLoading || detail.isLoading ? <p role="status">{t('common.loading')}</p> : !detail.isError && detail.data ? (
+        <PublishedApp key={slug} app={detail.data} guest={!user}/>
       ) : (
         <div role="alert" className="space-y-3">
           <p>{detail.error?.message || t('softwareAppDetail.notFound')}</p>
           <button className="mr-4 text-primary underline" onClick={() => void detail.refetch()}>{t('market.retry')}</button>
+          {!user && (
+            <Link className="mr-4 text-primary underline" to="/login"
+              search={{ returnTo: `/software/apps/${encodeURIComponent(slug)}` }}>
+              {t('nav.login')}
+            </Link>
+          )}
           <Link to="/catalog" search={{ type: 'SOFTWARE' }}>{t('softwareAppDetail.backToCatalog')}</Link>
         </div>
       )}

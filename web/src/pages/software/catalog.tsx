@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { ApplicationIcon } from '@/shared/components/application-icon'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { Button } from '@/shared/ui/button'
@@ -110,8 +110,8 @@ export function SoftwareCatalogPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {(apps.data?.items ?? []).map((app) => (
             <Link key={app.id} to="/software/apps/$slug" params={{ slug: app.slug }} search={{ returnTo }}>
-              <Card className="h-full space-y-2 p-4 transition-colors hover:border-primary [overflow-wrap:anywhere]">
-                <div className="flex items-center gap-3 font-semibold"><ApplicationIcon type="SOFTWARE"/>{app.name}</div>
+              <Card className="market-card h-full space-y-3 p-5 [overflow-wrap:anywhere]">
+                <div className="flex items-center gap-3 font-semibold"><ApplicationIcon type="SOFTWARE" slug={app.slug} />{app.name}</div>
                 {app.categoryName ? (
                   <div className="text-xs text-muted-foreground">{app.categoryName}</div>
                 ) : null}

@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
+import { cn } from '@/shared/lib/utils'
 
 interface PaginationProps {
   page: number
   totalPages: number
   onPageChange: (page: number) => void
+  className?: string
 }
 
 type PageItem = number | 'ellipsis'
@@ -40,12 +42,12 @@ export function buildPageItems(current: number, totalPages: number): PageItem[] 
   return items
 }
 
-export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
+export function Pagination({ page, totalPages, onPageChange, className }: PaginationProps) {
   const { t } = useTranslation()
   const pageItems = buildPageItems(page, totalPages)
 
   return (
-    <nav aria-label={t('pagination.label')} className="flex flex-wrap items-center justify-center gap-2 py-4 sm:justify-end sm:gap-2">
+    <nav aria-label={t('pagination.label')} className={cn('flex flex-wrap items-center justify-center gap-2 py-4 sm:justify-end sm:gap-2', className)}>
       <Button
         variant="outline"
         size="default"

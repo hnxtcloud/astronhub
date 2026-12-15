@@ -15,6 +15,7 @@ import com.iflytek.skillhub.domain.software.service.SoftwareRecommendationServic
 import com.iflytek.skillhub.domain.software.SoftwareRelease;
 import com.iflytek.skillhub.domain.software.SoftwareReleaseRepository;
 import com.iflytek.skillhub.domain.software.service.SoftwareReleaseService;
+import com.iflytek.skillhub.dto.software.SoftwareAppAdminSummaryResponse;
 import com.iflytek.skillhub.dto.software.SoftwareAppCreateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareAppUpdateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareCategoryCreateRequest;
@@ -26,6 +27,7 @@ import com.iflytek.skillhub.dto.software.SoftwareRecommendationResponse;
 import com.iflytek.skillhub.dto.software.SoftwareReleaseCreateRequest;
 import com.iflytek.skillhub.dto.software.SoftwareReleaseUpdateRequest;
 import com.iflytek.skillhub.observability.RequestIdAccessor;
+import com.iflytek.skillhub.repository.SoftwareCatalogQueryRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,7 @@ public class SoftwareAdminAppService {
     private final AuditLogService auditLogService;
     private final RequestIdAccessor requestIdAccessor;
     private final com.iflytek.skillhub.repository.SoftwareInspectionQueryRepository inspectionQueries;
+    private final SoftwareCatalogQueryRepository catalogQueries;
 
     public SoftwareAdminAppService(SoftwareApplicationService applicationService,
                                    SoftwareReleaseService releaseService,
@@ -59,7 +62,9 @@ public class SoftwareAdminAppService {
                                    SoftwareReleaseRepository releaseRepository,
                                    SoftwarePackageRevisionRepository packageRevisionRepository,
                                    AuditLogService auditLogService,
-                                   RequestIdAccessor requestIdAccessor, com.iflytek.skillhub.repository.SoftwareInspectionQueryRepository inspectionQueries) {
+                                   RequestIdAccessor requestIdAccessor,
+                                   com.iflytek.skillhub.repository.SoftwareInspectionQueryRepository inspectionQueries,
+                                   SoftwareCatalogQueryRepository catalogQueries) {
         this.applicationService = applicationService;
         this.releaseService = releaseService;
         this.packageService = packageService;
@@ -70,6 +75,7 @@ public class SoftwareAdminAppService {
         this.auditLogService = auditLogService;
         this.requestIdAccessor = requestIdAccessor;
         this.inspectionQueries = inspectionQueries;
+        this.catalogQueries = catalogQueries;
     }
 
     // ---- Applications -------------------------------------------------
@@ -92,6 +98,22 @@ public class SoftwareAdminAppService {
         recordAudit("software.app.update", "SOFTWARE_APP", app.getId(), actorId, auditContext,
                 jsonField("name", app.getName()));
         return app;
+    }
+
+    @Transactional
+    public void setGuestAccess(Long appId, boolean enabled, String actorId, AuditRequestContext auditContext) {
+        applicationService.setGuestAccess(appId, enabled, actorId);
+        recordAudit("software.app.guest_access.update", "SOFTWARE_APP", appId, actorId, auditContext,
+                jsonField("enabled", enabled));
+    }
+
+    @Transactional
+    public SoftwareAppAdminSummaryResponse setCliCommand(Long appId, String command, String actorId,
+                                                        AuditRequestContext auditContext) {
+        applicationService.setCliCommand(appId, command, actorId);
+        recordAudit("software.app.cli_command.update", "SOFTWARE_APP", appId, actorId, auditContext,
+                jsonField("cliCommand", command));
+        return catalogQueries.getAdminSummary(appId);
     }
 
     @Transactional
@@ -325,7 +347,7 @@ public class SoftwareAdminAppService {
 
     private String jsonField(String key, Object value) {
         try {
-            return AUDIT_MAPPER.writeValueAsString(java.util.Map.of(key, value));
+            return AUDIT_MAPPER.writeValueAsString(java.util.Collections.singletonMap(key, value));
         } catch (Exception ex) {
             return null;
         }

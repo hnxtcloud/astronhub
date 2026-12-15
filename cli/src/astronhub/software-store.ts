@@ -14,7 +14,8 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const receiptSchema = z.object({
   coordinate: z.string(), site: z.string(), version: z.string().min(1), packageId: z.number().int().positive(),
   sha256: digest, fingerprint: digest, installedAt: z.string(), native: nativeSchema.optional(),
-  uninstallHash: digest.optional(), installer: z.enum(['archive', 'portable', 'dmg', 'msi', 'nsis', 'inno', 'deb', 'rpm']).optional()
+  uninstallHash: digest.optional(), installer: z.enum(['archive', 'portable', 'dmg', 'msi', 'nsis', 'inno', 'deb', 'rpm']).optional(),
+  tool: z.object({ command: z.string(), bin: z.string() }).optional()
 })
 export type Receipt = z.infer<typeof receiptSchema>
 
@@ -134,10 +135,18 @@ export async function listSoftware(site: string) {
 
 type Locations = ReturnType<typeof locations>
 
-export async function activate(paths: Locations, stage: string, replacing: boolean) {
+export async function activate(paths: Locations, stage: string, replacing: boolean, publish?: () => Promise<void>) {
   const { directory, backup } = paths
   if (replacing) await rename(directory, backup)
-  try { await rename(stage, directory) } catch (error) {
+  try {
+    await rename(stage, directory)
+    if (publish) {
+      try { await publish() } catch (error) {
+        await rename(directory, stage)
+        throw error
+      }
+    }
+  } catch (error) {
     if (replacing) await rename(backup, directory)
     throw error
   }

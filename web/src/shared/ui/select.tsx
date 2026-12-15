@@ -5,9 +5,9 @@ import { getPortalContainer } from '@/shared/lib/portal-container'
 import { cn } from '@/shared/lib/utils'
 
 export const SELECT_TRIGGER_CLASS_NAME = cn(
-  'flex h-8 w-full items-center justify-between gap-2 rounded-sm border border-input bg-card px-3 py-1 text-sm text-foreground',
+  'flex h-[var(--xt-input-height)] w-full items-center justify-between gap-2 rounded-sm border border-input bg-card px-3 py-1 text-sm text-foreground',
   'ring-offset-background transition-[border-color,box-shadow,background-color] duration-150 ease-out',
-  'hover:border-primary focus-visible:outline-none focus-visible:border-ring focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring/30',
+  'hover:border-primary focus-visible:outline-none focus-visible:border-ring focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
   'disabled:cursor-not-allowed disabled:opacity-50',
   'data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1'
 )

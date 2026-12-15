@@ -60,6 +60,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
         type="button"
         variant="ghost"
         size="sm"
+        aria-label={currentLanguage.name}
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn('cursor-pointer gap-1.5 text-muted-foreground hover:text-foreground transition-colors', className)}

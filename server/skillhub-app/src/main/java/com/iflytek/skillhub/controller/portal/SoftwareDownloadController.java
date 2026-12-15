@@ -5,6 +5,7 @@ import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.dto.ApiResponse;
 import com.iflytek.skillhub.dto.ApiResponseFactory;
 import com.iflytek.skillhub.dto.software.SoftwareDownloadSessionResponse;
+import com.iflytek.skillhub.ratelimit.RateLimit;
 import com.iflytek.skillhub.service.SoftwareDownloadAppService;
 import com.iflytek.skillhub.service.SoftwareDownloadAppService.DownloadTarget;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,19 +20,16 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Site-authenticated download entry. Range, If-Range, HEAD, 200/206/416
- * semantics follow the transfer spec; bytes always stream through the storage
- * layer with a bounded buffer, never a whole-object array. Downloads remain
- * session-scoped: every request re-checks login and publication state.
+ * Session-based and guest software downloads with shared Range and HEAD
+ * handling. Each request rechecks the current distribution policy.
  */
 @RestController
 @RequestMapping("/api/v1/software")
 public class SoftwareDownloadController extends BaseApiController {
-
-    private static final int STREAM_BUFFER_BYTES = 8 * 1024 * 1024;
 
     private final SoftwareDownloadAppService downloadAppService;
 
@@ -70,8 +68,7 @@ public class SoftwareDownloadController extends BaseApiController {
                 description = "Session absent, expired or owned by another user, or application/package unavailable.",
                 content = @io.swagger.v3.oas.annotations.media.Content)
     })
-    @RequestMapping(value = "/downloads/{sessionId}", method = {org.springframework.web.bind.annotation.RequestMethod.GET,
-            org.springframework.web.bind.annotation.RequestMethod.HEAD})
+    @RequestMapping(value = "/downloads/{sessionId}", method = {RequestMethod.GET, RequestMethod.HEAD})
     @PreAuthorize("isAuthenticated()")
     public void download(@PathVariable String sessionId,
                          @RequestHeader(value = "Range", required = false) String rangeHeader,
@@ -80,8 +77,71 @@ public class SoftwareDownloadController extends BaseApiController {
                          HttpServletRequest request,
                          HttpServletResponse response) throws Exception {
         DownloadTarget target = downloadAppService.open(sessionId, principal.userId());
-        String etag = "\"" + target.revision().getSha256() + "\"";
+        serve(target, rangeHeader, ifRange, "HEAD".equalsIgnoreCase(request.getMethod()), response);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Download a package from a guest-enabled application",
+            description = "GET streams the published package; HEAD returns headers only. Both recheck guest access and publication and support Range and If-Range.",
+            responses = {
+                @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                        description = "Full object for GET, headers for HEAD.",
+                        content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/octet-stream",
+                                schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary"))),
+                @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "206",
+                        description = "Selected byte range.", content = @io.swagger.v3.oas.annotations.media.Content(
+                                mediaType = "application/octet-stream",
+                                schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary"))),
+                @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                        description = "Package unavailable.", content = @io.swagger.v3.oas.annotations.media.Content),
+                @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "416",
+                        description = "Unsatisfiable range.", content = @io.swagger.v3.oas.annotations.media.Content)
+            })
+    @RequestMapping(value = "/packages/{packageId}/download", method = {RequestMethod.GET, RequestMethod.HEAD})
+    @RateLimit(category = "download", authenticated = 120, anonymous = 30)
+    public void downloadGuestPackage(@PathVariable Long packageId,
+                                     @RequestHeader(value = "Range", required = false) String rangeHeader,
+                                     @RequestHeader(value = "If-Range", required = false) String ifRange,
+                                     @AuthenticationPrincipal PlatformPrincipal principal,
+                                     HttpServletRequest request,
+                                     HttpServletResponse response) throws Exception {
         boolean headOnly = "HEAD".equalsIgnoreCase(request.getMethod());
+        DownloadTarget target = downloadAppService.openGuestDownload(
+                packageId, principal == null ? null : principal.userId(), headOnly);
+        serve(target, rangeHeader, ifRange, headOnly, response);
+    }
+
+    private void serve(DownloadTarget target, String rangeHeader, String ifRange,
+                       boolean headOnly, HttpServletResponse response) throws Exception {
+        String etag = "\"" + target.revision().getSha256() + "\"";
+        // A stale validator makes Range irrelevant, including an unsatisfiable range.
+        String requestedRange = ifRange != null && !ifRange.isBlank() && !ifRange.trim().equals(etag)
+                ? null : rangeHeader;
+        SoftwareRangeParser.RangeResult range = SoftwareRangeParser.parse(requestedRange, target.byteSize());
+        if (range instanceof SoftwareRangeParser.RangeResult.Unsatisfiable) {
+            writeDownloadHeaders(target, etag, response);
+            response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+            response.setHeader("Content-Range", "bytes */" + target.byteSize());
+            return;
+        }
+        SoftwareRangeParser.RangeResult.Single single = range instanceof SoftwareRangeParser.RangeResult.Single partial
+                ? partial : null;
+        long start = single == null ? 0 : single.start();
+        long length = single == null ? target.byteSize() : single.end() - start + 1;
+        if (headOnly) {
+            writeResponseHeaders(target, single, etag, length, response);
+            return;
+        }
+        // Admit the stream before setting attachment headers, in case access changed mid-request.
+        try (InputStream in = downloadAppService.openRange(target, start, length)) {
+            writeResponseHeaders(target, single, etag, length, response);
+            try (OutputStream out = response.getOutputStream()) {
+                in.transferTo(out);
+            }
+        }
+    }
+
+    private void writeDownloadHeaders(DownloadTarget target, String etag, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         response.setHeader("ETag", etag);
         response.setHeader("Accept-Ranges", "bytes");
         response.setContentType("application/octet-stream");
@@ -89,52 +149,17 @@ public class SoftwareDownloadController extends BaseApiController {
                 + java.net.URLEncoder.encode(target.revision().getFileName(), StandardCharsets.UTF_8)
                 .replace("+", "%20"));
 
-        // A stale validator makes Range irrelevant, including an unsatisfiable range.
-        boolean ifRangePresent = ifRange != null && !ifRange.isBlank();
-        boolean ifRangeMatches = ifRangePresent && ifRange.trim().equals(etag);
-        if (ifRangePresent && !ifRangeMatches) {
-            serveFullObject(target, response, headOnly);
-            return;
-        }
-        SoftwareRangeParser.RangeResult range = SoftwareRangeParser.parse(rangeHeader, target.byteSize());
-        if (range instanceof SoftwareRangeParser.RangeResult.Unsatisfiable) {
-            response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
-            response.setHeader("Content-Range", "bytes */" + target.byteSize());
-            return;
-        }
-        if (!(range instanceof SoftwareRangeParser.RangeResult.Single single)) {
-            serveFullObject(target, response, headOnly);
-            return;
-        }
-        serveRange(target, single, response, headOnly);
     }
 
-    private void serveFullObject(DownloadTarget target, HttpServletResponse response,
-                                 boolean headOnly) throws Exception {
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentLengthLong(target.byteSize());
-        if (headOnly) {
-            return;
-        }
-        try (InputStream in = downloadAppService.openRange(target, 0, target.byteSize());
-             OutputStream out = response.getOutputStream()) {
-            in.transferTo(out);
-        }
-    }
-
-    private void serveRange(DownloadTarget target, SoftwareRangeParser.RangeResult.Single single,
-                            HttpServletResponse response, boolean headOnly) throws Exception {
-        long length = single.end() - single.start() + 1;
-        response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
-        response.setHeader("Content-Range",
-                "bytes " + single.start() + "-" + single.end() + "/" + target.byteSize());
+    private void writeResponseHeaders(DownloadTarget target, SoftwareRangeParser.RangeResult.Single range,
+                                      String etag, long length, HttpServletResponse response) {
+        writeDownloadHeaders(target, etag, response);
         response.setContentLengthLong(length);
-        if (headOnly) {
-            return;
-        }
-        try (InputStream in = downloadAppService.openRange(target, single.start(), length);
-             OutputStream out = response.getOutputStream()) {
-            in.transferTo(out);
+        if (range == null) {
+            response.setStatus(HttpServletResponse.SC_OK);
+        } else {
+            response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
+            response.setHeader("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + target.byteSize());
         }
     }
 }

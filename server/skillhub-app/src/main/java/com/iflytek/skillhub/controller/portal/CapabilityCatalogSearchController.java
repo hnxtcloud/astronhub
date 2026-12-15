@@ -46,11 +46,11 @@ public class CapabilityCatalogSearchController extends BaseApiController {
             @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> namespaceRoles,
             @RequestAttribute(value = "platformRoles", required = false) Set<String> platformRoles,
             @AuthenticationPrincipal PlatformPrincipal principal, Authentication authentication) {
-        boolean softwareVisible = principal != null && (!"api_token".equals(principal.oauthProvider())
+        boolean includeSoftware = principal == null || !"api_token".equals(principal.oauthProvider())
                 || authentication != null && ApiTokenScopeService.authenticatedScopes(authentication)
-                        .contains(ApiTokenScopes.SOFTWARE_READ));
+                        .contains(ApiTokenScopes.SOFTWARE_READ);
         return ok("response.success.read",
                 catalogAppService.search(q, type, page, size, userId, namespaceRoles, platformRoles,
-                        softwareVisible));
+                        includeSoftware));
     }
 }

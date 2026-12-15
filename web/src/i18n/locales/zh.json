@@ -13,7 +13,29 @@
     "save": "保存",
     "help": "帮助"
   },
+  "density": {
+    "label": "界面密度",
+    "compact": "紧凑",
+    "standard": "标准",
+    "comfortable": "宽松"
+  },
   "market": {
+    "grid": "卡片视图",
+    "list": "列表视图",
+    "explore": "按场景探索",
+    "code": "代码审查",
+    "data": "数据分析",
+    "docs": "文档处理",
+    "noApps": "暂无已发布的应用",
+    "action": {
+      "SOFTWARE": "获取软件",
+      "SKILL": "安装指南",
+      "PLUGIN": "安装插件",
+      "MCP": "连接配置"
+    },
+    "view": "浏览方式",
+    "searchHint": "搜索应用",
+    "suites": "查看技能套件",
     "signInSoftware": "登录后查看内部软件",
     "title": "应用市场",
     "home": "市场首页",
@@ -31,7 +53,7 @@
     "format": "格式"
   },
   "catalog": {
-    "eyebrow": "星枢能力目录",
+    "eyebrow": "xthub 能力目录",
     "title": "应用目录",
     "description": "在统一应用市场查找软件、技能、插件和 MCP",
     "searchPlaceholder": "搜索软件、技能、插件或 MCP",
@@ -39,6 +61,7 @@
     "loading": "正在加载目录…",
     "error": "目录加载失败，请重试",
     "empty": "没有找到匹配的内容",
+    "copies": "复制 {{value}} 次",
     "types": {
       "all": "全部",
       "skill": "技能",
@@ -68,18 +91,23 @@
   "landing": {
     "hero": {
       "title": "团队的 Agent 能力目录",
-      "subtitle": "发现和使用团队的 Skill、插件、MCP 与软件。",
+      "subtitle": "发现团队共享的软件、技能、插件和 MCP 服务",
       "searchPlaceholder": "按名称、坐标或描述搜索",
       "exploreSkills": "浏览能力目录",
       "publishSkill": "进入控制台"
     },
+    "recommendations": {
+      "empty": "暂无可展示的技能。",
+      "error": "技能列表加载失败。",
+      "retry": "重试"
+    },
     "astronhubCli": {
-      "trigger": "下载 AstronHub CLI",
+      "trigger": "下载 xthub-cli",
       "instructions": "安装说明",
-      "title": "安装 AstronHub CLI",
+      "title": "安装 xthub-cli",
       "requirements": "需要 Node.js 22 或更高版本及 npm。",
       "installStep": "1. 在终端运行安装命令",
-      "configureStep": "2. 连接到当前 AstronHub 站点",
+      "configureStep": "2. 连接到当前 xthub 站点",
       "copyInstall": "复制安装命令",
       "copyConfigure": "复制站点配置命令",
       "download": "下载安装包（.tgz）",
@@ -172,13 +200,14 @@
     "ctaTitle": "准备好开始了吗？",
     "ctaDescription": "一条命令即可启动本地开发环境，体验完整的技能管理流程",
     "ctaButton": "立即体验",
-    "footerLicense": "© 2026 星枢。Apache License 2.0。",
+    "footerLicense": "© 2026 xthub。Apache License 2.0。",
     "footerDocs": "文档",
     "footerGithub": "GitHub",
     "footerCommunity": "社区",
     "quickStart": {
       "title": "快速开始",
       "subtitle": "Quick Start",
+      "setupOptions": "查看接入方式",
       "description": "选择你的使用方式，复制说明后继续完成接入",
       "tip": "💡 提示：访问技能详情页可获取带环境变量的一键复制安装命令",
       "discovery": "自动发现示例",
@@ -192,23 +221,23 @@
         "cli": "CLI"
       },
       "cli": {
-        "description": "安装 SkillHub CLI 到本地，后续可运行 skillhub install 安装技能",
+        "description": "安装 SkillHub CLI 后，可以搜索并安装本站的技能。",
         "command": "npm i -g @astron-team/skillhub"
       },
       "agent": {
-        "description": "发送提示词给你的 Agent，以设置星枢 Registry",
-        "command": "阅读 https://www.example.com/registry/skill.md，并按照说明完成星枢 Skills Registry 的配置",
-        "commandTemplate": "阅读 {{url}}，并按照说明完成星枢 Skills Registry 的配置"
+        "description": "发送提示词给你的 Agent，以设置 xthub Registry",
+        "command": "阅读 https://www.example.com/registry/skill.md，并按照说明完成 xthub Skills Registry 的配置",
+        "commandTemplate": "阅读 {{url}}，并按照说明完成 xthub Skills Registry 的配置"
       },
       "human": {
-        "description": "使用 SkillHub CLI 搜索和安装技能",
+        "description": "使用 xthub CLI 搜索和安装技能",
         "command": "npx @astron-team/skillhub@latest search <keyword> --registry https://www.example.com",
         "commandTemplate": "npx @astron-team/skillhub@latest search <keyword> --registry {{url}}"
       },
       "steps": {
         "configureEnv": {
           "title": "1. 配置环境变量",
-          "description": "设置 ClawHub CLI 连接到星枢"
+          "description": "设置 ClawHub CLI 连接到 xthub"
         },
         "installSkills": {
           "title": "2. 安装技能",
@@ -256,7 +285,7 @@
         "networkBoundary": "部署在企业环境中，自主管理 Registry 数据",
         "deployment": {
           "title": "自托管部署",
-          "description": "使用 Docker Compose 或仓库提供的 Kubernetes 清单部署 SkillHub，并选择本地或 S3 兼容对象存储。"
+          "description": "使用 Docker Compose 或仓库提供的 Kubernetes 清单部署 xthub，并选择本地或 S3 兼容对象存储。"
         },
         "security": {
           "title": "校验与审核",
@@ -281,7 +310,7 @@
       },
       "cta": {
         "title": "构建团队自己的技能 Registry",
-        "description": "查看源代码和部署文档，然后在自己的环境中运行 SkillHub。",
+        "description": "查看源代码和部署文档，然后在自己的环境中运行 xthub。",
         "deploy": "查看源码",
         "docs": "查看文档"
       },
@@ -310,10 +339,10 @@
           "registryTab": "Registry 配置",
           "discoveryTab": "隐式发现",
           "live": "Agent 实时",
-          "instruction": "阅读 {{url}}，并按照说明完成 SkillHub Skills Registry 的配置",
+          "instruction": "阅读 {{url}}，并按照说明完成 xthub Skills Registry 的配置",
           "instructionLead": "复制以下指令，发送给 Agent 即可完成配置",
           "instructionPrefix": "阅读",
-          "instructionSuffix": "，并按照说明完成 SkillHub Skills Registry 的配置。",
+          "instructionSuffix": "，并按照说明完成 xthub Skills Registry 的配置。",
           "copyInstruction": "复制指令",
           "copyErrorDescription": "请手动选择并复制这条 Registry 配置指令。",
           "steps": {
@@ -325,7 +354,7 @@
           "discovery": {
             "intentTitle": "识别任务意图",
             "intentDescription": "需要实时天气与出行建议",
-            "searchTitle": "检索 SkillHub Registry",
+            "searchTitle": "检索 xthub Registry",
             "searchDescription": "匹配 @global/weather · v1.3.0",
             "readTitle": "读取技能说明",
             "readDescription": "确认输入格式和调用方式"
@@ -374,12 +403,12 @@
     "quickStart": {
       "title": "快速开始",
       "subtitle": "Quick Start",
-      "description": "只需几个简单步骤，即可开始使用星枢",
+      "description": "只需几个简单步骤，即可开始使用 xthub",
       "tip": "💡 提示：访问技能详情页可获取带环境变量的一键复制安装命令",
       "steps": {
         "configureEnv": {
           "title": "1. 配置环境变量",
-          "description": "设置 ClawHub CLI 连接到星枢"
+          "description": "设置 ClawHub CLI 连接到 xthub"
         },
         "installSkills": {
           "title": "2. 安装技能",
@@ -425,7 +454,7 @@
     "clear": "清空搜索"
   },
   "login": {
-    "title": "登录星枢",
+    "title": "登录 xthub",
     "subtitle": "选择一个方式登录以继续",
     "eyebrow": "欢迎回来",
     "tabEnterprise": "组织登录",
@@ -436,7 +465,7 @@
     "enterpriseConfigHint": "企业登录入口由管理员开通。",
     "noEnterpriseMethods": "当前还没有可用的企业登录入口。你可以先使用个人账号登录，或联系管理员开通。",
     "personalTitle": "账号密码登录",
-    "personalHint": "使用星枢用户名和密码登录。",
+    "personalHint": "使用 xthub 用户名和密码登录。",
     "otherMethods": "或使用以下方式登录",
     "orgLoginHint": "适用于已配置企业单点登录的组织",
     "externalIdentityMethods": "外部身份源",
@@ -458,7 +487,7 @@
     "register": "立即注册",
     "oauthHint": "使用 OAuth 登录时，认证完成后会自动返回当前站点。",
     "enterpriseSsoTitle": "企业单点登录",
-    "enterpriseSsoHint": "当前部署已启用兼容接入层。若浏览器中已存在 {{name}} 会话，可直接尝试建立星枢登录态。",
+    "enterpriseSsoHint": "当前部署已启用兼容接入层。若浏览器中已存在 {{name}} 会话，可直接尝试建立 xthub 登录态。",
     "enterpriseSsoAutoHint": "当前部署已启用自动 {{name}} 探测。若未成功，你仍可继续使用现有登录方式。",
     "enterpriseSsoAction": "尝试 {{name}} 登录",
     "enterpriseSsoSubmitting": "正在尝试 {{name}} 登录...",
@@ -923,7 +952,7 @@
     "subtitle": "管理平台用户和权限",
     "searchLabel": "搜索用户",
     "searchPlaceholder": "搜索用户名或邮箱...",
-    "searchHint": "输入用户名或邮箱后，按回车或点击搜索。",
+    "searchHint": "搜索应用",
     "searchAction": "搜索",
     "clearSearch": "清空",
     "filterLabel": "状态筛选",
@@ -1197,7 +1226,7 @@
     "suiteMembershipMore": "已显示 {{shown}} 个，共 {{total}} 个所属套件；其余结果可通过分页接口读取。",
     "suiteMembershipUnavailable": "当前不可安装",
     "installMethodClawhub": "ClawHub CLI",
-    "installMethodSkillhub": "SkillHub CLI",
+    "installMethodSkillhub": "xthub CLI",
     "installCommandUnsafeVersion": "该版本号无法安全地生成跨平台命令，请联系发布者修正版本号。",
     "download": "下载",
     "labelsSectionTitle": "标签管理",
@@ -1376,7 +1405,7 @@
     "installForAgent": {
       "button": "安装到 Agent",
       "copied": "安装指令已复制",
-      "prompt": "请根据 {{guideUrl}} 接入 SkillHub，并从该 SkillHub 安装 {{skill}} 的 {{version}} 版本。"
+      "prompt": "请按 {{guideUrl}} 的说明接入 xthub，并从该仓库安装 {{skill}} 的 {{version}} 版本。"
     },
     "promotionSourceVersion": "选择团队已发布版本",
     "promotionStateLoading": "正在读取全局发布状态…",
@@ -1506,7 +1535,7 @@
     "addDialogDescription": "支持搜索平台用户，也支持直接输入 userId。添加后可立即参与该命名空间的协作。",
     "searchLabel": "搜索用户",
     "searchPlaceholder": "输入用户名、邮箱或 userId",
-    "searchHint": "至少输入 2 个字符后再搜索，搜索结果会自动带出 userId。",
+    "searchHint": "搜索应用",
     "searchAction": "搜索",
     "searchTooShort": "搜索关键词至少需要 2 个字符",
     "searchResultsTitle": "候选用户",
@@ -1664,13 +1693,13 @@
     "loginWith": "使用 {{name}} 登录"
   },
   "authShell": {
-    "eyebrow": "SkillHub",
+    "eyebrow": "xthub",
     "backHome": "返回首页",
     "heroTitle": "让团队的技能\n被发现、被沉淀、被复用",
     "heroSubtitle": "从一份 SKILL.md 开始，\n把经验转化为可共享的团队能力。",
     "heroFooter": "汇聚团队智慧，释放技能价值",
     "shortTagline": "让技能\n连接团队",
-    "capabilities": "SkillHub 的能力",
+    "capabilities": "xthub 的能力",
     "discoverTitle": "发现技能",
     "discoverDescription": "找到团队可复用的技能包与实践。",
     "shareTitle": "沉淀共享",
@@ -1790,7 +1819,7 @@
     "intro": "管理 CLI 依赖源、登录方式和外部账号的初始角色授权。",
     "dependencySources": {
       "title": "CLI 依赖源",
-      "help": "AstronHub CLI 可以读取这两个默认地址。清除某个地址时，将对应字段留空并保存。",
+      "help": "xthub-cli 可以读取这两个默认地址。清除某个地址时，将对应字段留空并保存。",
       "npmRegistry": "npm 私服地址",
       "mavenRepository": "Maven 仓库地址",
       "save": "保存依赖源"
@@ -1881,11 +1910,11 @@
     "community": "社区",
     "privacy": "隐私政策",
     "terms": "服务条款",
-    "copyright": "© 2026 星枢. 保留所有权利。"
+    "copyright": "© 2026 xthub. 保留所有权利。"
   },
   "publish": {
     "title": "发布技能",
-    "subtitle": "上传技能包到星枢",
+    "subtitle": "上传技能包到 xthub",
     "reviewNotice": {
       "title": "发布审核说明",
       "description": "技能包提交后需要经过管理员审核才能正式发布。"
@@ -2210,6 +2239,11 @@
     "allArchitectures": "全部架构"
   },
   "softwareAppDetail": {
+    "cliInstall": "命令行安装",
+    "copy": "复制命令",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请手动复制上方命令。",
+    "cliHint": "需要 xthub-cli 0.3.0 或更高版本。首次安装后重新打开终端，运行 {{command}}。",
     "backToCatalog": "返回目录",
     "notFound": "应用不存在",
     "noReleases": "暂无已发布版本",
@@ -2221,8 +2255,13 @@
     "recommendations": "管理员推荐"
   },
   "softwareAdmin": {
+    "cliCommand": "CLI 命令名",
+    "cliHint": "填写压缩包中的可执行文件名，省略 .exe。支持 ZIP、TAR.GZ 和 TAR.XZ。留空可关闭命令行安装。",
+    "cliInvalid": "用小写字母开头，只能包含小写字母、数字、连字符和下划线。请避开系统保留名和 xthub 命令。",
     "title": "软件管理",
     "createApp": "新建应用",
+    "guestAccess": "允许访客浏览和下载",
+    "guestAccessHint": "开启后，未登录的访客可在首页和市场找到已发布的应用，并下载已发布的安装包。",
     "createAppDescription": "在软件目录中登记一个应用。",
     "searchPlaceholder": "按名称或 slug 搜索…",
     "allStatuses": "全部状态",
@@ -2696,7 +2735,7 @@
       },
       "noMembers": "暂无成员进度。",
       "cancelConfirmTitle": "停止创建这个套件？",
-      "cancelConfirmDescription": "停止后，SkillHub 不再等待成员或创建套件草稿。已经创建的技能版本和已经提交的审核任务不会撤回，仍可在技能审核中继续处理。",
+      "cancelConfirmDescription": "停止后，xthub 不再等待成员或创建套件草稿。已经创建的技能版本和已经提交的审核任务不会撤回，仍可在技能审核中继续处理。",
       "cancelConfirmAction": "停止创建套件",
       "cancelledTitle": "套件创建已停止",
       "cancelledDescription": "任务记录会保留。已创建的技能版本和审核任务仍然存在，不会自动撤回或删除。",
@@ -3123,7 +3162,7 @@
     "componentIndependence": "仅关联已存在的固定版本。组件保持独立的权限与生命周期，无权访问或已失效的组件不会显示；关联不会创建、发布或安装组件。",
     "unlink": "解除关联",
     "governance": "插件目录治理",
-    "externalCopies": "隐藏、归档、收紧可见性或下架会停止 AstronHub 的访问，已通过 Git、npm 或下载分发的副本仍可能在外部保留。历史发布记录不会删除。",
+    "externalCopies": "隐藏、归档、收紧可见性或下架会停止 xthub 的访问，已通过 Git、npm 或下载分发的副本仍可能在外部保留。历史发布记录不会删除。",
     "reason": "治理原因",
     "changeVisibility": "修改可见性",
     "yank": "下架版本",

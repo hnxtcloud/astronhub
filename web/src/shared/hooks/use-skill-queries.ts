@@ -59,11 +59,16 @@ async function publishSkill(params: { namespace: string; file: File; visibility:
   })
 }
 
-export function useSearchSkills(params: SearchParams, enabled = true) {
+export function useSearchSkills(
+  params: SearchParams,
+  enabled = true,
+  meta?: { skipGlobalErrorHandler?: boolean },
+) {
   return useQuery({
     queryKey: ['skills', 'search', params],
     queryFn: () => searchSkills(params),
     enabled: enabled && params.starredOnly !== true,
+    meta,
     // Keep prior results while typing/debouncing so the grid is not swapped for
     // skeletons (unmount churn that races header portals under React 19).
     placeholderData: keepPreviousData,

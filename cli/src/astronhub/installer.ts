@@ -46,10 +46,10 @@ export async function nativeStatus(record: NativeRecord, command = runNative) {
 export async function preflightNative(next: NativePackage, previous?: NativeRecord, command = runNative) {
   if (previous) {
     if (!sameProduct(previous.native, next)) invalid('Cannot change the installed product identity')
-    if (await nativeStatus(previous, command) !== 'ok') invalid('Native installation changed outside AstronHub')
+    if (await nativeStatus(previous, command) !== 'ok') invalid('Native installation changed outside xthub')
     if (previous.native.id === next.id) return
   }
-  if (await probeNative(next, command)) invalid('This product is already installed outside AstronHub')
+  if (await probeNative(next, command)) invalid('This product is already installed outside xthub')
 }
 
 export async function verifyNative(next: NativePackage, previous?: NativePackage, command = runNative) {
@@ -61,8 +61,8 @@ export async function verifyNative(next: NativePackage, previous?: NativePackage
   return state.uninstallHash
 }
 
-export async function applyNative(next: NativePackage, file: string, previous?: NativePackage, command = runNative) {
-  const rebootRequired = await installNative(next, file, command)
+export async function applyNative(next: NativePackage, file: string, previous?: NativePackage, command = runNative, interactive = false) {
+  const rebootRequired = await installNative(next, file, command, interactive)
   return { rebootRequired, uninstallHash: await verifyNative(next, previous, command) }
 }
 

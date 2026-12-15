@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  useAuth: vi.fn(),
   useQuery: vi.fn(),
   search: vi.fn(),
 }))
@@ -8,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: unknown) => mocks.useQuery(options),
 }))
+
+vi.mock('@/features/auth/use-auth', () => ({ useAuth: mocks.useAuth }))
 
 vi.mock('@/api/client', () => ({
   catalogApi: {
@@ -20,7 +23,17 @@ import { useCapabilityCatalog } from './use-capability-catalog'
 describe('useCapabilityCatalog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.useAuth.mockReturnValue({ user: { userId: 'reader' }, isLoading: false })
     mocks.useQuery.mockImplementation((options: unknown) => options)
+  })
+
+  it('waits for authentication and isolates the guest cache', () => {
+    mocks.useAuth.mockReturnValue({ user: null, isLoading: true })
+    useCapabilityCatalog('ALL', '')
+    expect(mocks.useQuery).toHaveBeenCalledWith(expect.objectContaining({
+      enabled: false,
+      queryKey: ['capability-catalog', null, 'ALL', '', 0],
+    }))
   })
 
   it('keys and executes a typed catalog query', async () => {
@@ -33,7 +46,7 @@ describe('useCapabilityCatalog', () => {
       queryKey: unknown
       queryFn: () => Promise<typeof page>
     }
-    expect(options.queryKey).toEqual(['capability-catalog', 'PLUGIN', 'review', 0])
+    expect(options.queryKey).toEqual(['capability-catalog', 'reader', 'PLUGIN', 'review', 0])
     await expect(options.queryFn()).resolves.toEqual(page)
     expect(mocks.search).toHaveBeenCalledWith({
       type: 'PLUGIN',

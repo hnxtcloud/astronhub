@@ -2,17 +2,22 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, Link, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import './market.css'
-import { Menu, X, Layers } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/use-auth'
+import { BrandMark } from '@/shared/components/brand-mark'
 import { LanguageSwitcher } from '@/shared/components/language-switcher'
+import { WorkspaceDensity } from '@/shared/components/workspace-density'
 import { ThemeToggle } from '@/shared/components/theme-toggle'
 import { UserMenu } from '@/shared/components/user-menu'
 import { NotificationBell } from '@/features/notification/notification-bell'
 import { dismissOpenOverlays } from '@/shared/lib/dismiss-open-overlays'
 import { syncDocumentLanguage } from '@/shared/lib/document-language'
+import { cn } from '@/shared/lib/utils'
 import { DashboardSidebar, getSidebarGroups } from '@/pages/dashboard'
 import { getAppHeaderClassName } from './layout-header-style'
 import { AUTH_ENTRY_PATHS, SPLIT_AUTH_PATHS, getAppMainContentLayout, resolveAppMainContentPathname } from './layout-main-content'
+
+const marketPaths = ['/catalog', '/plugins', '/mcp-servers', '/software', '/space', '/skills', '/search', '/suites', '/suite']
 
 /**
  * Application shell shared by all routed pages.
@@ -36,6 +41,10 @@ export function Layout() {
   const mainContentLayout = getAppMainContentLayout(contentLayoutPathname)
   const isAuthEntryRoute = AUTH_ENTRY_PATHS.includes(contentLayoutPathname as typeof AUTH_ENTRY_PATHS[number])
   const isSplitAuthRoute = SPLIT_AUTH_PATHS.includes(contentLayoutPathname as typeof SPLIT_AUTH_PATHS[number])
+  const isXtPortal = contentLayoutPathname === '/' || marketPaths.some(path =>
+    contentLayoutPathname === path || contentLayoutPathname.startsWith(path + '/'),
+  )
+  const usesXtDesign = isXtPortal || isSplitAuthRoute
   const showSidebar = ['/dashboard', '/settings', '/admin'].some(
     path => contentLayoutPathname === path || contentLayoutPathname.startsWith(path + '/'),
   )
@@ -82,7 +91,7 @@ export function Layout() {
   const isActive = (to: string, exact?: boolean) => {
     if (exact) return pathname === to
     if (to === '/catalog') {
-      return ['/catalog', '/plugins', '/mcp-servers', '/software', '/space', '/skills', '/search', '/suites', '/suite'].some(
+      return marketPaths.some(
         (path) => pathname === path || pathname.startsWith(`${path}/`),
       )
     }
@@ -94,21 +103,25 @@ export function Layout() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col text-foreground" style={{ background: 'var(--bg-page, hsl(var(--background)))' }}>
+    <div className={cn('relative flex min-h-screen flex-col text-foreground', usesXtDesign && 'xt-design')}
+      style={{ background: usesXtDesign ? 'hsl(var(--background))' : 'var(--bg-page, hsl(var(--background)))' }}>
       {/* Header */}
       <header
-        className={isSplitAuthRoute ? 'absolute right-5 top-4 z-50 flex items-center sm:right-10' : getAppHeaderClassName(isHeaderElevated)}
+        className={isSplitAuthRoute
+          ? 'absolute right-5 top-4 z-50 flex items-center sm:right-10'
+          : cn(getAppHeaderClassName(isHeaderElevated), isXtPortal && 'xt-portal-header')}
         style={isSplitAuthRoute ? undefined : { borderColor: 'hsl(var(--border))' }}
       >
         {!isSplitAuthRoute ? (
-          <div className={`market-container flex items-center justify-between gap-4 lg:gap-12 ${showSidebar ? 'h-[60px]' : 'h-16'}`}>
+          <div className={cn(isXtPortal ? 'xt-content' : 'market-container',
+            'flex items-center justify-between gap-1 sm:gap-4 lg:gap-6 xl:gap-12', showSidebar ? 'h-[60px]' : 'h-16')}>
             <Link to="/" className="flex shrink-0 items-center gap-2">
-              <Layers aria-hidden className="h-7 w-7 text-[var(--xt-brand)]" strokeWidth={2.5}/>
-              <span className="text-lg font-semibold tracking-tight">星枢</span>
-              <span className="hidden text-xs font-medium text-muted-foreground sm:inline">AstronHub</span>
+              <BrandMark className="h-8 w-8" alt="" />
+              <span className={cn("text-[23px] font-bold tracking-tight", user && "max-sm:sr-only")}>xthub</span>
             </Link>
 
-            <nav className="hidden h-full flex-1 items-center gap-4 text-sm lg:flex xl:gap-6" style={{ color: 'hsl(var(--text-secondary))' }}>
+            <nav className={cn('hidden items-center text-sm', isXtPortal ? 'xt-portal-nav h-full flex-1 gap-2 lg:flex' :
+              'h-full flex-1 gap-4 lg:flex xl:gap-6')} style={{ color: 'hsl(var(--text-secondary))' }}>
               {navItems.map((item) => {
                 if (item.auth && !user) return null
                 const active = isActive(item.to, item.exact)
@@ -118,7 +131,8 @@ export function Layout() {
                     key={item.to}
                     to={item.to}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex h-full items-center border-b-2 px-1 hover:text-primary ${active ? 'border-[var(--xt-brand)] font-semibold text-primary' : 'border-transparent'}`}
+                    className={isXtPortal ? 'xt-line-tab' :
+                      `flex h-full items-center border-b-2 px-1 hover:text-primary ${active ? 'border-[var(--xt-brand)] font-semibold text-primary' : 'border-transparent'}`}
                   >
                     {item.label}
                   </Link>
@@ -126,26 +140,31 @@ export function Layout() {
               })}
             </nav>
 
-            <div className="flex items-center gap-1 text-sm sm:gap-4" style={{ color: 'hsl(var(--text-secondary))' }}>
-              {/* Hamburger — visible below md */}
+            <div className="flex items-center gap-0 text-sm sm:gap-3" style={{ color: 'hsl(var(--text-secondary))' }}>
+              {/* Compact navigation below lg */}
               <button
                 type="button"
-                className="lg:hidden inline-flex items-center justify-center rounded-md p-2 hover:bg-secondary/60 hover:text-foreground transition-colors"
+                className={cn('inline-flex items-center justify-center rounded-md p-2 transition-colors hover:bg-secondary/60 hover:text-foreground',
+                  'lg:hidden')}
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
                 aria-expanded={mobileMenuOpen}
                 aria-label={t(mobileMenuOpen ? 'layout.closeNavigation' : 'layout.openNavigation')}
               >
                 {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
+              {showSidebar && <WorkspaceDensity />}
               <ThemeToggle />
-              <LanguageSwitcher />
+              <LanguageSwitcher className={isXtPortal ? 'xt-button-text' : undefined} />
               {user && <NotificationBell />}
               {isLoading ? null : user ? (
                 <UserMenu user={user} />
               ) : (
                 <Link
                   to="/login"
-                  className="rounded-md px-2 py-1.5 transition-colors hover:bg-secondary/60 hover:text-foreground"
+                  className={cn(
+                    'inline-flex items-center px-2 transition-colors',
+                    isXtPortal ? 'rounded-lg border border-primary px-3 py-1 font-semibold text-primary hover:bg-secondary' : 'rounded-md py-1.5 hover:bg-secondary/60 hover:text-foreground',
+                  )}
                 >
                   {t('nav.login')}
                 </Link>
@@ -153,9 +172,9 @@ export function Layout() {
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-4 text-sm" style={{ color: 'hsl(var(--text-secondary))' }}>
+          <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <ThemeToggle />
-            <LanguageSwitcher />
+            <LanguageSwitcher className={usesXtDesign ? 'xt-button-text' : undefined} />
             {isLoading ? null : user ? (
               <UserMenu user={user} />
             ) : null}
@@ -165,7 +184,8 @@ export function Layout() {
 
       {/* Mobile nav dropdown */}
       {mobileMenuOpen && !isSplitAuthRoute ? (
-        <div className="lg:hidden sticky top-16 z-40 border-b bg-background/95 backdrop-blur" style={{ borderColor: 'hsl(var(--border))' }}>
+        <div className={cn('sticky top-16 z-40 border-b bg-background/95 backdrop-blur', 'lg:hidden')}
+          style={{ borderColor: 'hsl(var(--border))' }}>
           <nav className="flex flex-col px-4 py-3 gap-1">
             {navItems.map((item) => {
               if (item.auth && !user) return null
@@ -174,6 +194,7 @@ export function Layout() {
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={active ? 'page' : undefined}
                   className={`rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${
                     active ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60 hover:text-foreground'
                   }`}
@@ -217,7 +238,7 @@ export function Layout() {
       {/* Footer */}
       {!isAuthEntryRoute ? (
         <footer className="border-t bg-card">
-          <div className="market-container flex flex-wrap items-center gap-4 py-6 text-xs text-muted-foreground">
+          <div className={cn(isXtPortal ? 'xt-content' : 'market-container', 'flex flex-wrap items-center gap-4 py-6 text-sm text-muted-foreground')}>
             <span className="mr-auto">{t('footer.copyright')}</span>
             <Link to="/privacy">{t('footer.privacy')}</Link>
             <Link to="/terms">{t('footer.terms')}</Link>

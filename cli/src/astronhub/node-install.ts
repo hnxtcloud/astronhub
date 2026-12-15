@@ -69,8 +69,8 @@ export async function nodeInstall(packages: string[], options: NodeOptions, cwd 
   if (pm !== 'pnpm' && (options.filter || options.workspaceRoot)) throw new CliError('--filter and -w require pnpm', EXIT.usage)
   const override = options.registry || process.env.ASTRONHUB_NPM_REGISTRY || config.npmRegistry
   const registry = override ? registryUrl(override) : (await fetchDependencySources(resolveSkillRegistry(config))).npmRegistry
-  if (!registry) throw new CliError('AstronHub has no default npm registry configured', EXIT.usage, {
-    next: 'Ask an AstronHub administrator to set the npm registry, or pass --registry <npm URL>'
+  if (!registry) throw new CliError('xthub has no default npm registry configured', EXIT.usage, {
+    next: 'Ask an xthub administrator to set the npm registry, or pass --registry <npm URL>'
   })
   const args = [
     ...(options.filter ? ['--filter', options.filter] : []),

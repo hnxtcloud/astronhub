@@ -22,7 +22,9 @@ public interface SoftwareCatalogQueryRepository {
                                                          SoftwareTargetArch targetArch,
                                                          Pageable pageable);
 
-    SoftwareAppDetailResponse findPublishedAppDetail(String slug);
+    SoftwareAppDetailResponse findPublishedAppDetail(String slug, boolean authenticated);
+
+    SoftwareAppAdminSummaryResponse getAdminSummary(Long applicationId);
 
     /** Admin variant: includes draft and taken-down applications. */
     Page<SoftwareAppAdminSummaryResponse> searchAppsForAdmin(String keyword,

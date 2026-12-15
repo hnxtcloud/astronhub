@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="./skillhub-logo.svg" alt="SkillHub Logo" width="120" height="120" />
-  <h1>SkillHub</h1>
-  <p>企业级开源智能体技能注册中心 — 在组织内发布、发现和管理可复用的技能包</p>
+  <img src="./web/public/favicon.svg" alt="xthub" width="100" height="100" />
+  <h1>xthub</h1>
+  <p>面向组织的自托管应用市场，统一发现和获取软件、技能、插件与 MCP 服务。</p>
 </div>
 
 <div align="center">

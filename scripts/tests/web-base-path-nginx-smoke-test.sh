@@ -2,10 +2,8 @@
 set -eu
 
 # Real container smoke test: runs the actual nginx:alpine entrypoint with the
-# repo's nginx template + 20-base-path.sh, then verifies over HTTP that a
-# sub-path deployment serves real assets (not the SPA fallback) and redirects
-# the bare prefix. This catches routing regressions that a text-only check
-# cannot (e.g. assets falling through to index.html).
+# repo's nginx template and startup scripts, then verifies over HTTP that a
+# sub-path deployment serves real assets, runtime config, and the guide.
 
 if ! command -v docker >/dev/null 2>&1; then
   printf '%s\n' 'web-base-path-nginx-smoke-test skipped (docker unavailable)'
@@ -28,12 +26,17 @@ published_port() {
 }
 
 html="$tmp/html"
-mkdir -p "$html/assets" "$html/registry/cli"
+mkdir -p "$html/assets" "$html/registry/cli/xthub-cli"
 printf '%s\n' 'INDEX_HTML_MARKER' >"$html/index.html"
 printf '%s\n' 'APP_JS_MARKER' >"$html/assets/app.js"
-printf '%s\n' 'CLI_ARCHIVE_MARKER' >"$html/registry/cli/astronhub-cli-test.tgz"
-cp "$ROOT_DIR/web/src/docs/skill.md.template" "$html/registry/skill.md.template"
-cp "$ROOT_DIR/web/runtime-config.js.template" "$html/runtime-config.js.template"
+printf '%s\n' 'CLI_ARCHIVE_MARKER' >"$html/registry/cli/xthub-cli-test.tgz"
+printf '%s\n' '{"version":"1.2.3"}' >"$html/registry/cli/xthub-cli/latest.json"
+
+# Model the runtime image with a replacement static tree containing only assets.
+templates="$tmp/templates"
+mkdir -p "$templates"
+cp "$ROOT_DIR/web/src/docs/skill.md.template" "$templates/skill.md.template"
+cp "$ROOT_DIR/web/runtime-config.js.template" "$templates/runtime-config.js.template"
 
 # The image build chmods the entrypoint scripts; here we mount a copy and make it
 # executable, since the nginx entrypoint silently ignores non-executable *.sh.
@@ -51,6 +54,7 @@ if ! docker run -d --name "$name" \
     -e SKILLHUB_WEB_BASE_PATH=/skillhub/ \
     -e SKILLHUB_PUBLIC_BASE_URL=https://skill.example.com/skillhub \
     -v "$html:/usr/share/nginx/html" \
+    -v "$templates:/etc/skillhub:ro" \
     -v "$ROOT_DIR/web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro" \
     -v "$entrypoint_d/20-base-path.sh:/docker-entrypoint.d/20-base-path.sh:ro" \
     -v "$entrypoint_d/30-runtime-config.sh:/docker-entrypoint.d/30-runtime-config.sh:ro" \
@@ -84,11 +88,20 @@ if [ "$asset" != 'APP_JS_MARKER' ]; then
   exit 1
 fi
 
-archive_url="$base/skillhub/registry/cli/astronhub-cli-test.tgz"
+runtime_config=$(curl -fsS "$base/skillhub/runtime-config.js")
+printf '%s\n' "$runtime_config" | grep -F 'appBaseUrl: "https://skill.example.com/skillhub"' >/dev/null
+
+archive_url="$base/skillhub/registry/cli/xthub-cli-test.tgz"
 test "$(curl -fsS "$archive_url")" = 'CLI_ARCHIVE_MARKER'
 curl -fsSI "$archive_url" | tr -d '\r' | grep -Fxi 'Content-Type: application/gzip' >/dev/null
 curl -fsSI "$archive_url" | tr -d '\r' | grep -Fxi 'Content-Disposition: attachment' >/dev/null
 test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/skillhub/registry/cli/missing.tgz")" = '404'
+
+metadata_url="$base/skillhub/registry/cli/xthub-cli/latest.json"
+test "$(curl -fsS "$metadata_url")" = '{"version":"1.2.3"}'
+metadata_headers=$(curl -fsSI "$metadata_url" | tr -d '\r')
+printf '%s\n' "$metadata_headers" | grep -Fxi 'Content-Type: application/json' >/dev/null
+printf '%s\n' "$metadata_headers" | grep -Fxi 'Cache-Control: no-store' >/dev/null
 
 # App route under the sub-path falls back to index.html (SPA).
 index=$(curl -fsS "$base/skillhub/dashboard")
@@ -158,10 +171,8 @@ docker rm -f "$name" >/dev/null 2>&1 || true
 # With no explicit public URL, the guide must derive the registry from the
 # sanitized request scheme, Host (including port), and deployment base path.
 default_html="$tmp/default-html"
-mkdir -p "$default_html/assets" "$default_html/registry"
+mkdir -p "$default_html/registry"
 printf '%s\n' 'INDEX_HTML_MARKER' >"$default_html/index.html"
-cp "$ROOT_DIR/web/src/docs/skill.md.template" "$default_html/registry/skill.md.template"
-cp "$ROOT_DIR/web/runtime-config.js.template" "$default_html/runtime-config.js.template"
 name_default="$name-default"
 docker run -d --name "$name_default" \
   -p 127.0.0.1::80 \
@@ -170,6 +181,7 @@ docker run -d --name "$name_default" \
   -e SKILLHUB_TRUST_FORWARDED_PROTO=false \
   -e SKILLHUB_WEB_BASE_PATH=/skillhub/ \
   -v "$default_html:/usr/share/nginx/html" \
+  -v "$templates:/etc/skillhub:ro" \
   -v "$ROOT_DIR/web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro" \
   -v "$entrypoint_d/20-base-path.sh:/docker-entrypoint.d/20-base-path.sh:ro" \
   -v "$entrypoint_d/30-runtime-config.sh:/docker-entrypoint.d/30-runtime-config.sh:ro" \
@@ -211,10 +223,8 @@ docker rm -f "$name_default" >/dev/null 2>&1 || true
 # A trusted proxy may supply one exact canonical scheme. Comma-separated or
 # otherwise malformed values retain the direct request scheme.
 trusted_html="$tmp/trusted-html"
-mkdir -p "$trusted_html/assets" "$trusted_html/registry"
+mkdir -p "$trusted_html/registry"
 printf '%s\n' 'INDEX_HTML_MARKER' >"$trusted_html/index.html"
-cp "$ROOT_DIR/web/src/docs/skill.md.template" "$trusted_html/registry/skill.md.template"
-cp "$ROOT_DIR/web/runtime-config.js.template" "$trusted_html/runtime-config.js.template"
 name_trusted="$name-trusted"
 docker run -d --name "$name_trusted" \
   -p 127.0.0.1::80 \
@@ -223,6 +233,7 @@ docker run -d --name "$name_trusted" \
   -e SKILLHUB_TRUST_FORWARDED_PROTO=true \
   -e SKILLHUB_WEB_BASE_PATH=/skillhub/ \
   -v "$trusted_html:/usr/share/nginx/html" \
+  -v "$templates:/etc/skillhub:ro" \
   -v "$ROOT_DIR/web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro" \
   -v "$entrypoint_d/20-base-path.sh:/docker-entrypoint.d/20-base-path.sh:ro" \
   -v "$entrypoint_d/30-runtime-config.sh:/docker-entrypoint.d/30-runtime-config.sh:ro" \

@@ -13,8 +13,11 @@ import com.iflytek.skillhub.domain.plugin.PluginDistributionRepository;
 import com.iflytek.skillhub.domain.plugin.PluginProject;
 import com.iflytek.skillhub.domain.plugin.PluginRelease;
 import com.iflytek.skillhub.domain.software.SoftwareApplication;
+import com.iflytek.skillhub.domain.software.SoftwareTargetArch;
+import com.iflytek.skillhub.domain.software.SoftwareTargetOs;
 import com.iflytek.skillhub.dto.PageResponse;
 import com.iflytek.skillhub.dto.catalog.CapabilityCatalogItem;
+import com.iflytek.skillhub.dto.catalog.CapabilityCatalogItem.SoftwarePlatformVersion;
 import com.iflytek.skillhub.dto.catalog.CapabilityType;
 import com.iflytek.skillhub.dto.catalog.McpConnectionProfilesResponse;
 import com.iflytek.skillhub.dto.catalog.McpConnectionProfilesResponse.McpConnectionProfileResponse;
@@ -210,20 +213,56 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
 
     @Override
     public PageResponse<CapabilityCatalogItem> findSoftware(String keyword, int page, int size, String userId) {
-        // The software portal is session-only; unified anonymous search must preserve this boundary.
-        if (userId == null || userId.isBlank()) return new PageResponse<>(List.of(), 0, page, size);
         String query = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
         String from = " from SoftwareApplication a where a.status = com.iflytek.skillhub.domain.software.SoftwareApplicationStatus.PUBLISHED"
+                + (userId == null || userId.isBlank() ? " and a.guestAccessEnabled = true" : "")
                 + " and (:keyword = '' or lower(a.name) like :pattern or lower(a.slug) like :pattern or lower(coalesce(a.description, '')) like :pattern)";
         var rows = entityManager.createQuery("select a" + from + " order by a.updatedAt desc, a.id desc", SoftwareApplication.class)
                 .setParameter("keyword", query).setParameter("pattern", "%" + query + "%")
                 .setFirstResult(page * size).setMaxResults(size).getResultList();
         long total = entityManager.createQuery("select count(a)" + from, Long.class)
                 .setParameter("keyword", query).setParameter("pattern", "%" + query + "%").getSingleResult();
-        var items = rows.stream().map(app -> new CapabilityCatalogItem(CapabilityType.SOFTWARE, app.getId(),
-                "software:" + app.getSlug(), null, app.getSlug(), app.getName(), app.getDescription(),
-                "AUTHENTICATED", app.getStatus().name(), null, List.of(), app.getDownloadCount(), app.getUpdatedAt())).toList();
+        var versionsByApp = findSoftwarePlatformVersions(rows.stream().map(SoftwareApplication::getId).toList());
+        var items = rows.stream().map(app -> {
+            var versions = versionsByApp.getOrDefault(app.getId(), List.of());
+            String latestVersion = versions.isEmpty() ? null : versions.getFirst().version();
+            return new CapabilityCatalogItem(CapabilityType.SOFTWARE, app.getId(),
+                    "software:" + app.getSlug(), null, app.getSlug(), app.getName(), app.getDescription(),
+                    app.isGuestAccessEnabled() ? "PUBLIC" : "AUTHENTICATED",
+                    app.getStatus().name(), latestVersion, List.of(), app.getDownloadCount(),
+                    app.getUpdatedAt(), versions);
+        }).toList();
         return new PageResponse<>(items, total, page, size);
+    }
+
+    private Map<Long, List<SoftwarePlatformVersion>> findSoftwarePlatformVersions(List<Long> applicationIds) {
+        if (applicationIds.isEmpty()) {
+            return Map.of();
+        }
+
+        // Match the software detail's release ID order. Display versions are arbitrary text.
+        return entityManager.createQuery("""
+                select target.applicationId, target.targetOs, target.targetArch, target.targetDistro, r.displayVersion
+                from (
+                    select p.applicationId as applicationId, p.targetOs as targetOs, p.targetArch as targetArch,
+                           p.targetDistro as targetDistro, max(p.releaseId) as releaseId
+                    from SoftwarePackageRevision p
+                    where p.applicationId in :applicationIds
+                      and p.status = com.iflytek.skillhub.domain.software.SoftwarePackageStatus.PUBLISHED
+                    group by p.applicationId, p.targetOs, p.targetArch, p.targetDistro
+                ) target
+                join SoftwareRelease r on r.id = target.releaseId and r.applicationId = target.applicationId
+                order by r.id desc, target.targetOs, target.targetArch, target.targetDistro
+                """, SoftwarePlatformRow.class)
+                .setParameter("applicationIds", applicationIds)
+                .getResultList().stream()
+                .collect(Collectors.groupingBy(SoftwarePlatformRow::applicationId,
+                        Collectors.mapping(row -> new SoftwarePlatformVersion(
+                                row.targetOs(), row.targetArch(), row.targetDistro(), row.version()), Collectors.toList())));
+    }
+
+    private record SoftwarePlatformRow(Long applicationId, SoftwareTargetOs targetOs, SoftwareTargetArch targetArch,
+                                       String targetDistro, String version) {
     }
 
     @Override
@@ -244,7 +283,8 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 keyword, 0, candidateSize, userId, namespaceRoles, platformRoles);
         PageResponse<CapabilityCatalogItem> mcpServers = findMcpServers(
                 keyword, 0, candidateSize, userId, namespaceRoles, platformRoles);
-        PageResponse<CapabilityCatalogItem> software = findSoftware(keyword, 0, candidateSize, includeSoftware ? userId : null);
+        PageResponse<CapabilityCatalogItem> software = includeSoftware ? findSoftware(keyword, 0, candidateSize, userId)
+                : new PageResponse<>(List.of(), 0, 0, candidateSize);
 
         List<CapabilityCatalogItem> merged = new ArrayList<>();
         merged.addAll(skills.items());
@@ -291,7 +331,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 CapabilityType.PLUGIN, project.getId(), "plugin:@" + namespace.getSlug() + "/" + project.getSlug(),
                 namespace.getSlug(), project.getSlug(), project.getDisplayName(), project.getSummary(),
                 project.getVisibility().name(), project.getStatus().name(),
-                release.getVersion(), runtimes, project.getDownloadCount(), project.getUpdatedAt());
+                release.getVersion(), runtimes, project.getDownloadCount(), project.getUpdatedAt(), List.of());
     }
 
     private CapabilityCatalogItem toMcp(McpServerEntry entry, Namespace namespace, McpEntryRevision revision) {
@@ -302,6 +342,6 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 namespace.getSlug(), entry.getSlug(), entry.getDisplayName(), entry.getSummary(),
                 entry.getVisibility().name(), entry.getStatus().name(),
                 Integer.toString(revision.getRevisionNumber()),
-                transports, entry.getProfileCopyCount(), entry.getUpdatedAt());
+                transports, entry.getProfileCopyCount(), entry.getUpdatedAt(), List.of());
     }
 }

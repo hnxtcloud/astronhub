@@ -42,6 +42,8 @@ import {
   usePackageMetadataPreview,
   useConfirmPackageMetadata,
   useSetSoftwareAppStatus,
+  useSetSoftwareGuestAccess,
+  useSetSoftwareCliCommand,
   useSoftwareCategories,
   useSoftwareReleases,
 } from '@/features/software/use-software-queries'
@@ -54,7 +56,7 @@ import { withBasePath } from '@/shared/lib/base-path'
 const ALL_STATUS = '__all__'
 
 
-const TARGET_OSES = ['WINDOWS', 'LINUX']
+const TARGET_OSES = ['WINDOWS', 'LINUX', 'MACOS']
 const TARGET_ARCHES = ['X86_64', 'ARM64', 'X86', 'NOARCH']
 
 /**
@@ -81,9 +83,11 @@ export function AdminSoftwarePage() {
   const categories = useSoftwareCategories()
   const createApp = useCreateSoftwareApp()
   const setAppStatus = useSetSoftwareAppStatus()
+  const setGuestAccess = useSetSoftwareGuestAccess()
 
   const apps = data?.items ?? []
-  const activeApp = selectedApp ?? apps.find(app => app.id === Number(initial.get('appId')))
+  const activeApp = apps.find(app => app.id === (selectedApp?.id ?? Number(initial.get('appId')))) ?? selectedApp
+  const changingActiveApp = activeApp != null && setGuestAccess.variables?.appId === activeApp.id
   const totalElements = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(totalElements / 20))
 
@@ -205,9 +209,31 @@ export function AdminSoftwarePage() {
         ) : null}
       </Card>
 
-      {activeApp ? (
-        <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name} formatDate={formatDate} />
-      ) : null}
+      {activeApp && (
+        <>
+          <Card className="space-y-2 p-4">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" className="accent-primary"
+                checked={changingActiveApp && setGuestAccess.isPending
+                  ? setGuestAccess.variables.enabled : activeApp.guestAccessEnabled}
+                disabled={setGuestAccess.isPending}
+                aria-describedby="software-guest-access-hint"
+                onChange={event => setGuestAccess.mutate({ appId: activeApp.id, enabled: event.currentTarget.checked }, {
+                  onSuccess: data => setSelectedApp(app => app?.id === activeApp.id
+                    ? { ...app, guestAccessEnabled: data.enabled } : app),
+                })} />
+              {t('softwareAdmin.guestAccess')}
+            </label>
+            <p id="software-guest-access-hint" className="text-sm text-muted-foreground">{t('softwareAdmin.guestAccessHint')}</p>
+            {changingActiveApp && setGuestAccess.error && (
+              <p role="alert" className="text-sm text-destructive">{setGuestAccess.error.message}</p>
+            )}
+            <CliCommandSetting key={activeApp.id} app={activeApp}
+              onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
+          </Card>
+          <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name} formatDate={formatDate} />
+        </>
+      )}
 
       <CreateAppDialog
         open={createAppOpen}
@@ -221,6 +247,31 @@ export function AdminSoftwarePage() {
 
     </div>
   )
+}
+
+function CliCommandSetting({ app, onSaved }: { app: SoftwareAppAdminSummary; onSaved: (app: SoftwareAppAdminSummary) => void }) {
+  const { t } = useTranslation()
+  const save = useSetSoftwareCliCommand()
+  const [draft, setDraft] = useState<string>()
+  const value = draft ?? app.cliCommand ?? ''
+  const invalid = !!value && (!/^[a-z][a-z0-9_-]{0,63}$/.test(value)
+    || /^(con|prn|aux|nul|com\d|lpt\d|xthub|xthub-cli|astronhub)$/.test(value))
+  return <div className="space-y-2 border-t pt-3">
+    <Label htmlFor="software-cli-command">{t('softwareAdmin.cliCommand')}</Label>
+    <div className="flex items-center gap-2">
+      <Input id="software-cli-command" value={value} disabled={save.isPending} placeholder="rtk"
+        maxLength={64} className="max-w-xs font-mono" aria-invalid={invalid}
+        aria-describedby="software-cli-hint" onChange={event => setDraft(event.target.value)} />
+      <Button variant="outline" disabled={invalid || value === (app.cliCommand ?? '') || save.isPending}
+        onClick={() => save.mutate({ appId: app.id, cliCommand: value || null }, {
+          onSuccess: updated => { setDraft(undefined); onSaved(updated) },
+        })}>{t('common.save')}</Button>
+    </div>
+    <p id="software-cli-hint" className="text-sm text-muted-foreground">{t('softwareAdmin.cliHint')}</p>
+    {(invalid || save.error) && <p role="alert" className="text-sm text-destructive">
+      {invalid ? t('softwareAdmin.cliInvalid') : save.error?.message}
+    </p>}
+  </div>
 }
 
 function CreateAppDialog(props: {

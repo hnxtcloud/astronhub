@@ -1,0 +1,167 @@
+/* XT-Design 2.1 · xthub application shell and component adapters. */
+.xt-design {
+  --xt-content-max: 1440px;
+  --xt-side-padding: clamp(16px, 4vw, 64px);
+  --xt-gutter: var(--xt-grid-gap);
+  --xt-tint: var(--xt-color-bg-hover);
+  --xt-selected: var(--xt-color-bg-selected);
+  --xt-placeholder: var(--xt-color-text-placeholder);
+  --xt-error-surface: var(--xt-color-error-bg);
+  --xt-rating: var(--xt-color-warning);
+  color: hsl(var(--foreground));
+  font-family: var(--xt-font);
+  font-size: var(--xt-body-size);
+  line-height: var(--xt-body-line);
+}
+
+.xt-design h1,
+.xt-design h2,
+.xt-design h3,
+.xt-design h4 {
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.xt-design .text-xs { line-height: 20px; }
+.xt-design .text-sm { line-height: 22px; }
+.xt-design .text-base { line-height: 24px; }
+.xt-display-title { font-size: 36px; line-height: 44px; }
+.xt-page-title { font-size: 20px; line-height: 28px; }
+.xt-section-title { font-size: 16px; line-height: 24px; }
+
+.xt-content {
+  width: calc(100% - var(--xt-side-padding) * 2);
+  max-width: var(--xt-content-max);
+  margin-inline: auto;
+}
+
+.xt-module {
+  min-width: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--xt-radius-m);
+  background-color: hsl(var(--card));
+}
+
+.xt-tinted-surface { background-color: hsl(var(--xt-tint)); }
+
+.xt-button-primary,
+.xt-button-outline,
+.xt-button-text {
+  min-height: var(--xt-control-height);
+  border-radius: var(--xt-radius-s);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.xt-button-lg { --xt-control-height: 40px; }
+.xt-button-primary {
+  border: 1px solid transparent;
+  background-color: hsl(var(--xt-button-primary-bg));
+  color: hsl(var(--xt-button-primary-text));
+}
+.xt-button-primary:hover:not(:disabled) {
+  background-color: hsl(var(--xt-button-primary-hover));
+  box-shadow: var(--xt-shadow-s);
+}
+.xt-button-primary:active:not(:disabled) {
+  background-color: hsl(var(--xt-button-primary-active));
+  box-shadow: none;
+}
+.xt-button-outline {
+  border: 1px solid hsl(var(--input));
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.xt-button-outline:hover:not(:disabled),
+.xt-button-text:hover:not(:disabled) {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--xt-tint));
+  color: hsl(var(--primary));
+}
+.xt-button-text { background-color: transparent; color: hsl(var(--primary)); }
+.xt-button-primary:focus-visible,
+.xt-button-outline:focus-visible,
+.xt-button-text:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.xt-input {
+  min-width: 0;
+  min-height: var(--xt-control-height);
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--xt-radius-xs);
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.xt-input input { min-width: 0; }
+.xt-input::placeholder,
+.xt-input input::placeholder { color: hsl(var(--xt-placeholder)); }
+.xt-input:focus-visible,
+.xt-input:focus-within {
+  border-color: hsl(var(--ring));
+  outline: var(--xt-focus-width) solid hsl(var(--ring));
+  outline-offset: var(--xt-focus-offset);
+  box-shadow: var(--xt-shadow-s);
+}
+.xt-input[aria-invalid='true'] {
+  border-color: hsl(var(--destructive));
+  outline-color: hsl(var(--destructive));
+}
+
+.xt-line-tab {
+  display: inline-flex;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 16px;
+  border-bottom: 2px solid transparent;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.xt-line-tab:hover {
+  background-color: hsl(var(--xt-tint));
+  color: hsl(var(--primary));
+}
+.xt-line-tab[aria-current='page'],
+.xt-line-tab[aria-selected='true'],
+.xt-tab-input:checked + .xt-line-tab {
+  border-bottom-color: hsl(var(--xt-button-primary-bg));
+  color: hsl(var(--primary));
+  font-weight: 600;
+}
+.xt-line-tab:focus-visible,
+.xt-tab-input:focus-visible + .xt-line-tab {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+.xt-status-error {
+  border-radius: var(--xt-radius-s);
+  background-color: hsl(var(--xt-error-surface));
+  color: hsl(var(--destructive));
+}
+.xt-rating { color: hsl(var(--xt-rating)); }
+.xt-pagination button { height: 32px; border-radius: var(--xt-radius-s); }
+.xt-pagination [aria-current='page'] {
+  background-color: hsl(var(--xt-selected));
+  color: hsl(var(--primary));
+  box-shadow: none;
+}
+.xt-dialog {
+  border-radius: var(--xt-radius-l);
+  box-shadow: var(--xt-shadow-l);
+}
+.xt-dialog [role='heading'] { font-size: 16px; line-height: 24px; }
+
+@media (min-width: 1024px) {
+  .xt-desktop-grid {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    column-gap: var(--xt-gutter);
+  }
+}

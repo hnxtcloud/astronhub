@@ -4,68 +4,49 @@
 
 @layer base {
   :root {
-    /* XT-Design 2.0. Keep channels for Tailwind opacity modifiers and portal content. */
-    --xt-brand: #0aa798;
+    /* XT-Design 2.1. Keep channels for Tailwind opacity modifiers and portal content. */
+    --xt-brand: hsl(var(--xt-color-brand));
     --xt-font: 'Alibaba PuHuiTi', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-    --background: 60 8% 97.5%;
-    --foreground: 150 2% 23%;
-    --card: 0 0% 100%;
+    --background: var(--xt-color-bg-page);
+    --foreground: var(--xt-color-text-primary);
+    --card: var(--xt-color-bg-container);
     --card-foreground: var(--foreground);
-    --popover: var(--card);
+    --popover: var(--xt-color-bg-raised);
     --popover-foreground: var(--foreground);
     /* P8 retains white button text contrast. P6 remains the brand indicator. */
-    --primary: 174 89% 21%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 175 48% 90%;
+    --primary: var(--xt-color-action);
+    --primary-foreground: var(--xt-color-on-action);
+    --secondary: var(--xt-color-bg-selected);
     --secondary-foreground: var(--primary);
-    --muted: 60 4% 94%;
-    --muted-foreground: 150 1% 36%;
+    --muted: var(--xt-color-bg-muted);
+    --muted-foreground: var(--xt-color-text-tertiary);
     --accent: var(--secondary);
     --accent-foreground: var(--primary);
-    --destructive: 348 79% 39%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 90 3% 89%;
-    --input: 120 1% 74%;
-    --ring: var(--primary);
+    --destructive: var(--xt-color-danger);
+    --destructive-foreground: var(--xt-color-on-danger);
+    --border: var(--xt-color-border-default);
+    --input: var(--xt-color-border-control);
+    --ring: var(--xt-color-focus);
     --radius: 0.5rem;
     --surface-glass: var(--background);
     --glow-primary: var(--primary);
     --glow-accent: var(--primary);
-    --success: 152 100% 26%;
-    --warning: 31 77% 36%;
+    --success: var(--xt-color-success);
+    --warning: var(--xt-color-warning);
     --brand-start: var(--xt-brand);
     --brand-end: hsl(var(--primary));
     --brand-gradient: hsl(var(--primary));
-    --text-secondary: 150 1% 32%;
+    --text-secondary: var(--xt-color-text-secondary);
     --text-muted: var(--muted-foreground);
-    --text-placeholder: var(--muted-foreground);
+    --text-placeholder: var(--xt-color-text-placeholder);
     --border-card: var(--border);
     --shadow-card: none;
     --shadow-card-hover: 0 4px 6px -1px rgb(16 24 39 / 0.03), 0 2px 4px -1px rgb(16 24 39 / 0.06);
     --shadow-btn-primary: var(--shadow-card-hover);
-    --market-wash: linear-gradient(108deg, #f3fbfa, #dbf5ef);
-    --market-edge: #c9ebe5;
   }
 
   .dark {
     color-scheme: dark;
-    --background: 180 4% 10%;
-    --card: 168 6% 14%;
-    --foreground: 60 8% 97.5%;
-    --muted-foreground: 90 3% 80%;
-    --text-secondary: 90 3% 89%;
-    --primary: 174 48% 64%;
-    --primary-foreground: 174 89% 7%;
-    --border: 168 6% 28%;
-    --input: 168 5% 44%;
-    --muted: 168 6% 22%;
-    --secondary: 174 40% 23%;
-    --destructive: 354 98% 81%;
-    --destructive-foreground: 349 77% 15%;
-    --success: 146 48% 68%;
-    --warning: 33 92% 70%;
-    --market-wash: linear-gradient(108deg, #142c29, #16433f);
-    --market-edge: #235651;
   }
 
   /* 暗色模式 card-hover */

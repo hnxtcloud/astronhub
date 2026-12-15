@@ -36,8 +36,7 @@ export function HomePage() {
       <div className="market-hero rounded-lg border p-6">
         <div className="max-w-3xl">
           <div className="mb-5 flex items-baseline gap-3">
-            <span className="text-xl font-semibold text-primary">星枢</span>
-            <span className="font-mono text-xs text-muted-foreground">AstronHub</span>
+            <span className="text-xl font-semibold text-primary">xthub</span>
           </div>
           <h1 className="text-2xl font-semibold text-foreground">
             {t('home.subtitle')}

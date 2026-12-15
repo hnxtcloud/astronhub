@@ -4,14 +4,14 @@
 
 ## 安全预检
 
-在装好依赖的构建机上进入 `cli`，执行 `bun run build:astronhub`。在 Windows x64 上使用 x64 Node.js 22 或更高版本，保留 `scripts` 和 `dist/astronhub-cli/bin` 的相对路径。在 `cli` 目录中运行以下命令。
+在装好依赖的构建机上进入 `cli`，执行 `bun run build:xthub`。在 Windows x64 上使用 x64 Node.js 22 或更高版本，保留 `scripts` 和 `dist/xthub-cli/bin` 的相对路径。在 `cli` 目录中运行以下命令。
 
 ```powershell
 node --check .\scripts\smoke-windows-native.mjs
 node .\scripts\smoke-windows-native.mjs --self-test
 ```
 
-自测使用模拟的产品记录校验既有安装、版本不符、重复卸载登记和 MSI 升级系列冲突。三种安装器都通过真实 CLI 预览并验证缺少确认时的拒绝行为。此模式禁用二进制下载，没有系统安装或卸载步骤。
+自测使用模拟的产品记录校验既有安装、版本不符、重复卸载登记和 MSI 升级系列冲突。三种安装器都通过真实 CLI 预览静默安装、交互安装和仅下载，验证缺少确认及交互选项冲突时的拒绝行为。此模式禁用二进制下载，没有系统安装或卸载步骤。
 
 ## 准备专用测试包
 

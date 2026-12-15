@@ -1,9 +1,9 @@
 {
-  "name": "astronhub-cli",
-  "version": "0.1.0",
-  "description": "Manage enterprise software, developer environments and AI resources through AstronHub",
+  "name": "xthub-cli",
+  "version": "0.3.0",
+  "description": "Manage enterprise software, developer environments and AI resources through xthub",
   "type": "module",
-  "bin": { "astronhub": "./bin/astronhub.mjs" },
+  "bin": { "xthub": "./bin/xthub.mjs", "xthub-cli": "./bin/xthub.mjs", "astronhub": "./bin/xthub.mjs" },
   "files": ["bin", "skills", "README.md", "LICENSE"],
   "license": "Apache-2.0",
   "engines": { "node": ">=22" }

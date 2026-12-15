@@ -1,49 +1,71 @@
-import { Code2, Plug, Sparkles } from 'lucide-react'
+import { Braces, BarChart3, Puzzle, Sparkles } from 'lucide-react'
 
-/** Decorative isometric app launcher. Local geometry keeps intranet pages self-contained. */
+/** A local vector illustration shared by discovery and sign-in, with no external assets. */
 export function MarketBanner() {
+  const satellites = [
+    { x: 109, y: 97, size: 64, angle: -12, icon: Braces, color: '#3980ed' },
+    { x: 433, y: 65, size: 55, angle: 12, icon: Puzzle, color: '#8563eb' },
+    { x: 465, y: 192, size: 56, angle: 9, icon: BarChart3, color: '#e78326' },
+    { x: 162, y: 206, size: 43, angle: -7, icon: Sparkles, color: '#08a994' },
+  ]
   return (
-    <svg aria-hidden="true" viewBox="0 0 520 192" className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[45%] md:block">
+    <svg aria-hidden="true" viewBox="0 0 560 260" className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[46%] md:block">
       <defs>
-        <linearGradient id="tile" x2="1" y2="1">
-          <stop stopColor="#54e2c5" /><stop offset=".62" stopColor="#0aa798" /><stop offset="1" stopColor="#007f7c" />
+        <linearGradient id="hub-glass" x1="0" x2=".8" y1="0" y2="1">
+          <stop stopColor="#fff" /><stop offset=".56" stopColor="#d5fff8"/><stop offset="1" stopColor="#8ae6d7"/>
         </linearGradient>
-        <linearGradient id="edge">
-          <stop stopColor="#68dcc7"/><stop offset=".5" stopColor="#079789"/><stop offset="1" stopColor="#036961"/>
+        <linearGradient id="hub-band">
+          <stop stopColor="#009889"/><stop offset=".08" stopColor="#5ce4cd"/>
+          <stop offset=".47" stopColor="#08beae"/><stop offset=".51" stopColor="#0e9b94"/>
+          <stop offset=".91" stopColor="#007572"/><stop offset="1" stopColor="#00bbb2"/>
         </linearGradient>
-        <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
-          <circle cx="8" cy="8" r="1" fill="#0AA798" opacity=".2"/>
+        <linearGradient id="hub-top" x2=".65" y2="1">
+          <stop stopColor="#69f5ce"/><stop offset=".55" stopColor="#0fc5aa"/><stop offset="1" stopColor="#00988f"/>
+        </linearGradient>
+        <linearGradient id="hub-shine" x2=".25" y2="1">
+          <stop stopColor="white" stopOpacity=".42"/><stop offset="1" stopColor="white" stopOpacity="0"/>
+        </linearGradient>
+        <pattern id="hub-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+          <circle cx="8" cy="8" r="1" fill="#189d9c" opacity=".25"/>
         </pattern>
-        <path id="plate" d="M-80 -8 Q-93 0 -80 8 L-14 45 Q0 53 14 45 L80 8 Q93 0 80 -8 L14 -45 Q0 -53 -14 -45Z"/>
-        <g id="chip">
-          <use href="#plate" fill="#99ded3" transform="translate(0 8)"/>
-          <use href="#plate" fill="white" stroke="#c7eee7" strokeWidth="2"/>
-        </g>
+        <radialGradient id="hub-fade">
+          <stop stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/>
+        </radialGradient>
+        <mask id="hub-mask"><rect width="560" height="260" fill="url(#hub-fade)"/></mask>
+        <filter id="hub-shadow" x="-70%" y="-70%" width="240%" height="260%">
+          <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#005759" floodOpacity=".19"/>
+        </filter>
+        <path id="hub-plate" d="M-96 -12Q-117 0 -96 12L-21 54Q0 65 21 54L96 12Q117 0 96 -12L21 -54Q0 -65 -21 -54Z"/>
+        <path id="hub-side" d="M-106.5 0V13Q-106.5 20 -96 26L-21 68Q0 79 21 68L96 26Q106.5 20 106.5 13V0Z"/>
       </defs>
-      <rect x="56" width="464" height="192" fill="url(#dots)"/>
-      <g stroke="#78cfc6" fill="none" strokeDasharray="4 4">
-        <path d="M25 182 142 114 282 33 422 114 533 50M28 22 147 90 289 173 521 39"/>
-        <path d="M140 0 432 169 538 108M126 202 441 20"/>
+      <rect width="560" height="260" fill="url(#hub-grid)" mask="url(#hub-mask)"/>
+      <g transform="rotate(-10 284 135)" fill="none" stroke="white">
+        <ellipse cx="284" cy="135" rx="240" ry="85" strokeWidth="1.5" opacity=".85"/>
+        <ellipse cx="284" cy="135" rx="210" ry="70" stroke="#0aa798" strokeDasharray="4 6" opacity=".55"/>
+        <circle cx="44" cy="135" r="5" fill="#46ccbe" strokeWidth="2"/>
+        <circle cx="508" cy="104" r="4" fill="#8d9aef" strokeWidth="2"/>
+        <circle cx="252" cy="219" r="4" fill="#06b5a4" strokeWidth="2"/>
       </g>
-      <g transform="translate(280 75)">
-        <use href="#plate" fill="#a2e9db" opacity=".38" transform="translate(0 50) scale(1.13)"/>
-        <use href="#plate" stroke="#86dacc" fill="#d1f7ee" transform="translate(0 39) scale(1.06)"/>
-        <use href="#plate" fill="#70cfc0" transform="translate(0 28)"/>
-        <use href="#plate" fill="white" transform="translate(0 22)"/>
-        <use href="#plate" fill="url(#edge)" transform="translate(0 11)"/>
-        <use href="#plate" fill="url(#tile)" stroke="#87eadb"/>
-        <g transform="scale(1 .58) rotate(45)" fill="white">
-          {[-37, 4].flatMap(x => [-37, 4].map(y => <rect key={x + ',' + y} x={x} y={y} width="33" height="33" rx="7"/>))}
+      <g transform="translate(285 94)" filter="url(#hub-shadow)">
+        {[58, 30, 0].map(offset => (
+          <g key={offset} transform={`translate(0 ${offset})`}>
+            <use href="#hub-side" fill="url(#hub-band)" opacity={offset ? .46 : 1}/>
+            <use href="#hub-plate" fill={offset ? 'url(#hub-glass)' : 'url(#hub-top)'} stroke="white" strokeWidth="1.5"/>
+            {offset > 0 && <use href="#hub-plate" transform="scale(.87)" fill="none" stroke="#5dcfca"/>}
+          </g>
+        ))}
+        <g transform="scale(1 .56) rotate(45)" fill="white">
+          {[-47, 5].flatMap(x => [-47, 5].map(y => <rect key={x + ',' + y} x={x} y={y} width="42" height="42" rx="10"/>))}
         </g>
       </g>
-      {[[142, 115], [420, 67], [174, 32]].map(([x,y], i) => {
-        const Icon = [Code2, Plug, Sparkles][i]
-        return <g key={x} transform={`translate(${x} ${y}) scale(${i === 2 ? .36 : .48})`}>
-          <use href="#chip" />
-          <Icon x="-31" y="-31" width={62} height={62} stroke="#08867A" transform="scale(1 .72) rotate(-24)"/>
+      {satellites.map(({ x, y, angle, size, icon: Icon, color }) => (
+        <g key={color} transform={`translate(${x} ${y}) rotate(${angle}) scale(${size / 64})`} filter="url(#hub-shadow)">
+          <rect x="-32" y="-29" width="64" height="64" rx="17" fill={color}/>
+          <rect x="-32" y="-32" width="64" height="64" rx="17" fill={color} stroke="white" strokeOpacity=".68"/>
+          <rect x="-32" y="-32" width="64" height="64" rx="17" fill="url(#hub-shine)"/>
+          <Icon x="-18" y="-18" width="36" height="36" color="white" strokeWidth="2.1"/>
         </g>
-      })}
-      <path stroke="#0aa798" strokeWidth="2" d="M84 75h10m-5 -5v10M379 140h12m-6 -6v12M350 23h8m-4 -4v8"/>
+      ))}
     </svg>
   )
 }

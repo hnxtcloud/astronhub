@@ -213,9 +213,15 @@ public class S3StorageService implements ObjectStorageService {
         try {
             s3Client.headObject(HeadObjectRequest.builder().bucket(properties.getBucket()).key(key).build());
             return true;
+        } catch (NoSuchKeyException e) {
+            return false;
+        } catch (S3Exception e) {
+            // HEAD responses may carry only a status code and no modeled error.
+            if (e.statusCode() == 404 && !(e instanceof NoSuchBucketException)) return false;
+            throw new StorageAccessException("exists", key, e);
+        } catch (RuntimeException e) {
+            throw new StorageAccessException("exists", key, e);
         }
-        catch (NoSuchKeyException e) { return false; }
-        catch (RuntimeException e) { throw new StorageAccessException("exists", key, e); }
     }
 
     @Override public ObjectMetadata getMetadata(String key) {

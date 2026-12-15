@@ -1,0 +1,8 @@
+# Release builds compile in Docker. Dockerfile.dev keeps the shared
+# .dockerignore rules so staging can still copy its pre-built JAR.
+**/target/
+data/
+**/.idea/
+**/*.iml
+.git/
+*.md

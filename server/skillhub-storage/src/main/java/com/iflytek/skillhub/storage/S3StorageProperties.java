@@ -20,8 +20,8 @@ public class S3StorageProperties {
     private Duration presignExpiry = Duration.ofMinutes(10);
     private Integer maxConnections = 100;
     private Duration connectionAcquisitionTimeout = Duration.ofSeconds(2);
-    private Duration apiCallAttemptTimeout = Duration.ofSeconds(10);
-    private Duration apiCallTimeout = Duration.ofSeconds(30);
+    private Duration apiCallAttemptTimeout = Duration.ofSeconds(60);
+    private Duration apiCallTimeout = Duration.ofSeconds(180);
 
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }

@@ -1,0 +1,377 @@
+/* xthub · XT-Design 2.1 V8. Palette entries are HSL channels for Tailwind opacity modifiers. */
+/* XT-Design 2.1 · 用于 HTML 根元素 · UTF-8 */
+/* 基础值 / Primitives */
+:root {
+  --xt-primary-1: 172.5000 50.0000% 96.8627% /* #F3FBFA */;
+  --xt-primary-2: 175.0000 48.0000% 90.1961% /* #DAF2F0 */;
+  --xt-primary-3: 173.7500 48.0000% 80.3922% /* #B5E5E0 */;
+  --xt-primary-4: 173.7931 47.5410% 64.1176% /* #78CFC6 */;
+  --xt-primary-5: 174.4186 53.5270% 47.2549% /* #38B9AD */;
+  --xt-primary-6: 174.2675 88.7006% 34.7059% /* #0AA798 */;
+  --xt-primary-7: 174.2857 88.7324% 27.8431% /* #08867A */;
+  --xt-primary-8: 174.2553 88.6792% 20.7843% /* #06645B */;
+  --xt-primary-9: 174.2857 88.7324% 13.9216% /* #04433D */;
+  --xt-primary-10: 174.1935 88.5714% 6.8627% /* #02211E */;
+  --xt-neutral-0: 0.0000 0.0000% 100.0000% /* #FFFFFF */;
+  --xt-neutral-1: 60.0000 7.6923% 97.4510% /* #F9F9F8 */;
+  --xt-neutral-2: 60.0000 3.0303% 93.5294% /* #EFEFEE */;
+  --xt-neutral-3: 90.0000 3.4483% 88.6275% /* #E2E3E1 */;
+  --xt-neutral-4: 120.0000 0.8850% 77.8431% /* #C6C7C6 */;
+  --xt-neutral-5: 120.0000 0.5917% 66.8627% /* #AAABAA */;
+  --xt-neutral-6: 150.0000 0.9009% 56.4706% /* #8F9190 */;
+  --xt-neutral-7: 180.0000 0.4219% 46.4706% /* #767777 */;
+  --xt-neutral-8: 150.0000 1.0638% 36.8627% /* #5D5F5E */;
+  --xt-neutral-9: 150.0000 1.2195% 32.1569% /* #515352 */;
+  --xt-neutral-10: 180.0000 1.4286% 27.4510% /* #454747 */;
+  --xt-neutral-11: 150.0000 1.6949% 23.1373% /* #3A3C3B */;
+  --xt-bg-dark: 180.0000 4.0000% 9.8039% /* #181A1A */;
+  --xt-success-1: 137.1429 46.6667% 94.1176% /* #E9F7ED */;
+  --xt-success-2: 140.8696 45.0980% 80.0000% /* #B5E3C5 */;
+  --xt-success-3: 142.5974 44.0000% 65.6863% /* #81CE9E */;
+  --xt-success-4: 145.9615 41.9355% 51.3725% /* #4FB77C */;
+  --xt-success-5: 151.8881 73.3333% 38.2353% /* #1AA966 */;
+  --xt-success-6: 151.7910 100.0000% 26.2745% /* #008647 */;
+  --xt-success-7: 146.3415 100.0000% 16.0784% /* #005224 */;
+  --xt-warning-1: 26.4000 100.0000% 95.0980% /* #FFF1E6 */;
+  --xt-warning-2: 35.2500 93.0233% 83.1373% /* #FCDBAC */;
+  --xt-warning-3: 28.5246 81.3333% 70.5882% /* #F1B177 */;
+  --xt-warning-4: 30.2013 69.3023% 57.8431% /* #DE9449 */;
+  --xt-warning-5: 31.3953 68.8000% 49.0196% /* #D38127 */;
+  --xt-warning-6: 30.6383 77.0492% 35.8824% /* #A25D15 */;
+  --xt-warning-7: 29.4231 86.6667% 23.5294% /* #703B08 */;
+  --xt-error-1: 3.3333 100.0000% 96.4706% /* #FFEEED */;
+  --xt-error-2: 2.0339 100.0000% 88.4314% /* #FFC6C4 */;
+  --xt-error-3: 358.7755 100.0000% 80.7843% /* #FF9D9F */;
+  --xt-error-4: 357.3529 100.0000% 73.3333% /* #FF777D */;
+  --xt-error-5: 354.2169 89.2473% 63.5294% /* #F54F5F */;
+  --xt-error-6: 351.3253 67.4797% 51.7647% /* #D73149 */;
+  --xt-error-7: 347.9245 79.1045% 39.4118% /* #B41535 */;
+  --xt-error-8: 346.8182 88.0000% 29.4118% /* #8D0926 */;
+  --xt-error-9: 345.1546 100.0000% 19.0196% /* #610018 */;
+  --xt-error-10: 345.5556 100.0000% 10.5882% /* #36000D */;
+  --xt-aux-red-6: 9.5522 100.0000% 60.5882% /* #FF5636 */;
+  --xt-aux-yellow-6: 40.0000 100.0000% 59.4118% /* #FFBA30 */;
+  --xt-aux-green-6: 105.3061 58.5657% 50.7843% /* #5CCB38 */;
+  --xt-aux-cyan-6: 198.4416 100.0000% 45.2941% /* #00A0E7 */;
+  --xt-aux-purple-6: 281.4815 100.0000% 68.2353% /* #CD5DFF */;
+  --xt-aux-magenta-6: 327.4286 92.5926% 62.9412% /* #F849A8 */;
+  --xt-font-sans: 'Alibaba PuHuiTi', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --xt-font-number: 'TCloud Number', 'Alibaba PuHuiTi', monospace;
+  --xt-fw-regular: 400;
+  --xt-fw-semibold: 600;
+  --xt-radius-xs: 2px;
+  --xt-radius-s: 4px;
+  --xt-radius-m: 8px;
+  --xt-radius-l: 12px;
+  --xt-radius-full: 9999px;
+  --xt-shadow-s: 0 4px 6px -1px rgba(16, 24, 39, 0.03), 0 2px 4px -1px rgba(16, 24, 39, 0.06);
+  --xt-shadow-m: 0 8px 12px -1px rgba(16, 24, 39, 0.08), 0 4px 8px -2px rgba(16, 24, 39, 0.03);
+  --xt-shadow-l: 0 24px 42px -1px rgba(16, 24, 39, 0.18), 0 8px 16px -4px rgba(16, 24, 39, 0.08);
+  --xt-aux-red-1: 20.8696 100.0000% 95.4902% /* #FFF0E8 */;
+  --xt-aux-red-2: 18.3051 100.0000% 88.4314% /* #FFD6C4 */;
+  --xt-aux-red-3: 15.9574 100.0000% 81.5686% /* #FFBAA1 */;
+  --xt-aux-red-4: 14.3077 100.0000% 74.5098% /* #FF9C7D */;
+  --xt-aux-red-5: 12.0000 100.0000% 67.6471% /* #FF7B5A */;
+  --xt-aux-red-7: 8.1356 72.8395% 47.6471% /* #D23921 */;
+  --xt-aux-red-8: 6.4000 82.4176% 35.6863% /* #A62010 */;
+  --xt-aux-red-9: 4.1739 90.5512% 24.9020% /* #790E06 */;
+  --xt-aux-red-10: 2.3377 100.0000% 15.0980% /* #4D0300 */;
+  --xt-aux-yellow-1: 49.5652 100.0000% 95.4902% /* #FFFBE8 */;
+  --xt-aux-yellow-2: 48.0000 100.0000% 88.2353% /* #FFF3C3 */;
+  --xt-aux-yellow-3: 45.7732 100.0000% 80.9804% /* #FFE89E */;
+  --xt-aux-yellow-4: 43.7594 100.0000% 73.9216% /* #FFDB7A */;
+  --xt-aux-yellow-5: 42.0000 100.0000% 66.6667% /* #FFCC55 */;
+  --xt-aux-yellow-7: 38.0000 75.0000% 47.0588% /* #D2901E */;
+  --xt-aux-yellow-8: 36.0000 82.4176% 35.6863% /* #A66A10 */;
+  --xt-aux-yellow-9: 33.9130 90.5512% 24.9020% /* #794706 */;
+  --xt-aux-yellow-10: 31.9481 100.0000% 15.0980% /* #4D2900 */;
+  --xt-aux-green-1: 93.9130 100.0000% 95.4902% /* #F2FFE8 */;
+  --xt-aux-green-2: 104.0000 69.2308% 87.2549% /* #D4F5C8 */;
+  --xt-aux-green-3: 108.0000 60.7477% 79.0196% /* #B6EAA9 */;
+  --xt-aux-green-4: 108.5393 58.9404% 70.3922% /* #98E087 */;
+  --xt-aux-green-5: 107.4783 57.7889% 60.9804% /* #7AD562 */;
+  --xt-aux-green-7: 106.4662 65.5172% 39.8039% /* #41A823 */;
+  --xt-aux-green-8: 111.7365 80.6763% 40.5882% /* #2BBB14 */;
+  --xt-aux-green-9: 109.2135 86.4078% 20.1961% /* #176007 */;
+  --xt-aux-green-10: 111.5625 100.0000% 12.5490% /* #094000 */;
+  --xt-aux-cyan-1: 189.0000 100.0000% 96.0784% /* #EBFCFF */;
+  --xt-aux-cyan-2: 190.5882 87.1795% 84.7059% /* #B6EEFA */;
+  --xt-aux-cyan-3: 192.9730 84.7328% 74.3137% /* #86DDF5 */;
+  --xt-aux-cyan-4: 195.4967 84.3575% 64.9020% /* #5ACAF1 */;
+  --xt-aux-cyan-5: 197.0984 83.5498% 54.7059% /* #2BB5EC */;
+  --xt-aux-cyan-7: 200.9375 100.0000% 37.6471% /* #007DC0 */;
+  --xt-aux-cyan-8: 202.9870 100.0000% 30.1961% /* #005F9A */;
+  --xt-aux-cyan-9: 205.0435 100.0000% 22.5490% /* #004373 */;
+  --xt-aux-cyan-10: 211.9481 100.0000% 15.0980% /* #00244D */;
+  --xt-aux-purple-1: 292.1739 100.0000% 95.4902% /* #FCE8FF */;
+  --xt-aux-purple-2: 289.4118 100.0000% 90.0000% /* #F6CCFF */;
+  --xt-aux-purple-3: 287.0886 100.0000% 84.5098% /* #EEB0FF */;
+  --xt-aux-purple-4: 284.7170 100.0000% 79.2157% /* #E495FF */;
+  --xt-aux-purple-5: 282.9851 100.0000% 73.7255% /* #D979FF */;
+  --xt-aux-purple-7: 279.8684 62.8099% 52.5490% /* #9F3AD2 */;
+  --xt-aux-purple-8: 277.2263 70.2564% 38.2353% /* #721DA6 */;
+  --xt-aux-purple-9: 275.5752 87.5969% 25.2941% /* #4B0879 */;
+  --xt-aux-purple-10: 268.0519 100.0000% 15.0980% /* #24004D */;
+  --xt-aux-magenta-1: 331.3043 100.0000% 95.4902% /* #FFE8F3 */;
+  --xt-aux-magenta-2: 330.0000 96.4286% 89.0196% /* #FEC8E3 */;
+  --xt-aux-magenta-3: 327.5294 93.4066% 82.1569% /* #FCA7D5 */;
+  --xt-aux-magenta-4: 326.0870 93.4959% 75.8824% /* #FB88C9 */;
+  --xt-aux-magenta-5: 324.0000 92.3567% 69.2157% /* #F968BF */;
+  --xt-aux-magenta-7: 322.8750 64.0000% 49.0196% /* #CD2D90 */;
+  --xt-aux-magenta-8: 319.5652 74.1935% 36.4706% /* #A21875 */;
+  --xt-aux-magenta-9: 315.8182 85.9375% 25.0980% /* #77095A */;
+  --xt-aux-magenta-10: 316.3636 100.0000% 15.0980% /* #4D0038 */;
+  --xt-dark-surface: 180.0000 4.4776% 13.1373% /* #202323 */;
+  --xt-dark-raised: 165.0000 4.6512% 16.8627% /* #292D2C */;
+  --xt-dark-hover: 168.0000 5.2632% 18.6275% /* #2D3231 */;
+  --xt-dark-selected: 173.3333 58.4416% 15.0980% /* #103D38 */;
+  --xt-dark-muted: 165.0000 4.8780% 16.0784% /* #272B2A */;
+  --xt-dark-rule: 170.0000 4.2857% 27.4510% /* #434948 */;
+  --xt-dark-error-bg: 343.3333 36.7347% 19.2157% /* #431F29 */;
+  --xt-dark-success-bg: 152.7273 45.2055% 14.3137% /* #143526 */;
+  --xt-dark-warning-bg: 30.0000 46.6667% 17.6471% /* #422D18 */;
+  --xt-dark-info-bg: 204.2553 55.2941% 16.6667% /* #132F42 */;
+  --xt-space-0: 0px;
+  --xt-space-1: 4px;
+  --xt-space-2: 8px;
+  --xt-space-3: 12px;
+  --xt-space-4: 16px;
+  --xt-space-5: 20px;
+  --xt-space-6: 24px;
+  --xt-space-8: 32px;
+  --xt-space-10: 40px;
+  --xt-space-12: 48px;
+  --xt-space-16: 64px;
+  --xt-fs-12: 12px;
+  --xt-fs-14: 14px;
+  --xt-fs-16: 16px;
+  --xt-fs-20: 20px;
+  --xt-fs-24: 24px;
+  --xt-fs-28: 28px;
+  --xt-fs-36: 36px;
+  --xt-fs-48: 48px;
+  --xt-fs-64: 64px;
+  --xt-lh-12: 20px;
+  --xt-lh-14: 22px;
+  --xt-lh-16: 24px;
+  --xt-lh-20: 28px;
+  --xt-lh-24: 32px;
+  --xt-lh-28: 36px;
+  --xt-lh-36: 44px;
+  --xt-lh-48: 56px;
+  --xt-lh-64: 72px;
+  --xt-size-s: 24px;
+  --xt-size-m: 32px;
+  --xt-size-l: 40px;
+  --xt-border-width: 1px;
+  --xt-focus-width: 2px;
+  --xt-focus-offset: 2px;
+  --xt-motion-fast: 120ms;
+  --xt-motion-base: 180ms;
+  --xt-motion-panel: 240ms;
+  --xt-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --xt-z-sticky: 10;
+  --xt-z-menu: 100;
+  --xt-z-overlay: 200;
+  --xt-z-dialog: 210;
+  --xt-z-message: 300;
+  --xt-z-tooltip: 400;
+}
+
+/* 语义颜色 / Light */
+:root {
+  --xt-color-brand: var(--xt-primary-6);
+  --xt-color-bg-page: var(--xt-neutral-1);
+  --xt-color-bg-container: var(--xt-neutral-0);
+  --xt-color-bg-raised: var(--xt-neutral-0);
+  --xt-color-bg-muted: var(--xt-neutral-2);
+  --xt-color-bg-hover: var(--xt-primary-1);
+  --xt-color-bg-selected: var(--xt-primary-2);
+  --xt-color-text-primary: var(--xt-neutral-11);
+  --xt-color-text-secondary: var(--xt-neutral-9);
+  --xt-color-text-tertiary: var(--xt-neutral-8);
+  --xt-color-text-placeholder: var(--xt-neutral-8);
+  --xt-color-text-disabled: var(--xt-neutral-6);
+  --xt-color-border-default: var(--xt-neutral-3);
+  --xt-color-border-control: var(--xt-neutral-7);
+  --xt-color-focus: var(--xt-primary-8);
+  --xt-color-link: var(--xt-primary-8);
+  --xt-color-link-hover: var(--xt-primary-9);
+  --xt-color-link-active: var(--xt-primary-10);
+  --xt-color-action: var(--xt-primary-8);
+  --xt-color-action-hover: var(--xt-primary-9);
+  --xt-color-action-active: var(--xt-primary-10);
+  --xt-color-on-action: var(--xt-neutral-0);
+  --xt-color-danger: var(--xt-error-7);
+  --xt-color-danger-hover: var(--xt-error-8);
+  --xt-color-danger-active: var(--xt-error-9);
+  --xt-color-on-danger: var(--xt-neutral-0);
+  --xt-color-success: var(--xt-success-7);
+  --xt-color-success-bg: var(--xt-success-1);
+  --xt-color-warning: var(--xt-warning-7);
+  --xt-color-warning-bg: var(--xt-warning-1);
+  --xt-color-error: var(--xt-error-7);
+  --xt-color-error-bg: var(--xt-error-1);
+  --xt-color-info: var(--xt-aux-cyan-8);
+  --xt-color-info-bg: var(--xt-aux-cyan-1);
+  --xt-color-scrim: rgba(16, 24, 39, 0.42);
+}
+
+/* 语义颜色 / Dark */
+:root.dark {
+  --xt-color-bg-page: var(--xt-bg-dark);
+  --xt-color-bg-container: var(--xt-dark-surface);
+  --xt-color-bg-raised: var(--xt-dark-raised);
+  --xt-color-bg-muted: var(--xt-dark-muted);
+  --xt-color-bg-hover: var(--xt-dark-hover);
+  --xt-color-bg-selected: var(--xt-dark-selected);
+  --xt-color-text-primary: var(--xt-neutral-1);
+  --xt-color-text-secondary: var(--xt-neutral-3);
+  --xt-color-text-tertiary: var(--xt-neutral-5);
+  --xt-color-text-placeholder: var(--xt-neutral-5);
+  --xt-color-text-disabled: var(--xt-neutral-7);
+  --xt-color-border-default: var(--xt-dark-rule);
+  --xt-color-border-control: var(--xt-neutral-6);
+  --xt-color-focus: var(--xt-primary-4);
+  --xt-color-link: var(--xt-primary-4);
+  --xt-color-link-hover: var(--xt-primary-3);
+  --xt-color-link-active: var(--xt-primary-2);
+  --xt-color-action: var(--xt-primary-4);
+  --xt-color-action-hover: var(--xt-primary-3);
+  --xt-color-action-active: var(--xt-primary-5);
+  --xt-color-on-action: var(--xt-primary-10);
+  --xt-color-danger: var(--xt-error-3);
+  --xt-color-danger-hover: var(--xt-error-2);
+  --xt-color-danger-active: var(--xt-error-4);
+  --xt-color-on-danger: var(--xt-error-10);
+  --xt-color-success: var(--xt-success-3);
+  --xt-color-success-bg: var(--xt-dark-success-bg);
+  --xt-color-warning: var(--xt-warning-3);
+  --xt-color-warning-bg: var(--xt-dark-warning-bg);
+  --xt-color-error: var(--xt-error-3);
+  --xt-color-error-bg: var(--xt-dark-error-bg);
+  --xt-color-info: var(--xt-aux-cyan-3);
+  --xt-color-info-bg: var(--xt-dark-info-bg);
+  --xt-color-scrim: rgba(0, 0, 0, 0.62);
+}
+
+/* 标准密度 / Standard */
+:root {
+  --xt-control-height: var(--xt-size-m);
+  --xt-row-min: 40px;
+  --xt-panel-padding: var(--xt-space-4);
+  --xt-module-gap: var(--xt-space-4);
+  --xt-cell-padding-y: var(--xt-space-2);
+}
+
+/* 紧凑密度 / Compact */
+:root[data-density="compact"] {
+  --xt-control-height: var(--xt-size-s);
+  --xt-row-min: 32px;
+  --xt-panel-padding: var(--xt-space-3);
+  --xt-module-gap: var(--xt-space-3);
+  --xt-cell-padding-y: var(--xt-space-1);
+}
+
+/* 宽松密度 / Comfortable */
+:root[data-density="comfortable"] {
+  --xt-control-height: var(--xt-size-l);
+  --xt-row-min: 48px;
+  --xt-panel-padding: var(--xt-space-6);
+  --xt-module-gap: var(--xt-space-6);
+  --xt-cell-padding-y: var(--xt-space-3);
+}
+
+/* 多级导航布局 / Layout */
+:root {
+  --xt-grid-columns: 24;
+  --xt-grid-gap: var(--xt-space-4);
+  --xt-page-padding: var(--xt-space-5);
+  --xt-nav-width: 224px;
+  --xt-nav-rail: 80px;
+  --xt-header-height: 60px;
+  --xt-workspace-tabs-height: 46px;
+  --xt-tabs-height: 40px;
+  --xt-form-cols: 3;
+  --xt-drawer-width: clamp(440px, 25vw, 640px);
+}
+
+/* 组件 / Components */
+:root {
+  --xt-button-primary-bg: var(--xt-color-action);
+  --xt-button-primary-hover: var(--xt-color-action-hover);
+  --xt-button-primary-active: var(--xt-color-action-active);
+  --xt-button-primary-text: var(--xt-color-on-action);
+  --xt-button-radius: var(--xt-radius-s);
+  --xt-button-height: var(--xt-control-height);
+  --xt-input-height: var(--xt-control-height);
+  --xt-input-radius: var(--xt-radius-xs);
+  --xt-input-border: var(--xt-color-border-control);
+  --xt-input-bg: var(--xt-color-bg-container);
+  --xt-input-error: var(--xt-color-error);
+  --xt-card-bg: var(--xt-color-bg-container);
+  --xt-card-radius: var(--xt-radius-m);
+  --xt-card-padding: var(--xt-panel-padding);
+  --xt-table-head-bg: var(--xt-color-bg-muted);
+  --xt-table-row-min-height: var(--xt-row-min);
+  --xt-table-cell-padding-y: var(--xt-cell-padding-y);
+  --xt-table-row-hover: var(--xt-color-bg-hover);
+  --xt-table-row-selected: var(--xt-color-bg-selected);
+  --xt-modal-radius: var(--xt-radius-l);
+  --xt-modal-bg: var(--xt-color-bg-raised);
+  --xt-modal-shadow: var(--xt-shadow-l);
+  --xt-tag-radius: var(--xt-radius-s);
+  --xt-tag-height: var(--xt-size-s);
+  --xt-menu-shadow: var(--xt-shadow-m);
+  --xt-body-size: var(--xt-fs-14);
+  --xt-body-line: var(--xt-lh-14);
+}
+
+/* 超宽屏 */
+@media (min-width: 1920px) {
+  :root {
+    --xt-page-padding: var(--xt-space-6);
+    --xt-form-cols: 4;
+  }
+}
+
+/* 常规屏 */
+@media (width < 1440px) {
+  :root {
+    --xt-page-padding: var(--xt-space-4);
+    --xt-nav-width: 200px;
+    --xt-form-cols: 2;
+  }
+}
+
+/* 窄屏 */
+@media (width < 1280px) {
+  :root {
+    --xt-nav-width: var(--xt-nav-rail);
+  }
+}
+
+/* 小屏 */
+@media (width < 1024px) {
+  :root {
+    --xt-nav-width: 0px;
+    --xt-form-cols: 1;
+    --xt-drawer-width: min(100vw, 480px);
+  }
+}
+
+/* 手机宽度 */
+@media (width < 600px) {
+  :root {
+    --xt-drawer-width: 100vw;
+  }
+}
+
+/* 减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --xt-motion-fast: 0ms;
+    --xt-motion-base: 0ms;
+    --xt-motion-panel: 0ms;
+  }
+}

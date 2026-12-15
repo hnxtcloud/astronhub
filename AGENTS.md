@@ -1,7 +1,11 @@
-# SkillHub — AGENTS.md
+# xthub — AGENTS.md
 
-SkillHub is a self-hosted agent skill registry with a REST backend, React UI,
-security scanner, and ClawHub CLI compatibility layer.
+The project and product name is **xthub**, always lowercase. Use it in new
+documentation and user-facing text. Preserve legacy technical identifiers
+(module paths, CLI aliases, protocol names and stored settings) for compatibility.
+
+xthub is a self-hosted marketplace for software, skills, plugins and MCP servers.
+Read [DESIGN.md](DESIGN.md) for the XT-Design 2.1 marketplace conventions.
 
 ## Task-Specific Instructions
 

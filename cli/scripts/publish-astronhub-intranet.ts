@@ -27,9 +27,9 @@ async function publish(): Promise<void> {
   const release: unknown = JSON.parse(await readFile(join(root, 'release.json'), 'utf8'))
   if (typeof release !== 'object' || release === null) throw new Error('Invalid release.json')
   const meta = release as Record<string, unknown>
-  if (meta.name !== 'astronhub-cli' || typeof meta.version !== 'string'
+  if (meta.name !== 'xthub-cli' || typeof meta.version !== 'string'
     || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(meta.version)
-    || meta.file !== `astronhub-cli-${meta.version}.tgz`
+    || meta.file !== `${meta.name}-${meta.version}.tgz`
     || typeof meta.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(meta.sha256)) {
     throw new Error('Invalid release metadata; copy the complete original transfer kit')
   }

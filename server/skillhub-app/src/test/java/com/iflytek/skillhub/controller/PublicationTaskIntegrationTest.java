@@ -1,14 +1,18 @@
 package com.iflytek.skillhub.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.iflytek.skillhub.TestRedisConfig;
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.domain.software.SoftwareInspectionOutcome;
 import com.iflytek.skillhub.domain.software.service.SoftwareInspectionTaskService;
+import com.iflytek.skillhub.storage.ObjectStorageService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,7 +60,11 @@ class PublicationTaskIntegrationTest {
     @Autowired private com.iflytek.skillhub.domain.software.SoftwareStorageAccountRepository accounts;
     @Autowired private com.iflytek.skillhub.domain.software.SoftwareApplicationRepository applications;
     @Autowired private com.iflytek.skillhub.domain.software.SoftwarePackageRevisionRepository packages;
+    @Autowired private com.iflytek.skillhub.domain.software.SoftwareInspectionTaskRepository inspectionTasks;
+    @Autowired private com.iflytek.skillhub.domain.software.SoftwareUploadSessionRepository softwareUploadSessions;
+    @Autowired private com.iflytek.skillhub.task.SoftwareUploadCleanupTask uploadCleanup;
     @Autowired private SoftwareInspectionTaskService inspection;
+    @Autowired private ObjectStorageService storage;
     @Autowired private com.iflytek.skillhub.auth.repository.UserRoleBindingRepository bindings;
     @Autowired private com.iflytek.skillhub.auth.repository.RoleRepository roles;
 
@@ -193,8 +201,9 @@ class PublicationTaskIntegrationTest {
     private com.fasterxml.jackson.databind.JsonNode read(org.springframework.test.web.servlet.ResultActions action) throws Exception {
         return mapper.readTree(action.andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
     }
-    @Test
-    void softwareTaskRechecksRolesAndResumesAfterApplicationCreation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void softwareTaskResumesWithTheSamePackageAfterInspectionExpires(boolean originalMissing) throws Exception {
         new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
             if (policyState.findSingleton().isEmpty()) {
                 String config = com.iflytek.skillhub.domain.software.SoftwarePolicyConfigJson.toJson(com.iflytek.skillhub.domain.software.SoftwarePolicyConfig.defaults());
@@ -203,8 +212,9 @@ class PublicationTaskIntegrationTest {
             }
             if (accounts.findSingleton().isEmpty()) accounts.save(new com.iflytek.skillhub.domain.software.SoftwareStorageAccount(0, 0));
         });
-        String owner = "publication-software-owner";
-        users.save(new com.iflytek.skillhub.domain.user.UserAccount(owner, owner, "software-pub@example.test", null));
+        String owner = "publication-software-owner-" + originalMissing;
+        String worker = "publication-inspector-" + originalMissing;
+        users.save(new com.iflytek.skillhub.domain.user.UserAccount(owner, owner, owner + "@example.test", null));
         grant(owner, "SOFTWARE_ADMIN");
         var auth = new UsernamePasswordAuthenticationToken(new PlatformPrincipal(owner, owner, "", "", "local", Set.of("SOFTWARE_ADMIN")), null, List.of());
         var task = read(mvc.perform(post("/api/web/publications").with(authentication(auth)).with(csrf())));
@@ -214,13 +224,22 @@ class PublicationTaskIntegrationTest {
             zip.putNextEntry(new java.util.zip.ZipEntry("readme.txt"));
             zip.write("A manually distributed application".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             zip.closeEntry();
+            // A portable CLI can easily exceed the skill workflow's single-file limit.
+            zip.putNextEntry(new java.util.zip.ZipEntry("rtk.exe"));
+            byte[] block = new byte[8192];
+            for (long written = 0; written <= materialLimits.getMaxSingleFileSize(); written += block.length) {
+                zip.write(block);
+            }
+            zip.closeEntry();
         }
         task = read(mvc.perform(multipart("/api/web/publications/" + id + "/material?revision=0")
                 .file(new org.springframework.mock.web.MockMultipartFile("file", "software.zip", "application/zip", bytes.toByteArray()))
                 .with(authentication(auth)).with(csrf())));
         var draft = (com.fasterxml.jackson.databind.node.ObjectNode) task.path("draft");
-        draft.put("type", "SOFTWARE").put("slug", "unified-software").put("name", "Unified Software")
-                .put("version", "2026 autumn").put("targetOs", "windows").put("targetArch", "x86_64").put("format", "zip");
+        org.assertj.core.api.Assertions.assertThat(draft.path("type").asText()).isEqualTo("SOFTWARE");
+        org.assertj.core.api.Assertions.assertThat(draft.path("format").asText()).isEqualTo("zip");
+        draft.put("slug", "unified-software-" + originalMissing).put("name", "Unified Software")
+                .put("version", "2026 autumn").put("targetOs", "windows").put("targetArch", "x86_64");
         task = saveDraft(id, task, draft, auth);
         task = read(mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
                 .with(authentication(auth)).with(csrf())));
@@ -231,26 +250,64 @@ class PublicationTaskIntegrationTest {
                 .with(authentication(auth)).with(csrf())).andExpect(status().isForbidden());
         task = read(mvc.perform(get("/api/web/publications/" + id).with(authentication(auth))));
         grant(owner, "SOFTWARE_ADMIN");
-        task = read(mvc.perform(post("/api/web/publications/" + id + "/material-upload?revision=" + task.path("revision").asLong())
-                .contentType("application/json").content(mapper.writeValueAsString(java.util.Map.of("fileName", "replacement.zip", "byteSize", bytes.size(), "replace", true)))
-                .with(authentication(auth)).with(csrf())));
-        task = read(mvc.perform(put("/api/web/publications/" + id + "/material-upload/1?revision=" + task.path("revision").asLong())
-                .contentType("application/octet-stream").content(bytes.toByteArray()).with(authentication(auth)).with(csrf())));
-        task = read(mvc.perform(post("/api/web/publications/" + id + "/material-upload/complete?revision=" + task.path("revision").asLong())
-                .with(authentication(auth)).with(csrf())));
+        task = replaceSoftwareMaterial(id, task, auth, bytes.toByteArray());
+        String execute = "/api/web/publications/" + id + "/execute?revision=";
+        task = read(mvc.perform(post(execute + task.path("revision").asLong()).with(authentication(auth)).with(csrf())));
+        task = read(mvc.perform(post(execute + task.path("revision").asLong()).with(authentication(auth)).with(csrf())));
+        org.assertj.core.api.Assertions.assertThat(task.path("progress").path("phase").asText()).isEqualTo("UPLOADING");
+        Long uploadId = jdbc.queryForObject("SELECT id FROM software_upload_session WHERE owner_user_id = ?", Long.class, owner);
+        var idleUpload = softwareUploadSessions.findById(uploadId).orElseThrow();
+        uploadCleanup.reclaimIdleSession(uploadId, idleUpload.getExpiresAt());
         for (int i = 0; i < 20 && !task.path("status").asText().equals("WAITING"); i++) {
             task = read(mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
                     .with(authentication(auth)).with(csrf())));
         }
         org.assertj.core.api.Assertions.assertThat(task.path("progress").path("phase").asText()).isEqualTo("INSPECTING");
         Instant now = Instant.now();
-        inspection.reportWorker("publication-test-inspector", 1, 512L * 1024 * 1024, 1, "{}",
+        inspection.reportWorker(worker, 1, 512L * 1024 * 1024, 1, "{}",
                 now, 12L * 1024 * 1024 * 1024);
-        var claimed = inspection.claim("publication-test-inspector", now);
+        var claimed = inspection.claim(worker, now);
         org.assertj.core.api.Assertions.assertThat(claimed).isNotNull();
         org.assertj.core.api.Assertions.assertThat(claimed.packageRevisionId())
                 .isEqualTo(task.path("progress").path("results").get(0).path("packageRevisionId").asLong());
-        inspection.submitResult(claimed.taskId(), "publication-test-inspector", claimed.attemptToken(),
+        var expired = inspectionTasks.findById(claimed.taskId()).orElseThrow();
+        expired.heartbeat(worker, claimed.attemptToken(), now.minusSeconds(1));
+        inspectionTasks.save(expired);
+        jdbc.update("UPDATE software_inspection_task SET attempt_count = max_attempts WHERE id = ?", claimed.taskId());
+        org.assertj.core.api.Assertions.assertThat(inspection.reclaimExpiredLeases(now, 20)).isEqualTo(1);
+        mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
+                .with(authentication(auth)).with(csrf())).andExpect(status().isConflict());
+
+        task = read(mvc.perform(get("/api/web/publications/" + id).with(authentication(auth))));
+        org.assertj.core.api.Assertions.assertThat(task.path("status").asText()).isEqualTo("FAILED");
+        String packageKey = packages.findById(claimed.packageRevisionId()).orElseThrow().getObjectKey();
+        if (originalMissing) {
+            storage.deleteObject(packageKey);
+            org.assertj.core.api.Assertions.assertThat(storage.exists(packageKey)).isFalse();
+        }
+        long storageBeforeRetry = accounts.findSingleton().orElseThrow().getUsedBytes();
+        task = replaceSoftwareMaterial(id, task, auth, bytes.toByteArray());
+        for (int i = 0; i < 10 && !task.path("status").asText().equals("WAITING"); i++) {
+            task = read(mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + task.path("revision").asLong())
+                    .with(authentication(auth)).with(csrf())));
+        }
+        org.assertj.core.api.Assertions.assertThat(task.path("progress").path("phase").asText()).isEqualTo("INSPECTING");
+        org.assertj.core.api.Assertions.assertThat(task.path("progress").path("results").size()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(accounts.findSingleton().orElseThrow().getUsedBytes()).isEqualTo(storageBeforeRetry);
+        org.assertj.core.api.Assertions.assertThat(packages.countByApplicationId(originalApplication)).isEqualTo(1);
+        try (var stored = storage.getObject(packageKey)) {
+            org.assertj.core.api.Assertions.assertThat(stored.readAllBytes()).isEqualTo(bytes.toByteArray());
+        }
+        Long recoveryCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM audit_log
+                WHERE actor_user_id = ? AND action = 'software.package.recoverStorage' AND target_id = ?
+                """, Long.class, owner, claimed.packageRevisionId());
+        org.assertj.core.api.Assertions.assertThat(recoveryCount).isEqualTo(originalMissing ? 1L : 0L);
+        var retried = inspection.claim(worker, Instant.now());
+        org.assertj.core.api.Assertions.assertThat(retried).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(retried.taskId()).isEqualTo(claimed.taskId());
+        org.assertj.core.api.Assertions.assertThat(retried.packageRevisionId()).isEqualTo(claimed.packageRevisionId());
+        inspection.submitResult(retried.taskId(), worker, retried.attemptToken(),
                 new SoftwareInspectionTaskService.ResultSubmission(SoftwareInspectionOutcome.SUCCEEDED,
                         null, "{}", "zip", "1", now, now));
         for (int i = 0; i < 5 && !task.path("status").asText().equals("COMPLETE"); i++) {
@@ -262,6 +319,19 @@ class PublicationTaskIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(task.path("progress").path("results").get(0).path("resourceId").asLong()).isEqualTo(originalApplication);
         org.assertj.core.api.Assertions.assertThat(packages.findById(claimed.packageRevisionId()).orElseThrow().getApplicabilityNote())
                 .isEqualTo("Windows / x86_64");
+    }
+
+    private JsonNode replaceSoftwareMaterial(String id, JsonNode task, UsernamePasswordAuthenticationToken auth,
+            byte[] bytes) throws Exception {
+        String path = "/api/web/publications/" + id + "/material-upload";
+        task = read(mvc.perform(post(path + "?revision=" + task.path("revision").asLong())
+                .contentType("application/json").content(mapper.writeValueAsString(java.util.Map.of(
+                        "fileName", "replacement.zip", "byteSize", bytes.length, "replace", true)))
+                .with(authentication(auth)).with(csrf())));
+        task = read(mvc.perform(put(path + "/1?revision=" + task.path("revision").asLong())
+                .contentType("application/octet-stream").content(bytes).with(authentication(auth)).with(csrf())));
+        return read(mvc.perform(post(path + "/complete?revision=" + task.path("revision").asLong())
+                .with(authentication(auth)).with(csrf())));
     }
     private com.fasterxml.jackson.databind.JsonNode saveDraft(String id, com.fasterxml.jackson.databind.JsonNode task,
             com.fasterxml.jackson.databind.JsonNode draft, UsernamePasswordAuthenticationToken auth) throws Exception {

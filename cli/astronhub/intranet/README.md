@@ -1,4 +1,4 @@
-# AstronHub CLI 内网发布包
+# xthub-cli 内网发布包
 
 将整个 ZIP 拷贝到内网并解压。内网电脑需要 Node.js 22+ 和 npm；无需源码、Bun 或重新构建。
 CLI 自身的 JavaScript 依赖已经打包，发布包没有需要额外下载的 dependencies。
@@ -6,9 +6,9 @@ CLI 自身的 JavaScript 依赖已经打包，发布包没有需要额外下载�
 
 ## 在内网直接试用
 
-在解压目录执行 `node cli/dist/astronhub-cli/bin/astronhub.mjs --help`。也可以使用 `npm install -g ./astronhub-cli-0.1.0.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
+在解压目录执行 `node cli/dist/xthub-cli/bin/xthub.mjs --help`。也可以使用 `npm install -g ./xthub-cli-0.3.0.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
 
-[CLI 使用说明](cli/astronhub/README.md)涵盖常用命令。组织功能需要配套的 AstronHub 服务端和 V94 至 V96 迁移。参考[组织配置](docs/31-environment-profiles.md)、[审批与委托](docs/32-environment-access.md)、[离线分发](docs/33-offline-distribution.md)和[用量反馈](docs/34-environment-feedback.md)。
+[CLI 使用说明](cli/astronhub/README.md)涵盖常用命令。组织功能需要配套的 xthub 服务端和 V94 至 V96 迁移。参考[组织配置](docs/31-environment-profiles.md)、[审批与委托](docs/32-environment-access.md)、[离线分发](docs/33-offline-distribution.md)和[用量反馈](docs/34-environment-feedback.md)。
 
 验收脚本在 `cli/scripts`。优先查看 [Windows](docs/37-windows-acceptance.md)、[macOS](docs/35-dmg-acceptance.md)、[New API 与 WeKnora](docs/36-enterprise-ai-acceptance.md) 的先决条件。此包已内置脚本需要的 Node 入口，文档里从源码构建 CLI 的步骤可以跳过。Windows 可先执行 `node cli/scripts/smoke-windows-native.mjs --self-test` 做预览测试。发布到内网 npm 仓库的操作如下。
 
@@ -53,7 +53,7 @@ node publish.mjs --registry="http://22.56.110.101:19080/repository/npm-hosted/"
 也可以在核对 SHA256SUMS 后直接使用 npm 上传安装包（文件名以 release.json 为准）：
 
 ```text
-npm publish ./astronhub-cli-0.1.0.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
+npm publish ./xthub-cli-0.3.0.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
 ```
 
 本机的预览验证不代表已上传到真实内网仓库；以实际发布成功和下述查询结果为准。
@@ -63,42 +63,44 @@ npm publish ./astronhub-cli-0.1.0.tgz --registry="http://22.56.110.101:19080/rep
 确认 npm-public 分组已包含上述 hosted 仓库后，查询：
 
 ```text
-npm view astronhub-cli@0.1.0 version --registry="http://22.56.110.101:19080/repository/npm-public/"
+npm view xthub-cli@0.3.0 version --registry="http://22.56.110.101:19080/repository/npm-public/"
 ```
 
-返回 `0.1.0` 后，可以通过以下任一方式使用。
+返回 `0.3.0` 后，可以通过以下任一方式使用。
 
 全局安装（无需修改默认 registry）：
 
 ```text
-npm install -g astronhub-cli@0.1.0 --registry="http://22.56.110.101:19080/repository/npm-public/"
-astronhub --version
+npm install -g xthub-cli@0.3.0 --registry="http://22.56.110.101:19080/repository/npm-public/"
+xthub config set cliNpmRegistry "http://22.56.110.101:19080/repository/npm-public/"
+xthub --version
 ```
+
+保存 CLI 发布仓库后，每次运行 `xthub` 都会检查该仓库的 `latest` 版本，发现新版时提示更新。读取版本元数据需要认证时，可通过 `ASTRONHUB_CLI_NPM_TOKEN` 提供只读 token。
 
 进入需要添加依赖的项目目录：
 
 ```text
-astronhub install @types/node@26.6.5 -D
-astronhub install @types/node@26.6.5 -D --pm pnpm
+xthub install @types/node@26.6.5 -D
+xthub install @types/node@26.6.5 -D --pm pnpm
 ```
 
 临时运行，无需全局安装：
 
 ```text
-npx --registry="http://22.56.110.101:19080/repository/npm-public/" astronhub-cli@0.1.0 --help
-pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx astronhub-cli@0.1.0 --help
+npx --registry="http://22.56.110.101:19080/repository/npm-public/" xthub-cli@0.3.0 --help
+pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx xthub-cli@0.3.0 --help
 ```
 
-上面的 registry 用于下载 CLI 自身。项目依赖使用超级管理员在 AstronHub「系统配置 → CLI 依赖源」保存的地址。
-构建时可设置 `ASTRONHUB_DEFAULT_SKILL_REGISTRY` 预置 AstronHub 站点。用户也可通过
-`astronhub config fetch --registry <AstronHub 站点地址>` 选定并保存站点，安装 Node 依赖时自动获取默认源。
-需要临时使用其他私服时，传入 `astronhub install ... --registry=<npm 私服地址>`。
+上面的 registry 用于下载 CLI 自身。项目依赖使用超级管理员在 xthub「系统配置 → CLI 依赖源」保存的地址。
+CLI 默认连接 `http://xthub.xt.com`，可运行 `xthub config show` 检查生效地址。构建时可设置 `ASTRONHUB_DEFAULT_SKILL_REGISTRY` 覆盖安装包默认站点。安装后可用 `xthub config set skillRegistry <xthub 站点地址>` 切换站点，再用 `xthub config fetch` 查看站点配置的依赖源。
+需要临时使用其他私服时，传入 `xthub install ... --registry=<npm 私服地址>`。
 
 ## 没有上传权限时本地试用
 
 ```text
-npm install -g ./astronhub-cli-0.1.0.tgz --ignore-scripts --no-audit --no-fund
-astronhub --version
+npm install -g ./xthub-cli-0.3.0.tgz --ignore-scripts --no-audit --no-fund
+xthub --version
 ```
 
 该步骤只安装 CLI 本身。安装业务依赖、搜索/下载 Skill 时，仍需要相应的内网服务和权限。

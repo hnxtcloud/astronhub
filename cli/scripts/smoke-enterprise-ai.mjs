@@ -48,7 +48,7 @@ async function acceptance() {
   requireCheck(Number(process.versions.node.split('.')[0]) >= 22, 'node-22-required')
   requireCheck(process.argv.length <= 3, 'unexpected-arguments')
   const file = process.argv[2] ? resolve(process.argv[2]) :
-    fileURLToPath(new URL('../dist/astronhub-cli/bin/astronhub.mjs', import.meta.url))
+    fileURLToPath(new URL('../dist/xthub-cli/bin/xthub.mjs', import.meta.url))
   requireCheck(file.endsWith('.mjs') && (await stat(file).catch(() => null))?.isFile(), 'missing-bundle')
   const entry = pathToFileURL(file).href
   const modelEnv = service('NEW_API')

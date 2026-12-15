@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { astronhubHarness } from '../helpers/astronhub'
 import { gzipSync } from 'node:zlib'
@@ -71,7 +71,191 @@ function npmFixture() {
   return { url: `${server.url}repository/npm-public/`, requests }
 }
 
-describe('AstronHub CLI', () => {
+describe('xthub-cli', () => {
+  test('finds guest software by keyword and coordinate on the default site', async () => {
+    const fixture = await temporaryProject()
+    const item = { type: 'SOFTWARE', coordinate: 'software:node', slug: 'node', displayName: 'Node.js' }
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const { pathname, searchParams } = new URL(request.url)
+      if (pathname !== '/api/v1/catalog/search') return new Response(null, { status: 404 })
+      const matches = ['ALL', 'SOFTWARE'].includes(searchParams.get('type') ?? '') &&
+        searchParams.get('q') === item.slug && !request.headers.has('Authorization')
+      return Response.json({ code: 0, data: { items: matches ? [item] : [], total: matches ? 1 : 0 } })
+    } })
+    cleanup.push(() => site.stop(true))
+    const env = { ASTRONHUB_TEST_DEFAULT_SITE: site.url.href }
+    const keyword = await run(['search', 'node'], fixture, env)
+    expect(keyword.stdout).toContain(item.coordinate)
+    const typed = await run(['search', 'node', '--type', 'software'], fixture, env)
+    expect(typed.stdout).toContain(item.coordinate)
+    const coordinate = await run(['search', item.coordinate, '--json'], fixture, env)
+    expect(coordinate.code).toBe(0)
+    expect(JSON.parse(coordinate.stdout).items).toEqual([item])
+  }, 15_000)
+
+  test('explains software visibility on empty searches without changing JSON results', async () => {
+    const fixture = await temporaryProject()
+    const page = { items: [], total: 0, page: 0, size: 20 }
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch() {
+      return Response.json({ code: 0, data: page })
+    } })
+    cleanup.push(() => site.stop(true))
+    const env = { ASTRONHUB_TEST_DEFAULT_SITE: site.url.href }
+    const guest = await run(['search', 'node'], fixture, env)
+    expect(guest.stdout).toContain('xthub login')
+    const scoped = await run(['search', '--type', 'software'], fixture, { ...env, ASTRONHUB_TOKEN: 'sk_fixture' })
+    expect(scoped.stdout).toContain('software:read')
+    const json = await run(['search', 'node', '--json'], fixture, env)
+    expect(JSON.parse(json.stdout)).toEqual({ ok: true, ...page })
+    expect(json.stderr).toBe('')
+  }, 15_000)
+
+  test('uses the default site to check the CLI and discover dependency sources on a fresh installation', async () => {
+    const fixture = await temporaryProject()
+    const requests: string[] = []
+    const npmRegistry = 'https://npm.example.test/private/'
+    const mavenRepository = 'https://maven.example.test/public/'
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const path = new URL(request.url).pathname
+      requests.push(path)
+      if (path === '/registry/cli/xthub-cli/latest.json') return Response.json({ version: '10.2.3' })
+      return Response.json({ code: 0, data: { npmRegistry, mavenRepository } })
+    } })
+    cleanup.push(() => site.stop(true))
+    const env = { ASTRONHUB_TEST_DEFAULT_SITE: site.url.href }
+
+    const shown = await run(['config', 'show', '--json'], fixture, env)
+    expect(shown.code).toBe(0)
+    expect(JSON.parse(shown.stdout)).toMatchObject({
+      defaultSkillRegistry: 'http://xthub.xt.com/', skillRegistry: 'http://xthub.xt.com/', config: {}
+    })
+    expect(shown.stderr).toContain('http://xthub.xt.com/registry/cli/xthub-cli-10.2.3.tgz')
+    const fetched = await run(['config', 'fetch', '--json'], fixture, env)
+    expect(fetched.code).toBe(0)
+    expect(JSON.parse(fetched.stdout)).toMatchObject({ skillRegistry: 'http://xthub.xt.com/', npmRegistry, mavenRepository })
+    const install = await run(['install', 'axios', '--dry-run', '--json'], fixture, env)
+    expect(install.code).toBe(0)
+    expect(JSON.parse(install.stdout).registry).toBe(npmRegistry)
+    expect(requests.filter(path => path === '/registry/cli/xthub-cli/latest.json')).toHaveLength(3)
+    expect(requests.filter(path => path === '/api/v1/cli/dependency-sources')).toHaveLength(2)
+  }, 15_000)
+
+  test('updates individual settings without losing other writes and shows the active site', async () => {
+    const fixture = await temporaryProject()
+    const site = 'http://127.0.0.1:1/hub/'
+    const npmRegistry = 'http://127.0.0.1:1/npm/'
+    const updates = await Promise.all([
+      run(['config', 'set', 'skillRegistry', site, '--json'], fixture),
+      run(['config', 'set', 'npmRegistry', npmRegistry, '--json'], fixture),
+      run(['config', 'set', 'packageManager', 'pnpm', '--json'], fixture)
+    ])
+    expect(updates.map(update => update.code)).toEqual([0, 0, 0])
+    const shown = await run(['config', '--json'], fixture)
+    expect(JSON.parse(shown.stdout)).toMatchObject({
+      defaultSkillRegistry: 'http://xthub.xt.com/',
+      skillRegistry: site,
+      config: { skillRegistry: site, npmRegistry, packageManager: 'pnpm' }
+    })
+    const override = 'http://127.0.0.1:1/override/'
+    const overridden = await run(['config', 'show', '--json'], fixture, { ASTRONHUB_SKILL_REGISTRY: override })
+    expect(JSON.parse(overridden.stdout)).toMatchObject({ skillRegistry: override, config: { skillRegistry: site } })
+  }, 15_000)
+
+  test('checks the site on every run and reports newer CLI versions on stderr', async () => {
+    const fixture = await temporaryProject()
+    let latest = '0.0.0'
+    const requests: Array<{ path: string; authorization: string | null }> = []
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      requests.push({ path: new URL(request.url).pathname, authorization: request.headers.get('authorization') })
+      return Response.json({ version: latest })
+    } })
+    cleanup.push(() => site.stop(true))
+    const base = new URL('intranet/', site.url).href
+    const saved = await run(['config', 'set', 'skillRegistry', base], fixture)
+    expect(saved.code).toBe(0)
+    expect(saved.stderr).toBe('')
+
+    const installed = await run(['--version'], fixture)
+    const current = installed.stdout.trim()
+    expect(current).toMatch(/^\d+\.\d+\.\d+/)
+    expect(installed.stderr).toBe('')
+    latest = current
+    expect((await run(['config'], fixture)).stderr).toBe('')
+
+    latest = '10.2.3'
+    const version = await run(['--version'], fixture)
+    expect(version.stdout).toBe(installed.stdout)
+    expect(version.stderr).toContain(`${current} → ${latest}`)
+    expect(version.stderr).toContain(`${base}registry/cli/xthub-cli-${latest}.tgz`)
+    const help = await run(['--help'], fixture)
+    expect(help.code).toBe(0)
+    expect(help.stdout).toContain('$ xthub')
+    expect(help.stderr).toContain('xthub-cli update available')
+    const success = await run(['config', '--json'], fixture, {
+      ASTRONHUB_TOKEN: 'test-token', ASTRONHUB_NPM_TOKEN: 'npm-token', ASTRONHUB_CLI_NPM_TOKEN: 'cli-token'
+    })
+    expect(JSON.parse(success.stdout).ok).toBe(true)
+    expect(success.stderr).toContain('xthub-cli update available')
+    const failure = await run(['unknown', '--json'], fixture)
+    expect(failure.code).toBe(5)
+    expect(JSON.parse(failure.stderr).ok).toBe(false)
+    expect(requests).toEqual(Array.from({ length: 7 }, () => ({
+      path: '/intranet/registry/cli/xthub-cli/latest.json', authorization: null
+    })))
+  }, 15_000)
+
+  test('checks the configured npm publication source independently of business dependencies', async () => {
+    const fixture = await temporaryProject()
+    const requests: Array<{ path: string; authorization: string | null }> = []
+    const registry = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const path = new URL(request.url).pathname
+      const authorization = request.headers.get('authorization')
+      requests.push({ path, authorization })
+      if (path.startsWith('/private/') && authorization !== 'Bearer cli-token') return new Response(null, { status: 401 })
+      return path.endsWith('/xthub-cli/latest') ? Response.json({ version: '10.2.3' }) : new Response(null, { status: 404 })
+    } })
+    cleanup.push(() => registry.stop(true))
+    const releases = new URL('releases/', registry.url).href
+    const dependencies = new URL('dependencies/', registry.url).href
+    const viaLauncher = await run(['--version'], fixture, { npm_config_registry: releases, ASTRONHUB_CLI_NPM_TOKEN: 'cli-token' })
+    expect(viaLauncher.stderr).toContain(`Install xthub-cli@10.2.3 from ${releases}`)
+    const saved = await run(['config', 'set', 'cliNpmRegistry', releases], fixture)
+    expect(saved.code).toBe(0)
+    expect(saved.stderr).toContain(`Install xthub-cli@10.2.3 from ${releases}`)
+    const result = await run(['install', 'axios', '--registry', dependencies, '--dry-run', '--json'], fixture, {
+      ASTRONHUB_SKILL_REGISTRY: new URL('site/', registry.url).href
+    })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout).registry).toBe(dependencies)
+    expect(result.stderr).toContain(`Install xthub-cli@10.2.3 from ${releases}`)
+    const privateReleases = new URL('private/', registry.url).href
+    const viaEnvironment = await run(['--version'], fixture, {
+      ASTRONHUB_CLI_NPM_REGISTRY: privateReleases, ASTRONHUB_CLI_NPM_TOKEN: 'cli-token'
+    })
+    expect(viaEnvironment.stderr).toContain(`Install xthub-cli@10.2.3 from ${privateReleases}`)
+    expect(requests).toEqual([
+      ...Array.from({ length: 3 }, () => ({ path: '/releases/xthub-cli/latest', authorization: null })),
+      { path: '/private/xthub-cli/latest', authorization: 'Bearer cli-token' }
+    ])
+  }, 15_000)
+
+  test('unavailable or invalid version metadata does not fail the command', async () => {
+    const fixture = await temporaryProject()
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const path = new URL(request.url).pathname
+      if (path.startsWith('/slow/')) return new Response(new ReadableStream())
+      if (path.startsWith('/invalid/')) return Response.json({ version: 'newest' })
+      return new Response(null, { status: 404 })
+    } })
+    cleanup.push(() => site.stop(true))
+    for (const path of ['old/', 'invalid/', 'slow/']) {
+      const result = await run(['--version'], fixture, { ASTRONHUB_SKILL_REGISTRY: new URL(path, site.url).href })
+      expect(result.code).toBe(0)
+      expect(result.stdout).toMatch(/^\d+\.\d+\.\d+/)
+      expect(result.stderr).toBe('')
+    }
+  }, 15_000)
+
   test('config is isolated; dry-run selects pnpm without contacting the registry', async () => {
     const fixture = await temporaryProject()
     expect((await run(['config', 'set', 'npmRegistry', 'http://127.0.0.1:1/private/'], fixture)).code).toBe(0)
@@ -96,7 +280,9 @@ describe('AstronHub CLI', () => {
     let legacyResponse = false
     const requests: Array<{ path: string; authorization: string | null }> = []
     const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
-      requests.push({ path: new URL(request.url).pathname, authorization: request.headers.get('authorization') })
+      const path = new URL(request.url).pathname
+      if (path === '/intranet/registry/cli/xthub-cli/latest.json') return new Response(null, { status: 404 })
+      requests.push({ path, authorization: request.headers.get('authorization') })
       return Response.json({ code: 0, data: legacyResponse ? { npmRegistry } : { npmRegistry, mavenRepository } })
     } })
     cleanup.push(() => site.stop(true))
@@ -161,10 +347,14 @@ describe('AstronHub CLI', () => {
     expect(await detectManager(nested)).toBe('pnpm')
   })
 
-  test('missing config, unknown commands and invalid package arguments fail in JSON', async () => {
+  test('missing default npm registry, unknown commands and invalid package arguments fail in JSON', async () => {
     const fixture = await temporaryProject()
+    const site = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () =>
+      Response.json({ code: 0, data: { npmRegistry: '' } })
+    })
+    cleanup.push(() => site.stop(true))
     for (const args of [['install', 'axios'], ['unknown'], ['install', '../outside'], ['install', 'foo@owner/repo']]) {
-      const result = await run([...args, '--json'], fixture)
+      const result = await run([...args, '--json'], fixture, { ASTRONHUB_TEST_DEFAULT_SITE: site.url.href })
       expect(result.code).toBe(5)
       expect(JSON.parse(result.stderr).ok).toBe(false)
     }
@@ -177,11 +367,42 @@ describe('AstronHub CLI', () => {
     expect((await run(['init', '-a', 'codex', '--json'], fixture)).code).toBe(0)
     const instructions = await readFile(join(fixture.cwd, 'AGENTS.md'), 'utf8')
     expect(instructions.startsWith('# Existing instructions')).toBe(true)
-    expect(instructions.match(/<!-- astronhub-cli -->/g)?.length).toBe(1)
-    await writeFile(join(fixture.cwd, '.agents/skills/astronhub/SKILL.md'), 'custom skill')
+    expect(instructions.match(/<!-- xthub-cli -->/g)?.length).toBe(1)
+    await writeFile(join(fixture.cwd, '.agents/skills/xthub/SKILL.md'), 'custom skill')
     const conflict = await run(['init', '-a', 'codex', '--json'], fixture)
     expect(conflict.code).toBe(4)
-    expect(await readFile(join(fixture.cwd, '.agents/skills/astronhub/SKILL.md'), 'utf8')).toBe('custom skill')
+    expect(await readFile(join(fixture.cwd, '.agents/skills/xthub/SKILL.md'), 'utf8')).toBe('custom skill')
+  })
+
+  test('init migrates the old managed pointer and preserves user content', async () => {
+    const fixture = await temporaryProject()
+    const instructions = join(fixture.cwd, 'AGENTS.md')
+    const before = '# Existing notes\r\n\r\n'
+    const after = '\r\n# Additional notes\r\n'
+    const legacy = [
+      '<!-- astronhub-cli -->', '## AstronHub', '',
+      'When installing project dependencies or finding, installing, removing or updating Agent Skills,',
+      'read `.agents/skills/astronhub/SKILL.md` and use AstronHub CLI.',
+      '<!-- /astronhub-cli -->', ''
+    ].join('\r\n')
+    const edited = before + legacy.replace('use AstronHub CLI', 'use the team wrapper') + after
+    await writeFile(instructions, edited)
+    expect((await run(['init', '--json'], fixture)).code).toBe(4)
+    expect(await readFile(instructions, 'utf8')).toBe(edited)
+
+    const oldSkill = join(fixture.cwd, '.agents/skills/astronhub')
+    await mkdir(oldSkill, { recursive: true })
+    await writeFile(join(oldSkill, 'SKILL.md'), 'existing skill')
+    await writeFile(instructions, before + legacy + after)
+    expect((await run(['init', '--json'], fixture)).code).toBe(0)
+    const migrated = await readFile(instructions, 'utf8')
+    expect(migrated.startsWith(`${before}<!-- xthub-cli -->\r\n`)).toBe(true)
+    expect(migrated).toContain('`.agents/skills/xthub/SKILL.md`')
+    expect(migrated.endsWith(after)).toBe(true)
+    expect(migrated).not.toContain('<!-- astronhub-cli -->')
+    expect(await readFile(join(oldSkill, 'SKILL.md'), 'utf8')).toBe('existing skill')
+    expect((await run(['init', '--json'], fixture)).code).toBe(0)
+    expect(await readFile(instructions, 'utf8')).toBe(migrated)
   })
 
   test('gateway forwards tokens only upstream and translates scoped paths', async () => {
@@ -298,6 +519,12 @@ describe('AstronHub CLI', () => {
     expect((await success('info', ref + '@1.0.0')).detail.releases).toHaveLength(1)
     expect((await execute('install', 'software:../bad')).code).toBe(5)
     expect((await success('install', ref, '--dry-run')).packageId).toBe(1)
+    expect((await execute('install', ref, '--interactive')).code).toBe(5)
+    for (const flag of ['--yes', '--download-only', '--non-interactive']) {
+      expect((await execute('install', ref, '--interactive', flag)).code).toBe(5)
+    }
+    expect((await execute('install', 'axios', '--download-only')).code).toBe(5)
+    expect((await execute('install', ref, '--download-only', '--yes')).code).toBe(5)
     expect(downloads).toBe(0)
     const { path } = await success('install', ref + '@1.0.0')
     const file = join(path, 'tool/info.txt')
@@ -333,12 +560,31 @@ describe('AstronHub CLI', () => {
     await success('install', ref)
     expect(await readFile(join(path, 'tool'), 'utf8')).toBe('abc')
     await success('uninstall', ref)
+    format = 'EXE'
+    const download = ['install', ref + '@2.0.0', '--download-only', '--package-id', '2', '--non-interactive']
+    const target = join(fixture.cwd, 'xthub-tool-2.0.0-2.exe')
+    const before = downloads
+    expect(await success(...download, '--dry-run')).toMatchObject({ operation: 'download', path: target, changed: false })
+    expect(await success('install', '--download-only', ref, '--dry-run')).toMatchObject({ operation: 'download', path: target })
+    expect(downloads).toBe(before)
+    damaged = true
+    expect((await execute(...download)).code).toBe(6)
+    expect(await readdir(fixture.cwd)).toEqual(['package.json'])
+    damaged = false
+    expect(await success(...download)).toMatchObject({ path: target, changed: true })
+    expect(await readFile(target, 'utf8')).toBe('portable fixture')
+    expect((await success('list')).items).toHaveLength(0)
+    await writeFile(target, 'existing file')
+    expect((await execute(...download)).code).toBe(4)
+    expect(await readFile(target, 'utf8')).toBe('existing file')
+    expect(downloads).toBe(before + 2)
     if (process.platform === 'win32') {
       format = 'MSI'
       expect((await success('install', ref, '--dry-run')).requiresConfirmation).toBe(true)
       expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
       format = 'EXE'
       expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
+      expect((await execute('install', ref, '--interactive', '--installer', 'portable')).code).toBe(5)
       await success('install', ref, '--installer', 'portable')
       expect(await readFile(join(path, 'tool.exe'), 'utf8')).toBe('portable fixture')
       await success('uninstall', ref)

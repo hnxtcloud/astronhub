@@ -1,23 +1,8 @@
-import { Blocks, Cable, Copy, Download, Monitor, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Copy, Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CapabilityCatalogItem } from '@/api/types'
 import { withBasePath } from '@/shared/lib/base-path'
-import { cn } from '@/shared/lib/utils'
-
-type Kind = CapabilityCatalogItem['type']
-const symbols = {
-  SOFTWARE: [Monitor, 'bg-sky-100 text-sky-800'],
-  SKILL: [Sparkles, 'bg-teal-100 text-teal-800'],
-  PLUGIN: [Blocks, 'bg-violet-100 text-violet-800'],
-  MCP: [Cable, 'bg-orange-100 text-orange-800'],
-} as const
-
-export function ApplicationIcon({ type }: { type: Kind }) {
-  const [Icon, color] = symbols[type]
-  return <span className={cn('grid h-12 w-12 shrink-0 place-items-center rounded-lg', color)}>
-    <Icon aria-hidden size={26} strokeWidth={1.9}/>
-  </span>
-}
+import { ApplicationIcon } from '@/shared/components/application-icon'
 
 function detailPath(item: CapabilityCatalogItem) {
   const slug = encodeURIComponent(item.slug)
@@ -26,41 +11,70 @@ function detailPath(item: CapabilityCatalogItem) {
   return `/${base}/${encodeURIComponent(item.namespace)}/${slug}`
 }
 
-export function MarketItem({ item, compact = false, returnTo = '/' }: { item: CapabilityCatalogItem; compact?: boolean; returnTo?: string }) {
+export function marketItemHref(item: CapabilityCatalogItem, returnTo: string) {
+  return withBasePath(detailPath(item)) + '?returnTo=' + encodeURIComponent(returnTo)
+}
+
+export function catalogVersionLabel({ type, version }: Pick<CapabilityCatalogItem, 'type' | 'version'>) {
+  if (!version || type === 'SOFTWARE') return version
+  return (type === 'MCP' ? 'r' : 'v') + version
+}
+
+const softwareOsNames = { WINDOWS: 'Windows', LINUX: 'Linux', MACOS: 'macOS', UNKNOWN: 'UNKNOWN' }
+
+export function PlatformVersions({ item }: { item: CapabilityCatalogItem }) {
+  const versions = item.platformVersions ?? []
+  if (!versions.length) return null
+  return (
+    <dl className="space-y-1 text-muted-foreground">
+      {versions.map(({ targetOs, targetArch, targetDistro, version }) => {
+        const platform = [targetOs && softwareOsNames[targetOs], targetArch, targetDistro].filter(Boolean).join(' · ')
+        return (
+          <div key={platform} className="flex flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
+            <dt>{platform}</dt>
+            <dd className="font-mono text-foreground">{version}</dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
+}
+
+export function MarketItem({ item, returnTo = '/' }: { item: CapabilityCatalogItem; returnTo?: string }) {
   const { t, i18n } = useTranslation()
   const mcp = item.type === 'MCP'
   const Metric = mcp ? Copy : Download
-  const version = item.version && (mcp ? 'r' : 'v') + item.version
+  const platforms = item.type === 'SOFTWARE' && Boolean(item.platformVersions?.length)
+  const version = !platforms && catalogVersionLabel(item)
+  const targets = item.targets.map(target => mcp ? target.replace(/_/g, ' ') : target).join(' · ')
   return (
-    <article className={cn('group relative grid min-w-0 gap-4 bg-card p-4 text-sm transition-colors [overflow-wrap:anywhere]',
-      compact ? 'items-center hover:bg-secondary/40 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(9rem,0.8fr)] md:px-6'
-        : 'grid-rows-[auto_1fr_auto] rounded-lg border hover:border-[var(--xt-brand)] hover:shadow-sm')}>
-      <div className="flex min-w-0 items-center gap-3">
-        <ApplicationIcon type={item.type}/>
+    <article className="market-card group relative flex min-w-0 flex-col gap-3 border bg-card p-5 [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-3">
+        <ApplicationIcon type={item.type} slug={item.slug}/>
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold leading-6">
-            <a href={withBasePath(detailPath(item)) + '?returnTo=' + encodeURIComponent(returnTo)} title={item.displayName}
-              className="after:absolute after:inset-0 group-hover:text-primary focus-visible:after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          <h3 className="truncate text-base font-semibold">
+            <a href={marketItemHref(item, returnTo)} title={item.displayName}
+              className="after:absolute after:inset-0 group-hover:text-primary focus-visible:outline-none">
               {item.displayName}
             </a>
           </h3>
-          <div className="mt-1 flex items-center gap-2 text-xs leading-5 text-muted-foreground">
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="shrink-0 rounded bg-muted px-1.5">{t('catalog.types.' + item.type.toLowerCase())}</span>
-            <span className="truncate" title={item.coordinate}>{compact ? item.coordinate : item.namespace && '@' + item.namespace}</span>
+            <span className="truncate" title={item.coordinate}>{item.namespace ? '@' + item.namespace : item.slug}</span>
           </div>
         </div>
+        <ArrowUpRight aria-hidden size={17} className="ml-auto shrink-0 self-start text-muted-foreground group-hover:text-primary"/>
       </div>
-      <p className={cn('line-clamp-2 text-sm leading-[22px] text-muted-foreground', !compact && 'min-h-11')}>{item.summary || '—'}</p>
-      <div className={cn('flex items-center justify-between gap-3 text-xs leading-5 text-muted-foreground', compact && 'md:flex-col md:items-end md:gap-1')}>
-        <span className="min-w-0 max-w-full truncate" title={item.targets.join(', ')}>
-          {item.type === 'SOFTWARE' && !version && !item.targets.length ? t('market.choose') : version}
-          {item.targets.map((target, index) => <span key={target}>
-            {(version || index > 0) && ' · '}<span>{mcp ? target.replace(/_/g, ' ') : target}</span>
-          </span>)}
-        </span>
-        <span className="flex shrink-0 items-center gap-1">
-          <Metric size={14} aria-hidden/>{item.primaryMetric.toLocaleString(i18n?.language)} {t(mcp ? 'market.copies' : 'market.downloads')}
-        </span>
+      <p title={item.summary} className="line-clamp-2 min-h-11 text-sm text-muted-foreground">{item.summary || item.coordinate}</p>
+      <div className="mt-auto space-y-2 text-xs text-muted-foreground">
+        {platforms ? <PlatformVersions item={item}/> : targets && <p>{targets}</p>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 tabular-nums">
+          {version && <span className="font-mono">{version}</span>}
+          <span className="flex items-center gap-1">
+            <Metric size={14} aria-hidden/>{item.primaryMetric.toLocaleString(i18n?.language)} {t(mcp ? 'market.copies' : 'market.downloads')}
+          </span>
+          <span className="ml-auto font-medium text-primary">{t('market.action.' + item.type)}</span>
+        </div>
       </div>
     </article>
   )

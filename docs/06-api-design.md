@@ -277,6 +277,16 @@ Public API 的可见性规则：
 
 使用 Bearer Token 时，统一搜索 `GET /api/v1/catalog/search` 仅向具有 `software:read` 的令牌返回软件。该范围允许读取 `GET /api/v1/software/apps`、`GET /api/v1/software/apps/{slug}` 和 `GET /api/v1/software/categories`，通过 `POST /api/v1/software/packages/{packageId}/download-sessions` 创建下载会话，并通过 `GET` 或 `HEAD /api/v1/software/downloads/{sessionId}` 读取文件或元数据。下载会话继续校验所属用户、有效期和发布状态。该范围不允许软件管理和机器发布。
 
+软件管理员可以通过 `PUT /api/v1/admin/software/apps/{id}/guest-access` 和请求体 `{"enabled":true}` 为单个应用开启访客访问。写入需要软件管理员或超级管理员会话及 CSRF。该设置默认关闭，管理员列表通过 `guestAccessEnabled` 返回当前值。
+
+管理员使用相同的会话和 CSRF 要求，通过 `PUT /api/v1/admin/software/apps/{id}/cli-command` 提交 `{"cliCommand":"rtk"}`，指定软件包中的独立命令。命令名省略 Windows 扩展名，匹配 `[a-z][a-z0-9_-]{0,63}`，禁止系统设备名和 xthub 自身的命令别名。提交 `{"cliCommand":null}` 可关闭。接口返回更新后的管理员摘要，软件详情也返回 `cliCommand`。该设置不改变可见性或下载权限。
+
+软件管理员在「软件管理 → 版本」中填写 CLI 命令名。为每个系统和架构分别上传 ZIP、TAR.GZ 或 TAR.XZ，保留原始许可证以及 Unix 执行位。以 RTK 为例，应用标识和命令名都填 `rtk`，Windows 包中包含 `rtk.exe`，Linux 和 macOS 包中包含 `rtk`。确认并发布安装包和应用后，详情页提供当前包的命令。已配置站点的用户可执行 `xthub install tool:rtk` 自动选包。工具随软件包一起校验和管理，不执行服务端脚本。
+
+访客通过 `GET /api/v1/catalog/search` 和 `GET /api/v1/software/apps/{slug}` 浏览已发布且已开启访客访问的应用。通过 `GET` 或 `HEAD /api/v1/software/packages/{packageId}/download` 下载已发布的安装包或读取其响应头，支持 `Range` 和 `If-Range`。关闭访客访问或下架后，新的访客下载请求返回 404。客户端使用 Bearer Token 调用直链时仍需 `software:read`。
+
+统一搜索的软件条目通过 `version` 返回最新的可下载版本，通过 `platformVersions` 返回各目标组合（`targetOs`、`targetArch`、可选的 `targetDistro`）的最新版本。选取规则与软件详情页一致，按发布记录 ID 降序，从仍有已发布安装包的记录中选取，原样返回展示版本号。
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/v1/whoami` | 当前 Bearer Token 对应的用户信息 |

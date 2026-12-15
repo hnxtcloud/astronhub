@@ -16,15 +16,16 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
   }
   const filename = `${name}-${version}.tgz`
   const archivePath = `${archiveDirectory}/${filename}`
-  const requestPath = `${basePath}${archivePath}`
+  const metadataPath = `${archiveDirectory}/${name}/latest.json`
+  const metadata = JSON.stringify({ version })
 
   async function pack(): Promise<Buffer> {
-    const directory = await mkdtemp(join(tmpdir(), 'astronhub-cli-'))
+    const directory = await mkdtemp(join(tmpdir(), `${name}-`))
     try {
       await run('bun', ['run', 'scripts/pack-astronhub.ts', directory], { cwd: cliRoot })
       return await readFile(join(directory, filename))
     } catch (error) {
-      throw new Error('Could not package AstronHub CLI. Run "make cli-install" from the repository root and check that Bun and npm are available.', { cause: error })
+      throw new Error(`Could not package ${name}. Run "make cli-install" from the repository root and check that Bun and npm are available.`, { cause: error })
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
@@ -32,12 +33,13 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
 
   let devArchive: Promise<Buffer> | undefined
   return {
-    name: 'astronhub-cli-distribution',
+    name: `${name}-distribution`,
     config: () => ({
       define: { __ASTRONHUB_CLI_ARCHIVE_PATH__: JSON.stringify(`/${archivePath}`) },
     }),
     async generateBundle() {
       this.emitFile({ type: 'asset', fileName: archivePath, source: await pack() })
+      this.emitFile({ type: 'asset', fileName: metadataPath, source: metadata })
     },
     configureServer(server) {
       // Register after Vite's Host check and before the SPA's HTML fallback.
@@ -45,12 +47,21 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
         server.middlewares.use(async (request, response, next) => {
           const pathname = (request.originalUrl ?? request.url ?? '').split('?')[0]
           if (!pathname.startsWith(`${basePath}${archiveDirectory}/`)) return next()
-          if (pathname !== requestPath) {
+          if (pathname !== `${basePath}${archivePath}` && pathname !== `${basePath}${metadataPath}`) {
             response.writeHead(404).end()
             return
           }
           if (request.method !== 'GET' && request.method !== 'HEAD') {
             response.writeHead(405, { Allow: 'GET, HEAD' }).end()
+            return
+          }
+          if (pathname === `${basePath}${metadataPath}`) {
+            response.writeHead(200, {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(metadata),
+              'Cache-Control': 'no-store',
+            })
+            response.end(request.method === 'HEAD' ? undefined : metadata)
             return
           }
           try {

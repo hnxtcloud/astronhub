@@ -108,8 +108,8 @@ docker run --rm \
 - Scale: one task per worker is the default policy
   (`maxConcurrentInspectionsPerWorker`); run more containers for more parallelism.
 - The toolchain inside the image: `msiinfo` (MSI), `dpkg-deb` (DEB), `rpm -qp`
-  (RPM), stdlib PE parsing (EXE). ZIP/TAR.GZ/TAR.XZ are never auto-inspected.
-- Auto-inspected formats: MSI/EXE/DEB/RPM only.
+  (RPM), and stdlib PE parsing (EXE). The worker validates ZIP/TAR.GZ/TAR.XZ
+  archive structure before an administrator enters version metadata.
 
 ### 2.3 Storage selection
 
@@ -160,6 +160,15 @@ config too, otherwise the admin UI will keep rejecting larger chunk sizes.
 - No restart is needed after a policy change (backend or worker).
 
 ## 4. Operations manual
+
+### Guest browsing and downloads
+
+1. In **Software management**, open **Releases** for the application.
+2. Publish the application and the installers you want to distribute.
+3. Turn on **Allow guest browsing and downloads**. The setting defaults to off for new and existing applications. It takes effect when saved.
+4. In a signed-out browser, find the application under recent items on the home page or use the marketplace's software filter. Open the application, select an installer, and download it.
+
+Turn the setting off to remove the application from guest search and stop new guest download requests, including requests to a previously copied link. Taking down an application or installer also stops new downloads for that content. Transfers already streaming can finish. The guest access and [anonymous update source](skillhub/guide/software-updates.md) settings are managed independently.
 
 ### 4.1 Monitoring
 
@@ -213,6 +222,11 @@ manual retry extends the auto-budget horizon instead of resetting the counter, s
 - Identical bytes (same SHA-256) re-uploaded to the same application return
   `409 duplicateSha256` — that is the crash-recovery signal that the previous
   revision already exists; do not treat it as an error to retry blindly.
+- In unified publishing, re-uploading the original file for the same version and
+  platform can resume the publisher's unconfirmed package. If its storage object
+  is missing, SkillHub restores it from the new upload after verifying the size
+  and SHA-256, and records the recovery in the audit log. If the inspection
+  exhausted its attempts, it uses the inspection console's retry limit.
 - Temp/failed upload remnants are cleaned by `SoftwareUploadCleanupTask` on the
   `cleanupScanIntervalMinutes` cadence, retaining failed temp data for
   `failedTempRetentionHours`.

@@ -3,10 +3,10 @@ import { sync as spawnSync } from 'cross-spawn'
 import { buildAstronhub } from './build-astronhub'
 
 const outputDirectory = process.argv[2]
-if (!outputDirectory) throw new Error('Pass an output directory for the AstronHub CLI archive')
+if (!outputDirectory) throw new Error('Pass an output directory for the xthub-cli archive')
 
 const packageDirectory = resolve(outputDirectory, 'package')
-// The web distribution is shared by all deployments. Users configure the site after installing.
+// The web distribution is shared by all deployments and uses the built-in default site.
 await buildAstronhub(packageDirectory, '')
 const packed = spawnSync('npm', ['pack', packageDirectory, '--pack-destination', outputDirectory, '--ignore-scripts'], {
   encoding: 'utf8',

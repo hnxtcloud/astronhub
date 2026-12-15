@@ -179,23 +179,35 @@ Sentinel 配置优先于 Cluster 和单机 `host`/`port`。在 Kubernetes 等 Se
 等待 PostgreSQL 健康后启动 server，server 启动时执行迁移，随后 Hibernate 校验表结构。
 构建必须包含待交付的源码修复，单独重启旧镜像不会更新代码。
 
-离线交付时，在构建机按目标服务器的 CPU 架构构建或拉取完整镜像，并使用固定版本标签。
-例如将修复后的 server 构建为 `registry.example/skillhub-server:v1`：
+使用同一个 BuildKit builder 重复构建 server 和 web 时，Maven、APT、Bun 和 pnpm
+会复用该 builder 上的下载缓存。依赖版本变化或缓存被清理后，缺失的依赖会按需下载。
+APT 安装层需要重新执行时会刷新索引，并复用已下载的软件包。
+
+在构建机的仓库根目录运行 `make build-images`。默认构建 `linux/amd64` 镜像，
+可用 `XTHUB_IMAGE_PLATFORM` 指定目标平台，用 `XTHUB_VERSION` 指定后续版本标签。
+首版使用 `1.5`，后端镜像为 `xthub:1.5`，其余镜像使用组件名和相同的标签。
 
 ```bash
-docker build --platform linux/amd64 -t registry.example/skillhub-server:v1 -f server/Dockerfile server
-docker save -o server-v1.tar registry.example/skillhub-server:v1
+make build-images
 ```
 
-`linux/amd64` 应替换为目标架构；其他服务镜像也需预先准备：web、scanner、
-PostgreSQL 和 Redis。将镜像包及对应版本的 Compose 文件和配置传到内网，执行
-`docker load -i server-v1.tar`（其他镜像包同样加载）。设置 `.env.release` 的
-`SKILLHUB_SERVER_IMAGE=registry.example/skillhub-server`、`SKILLHUB_VERSION=v1`，
-并确保 web、scanner 的镜像名和标签，以及 `POSTGRES_IMAGE`、`REDIS_IMAGE`
-与已加载镜像完全一致。若沿用旧版 scanner，可设置 `SKILLHUB_SCANNER_VERSION`；
-不设置时它使用 `SKILLHUB_VERSION`。需要软件包检查时，还需导入 inspector 镜像，
-设置 `SKILLHUB_INSPECTOR_IMAGE` 和随机的 `SKILLHUB_SOFTWARE_INSPECTOR_TOKEN`，
-并在启动命令中添加 `--profile software`。不要把包含密码的 `.env.release` 打进镜像包。
+Web 构建使用仓库根目录作为上下文。`web/Dockerfile` 在打包完成后运行镜像的 Nginx
+启动脚本，检查运行时配置和安装指南能否生成。导出前对交付镜像再执行一次启动检查。
+
+```bash
+docker run --rm --pull never -e SKILLHUB_API_UPSTREAM=http://127.0.0.1:9 xthub-web:1.5 nginx -t &&
+  docker save -o xthub-1.5.tar xthub:1.5 xthub-web:1.5 xthub-scanner:1.5 xthub-inspector:1.5
+```
+
+如果交付流程额外替换了前端静态文件，须用替换完成后的镜像标签执行上述 `docker run`。
+静态文件位于 `/usr/share/nginx/html`，启动模板位于 `/etc/skillhub`。
+
+将镜像包和对应的 Compose 文件传到内网，执行 `docker load -i xthub-1.5.tar`，
+并准备 PostgreSQL 和 Redis 镜像。按 `.env.release.example` 的离线示例修改
+`.env.release`，确保镜像名和标签与已加载镜像一致。若沿用旧版 scanner，单独设置
+`SKILLHUB_SCANNER_IMAGE` 和 `SKILLHUB_SCANNER_VERSION`。需要软件包检查时，设置随机的
+`SKILLHUB_SOFTWARE_INSPECTOR_TOKEN`，并在启动命令中添加 `--profile software`。
+不要把包含密码的 `.env.release` 打进镜像包。
 
 升级已有环境前，按部署的备份流程备份 PostgreSQL 和存储数据，并确认备份可恢复。
 保留现有数据库卷，执行：
@@ -224,6 +236,11 @@ SKILLHUB_STORAGE_S3_DISABLE_CHUNKED_ENCODING=true
 ```bash
 docker compose --env-file .env.release -f compose.release.yml up -d --force-recreate server
 ```
+
+软件发布在合并上传分片时会将整包写入对象存储。S3 请求的默认超时为单次尝试 60 秒、
+整次调用 180 秒。如果需要按对象存储的吞吐量调整，可在 `.env.release` 中覆盖
+`SKILLHUB_STORAGE_S3_API_CALL_ATTEMPT_TIMEOUT` 和 `SKILLHUB_STORAGE_S3_API_CALL_TIMEOUT`，
+然后重新创建 server 容器。
 
 ### 5.5 镜像标签约定
 
@@ -255,7 +272,7 @@ docker compose --env-file .env.release -f compose.release.yml up -d --force-recr
 
 1. 检出代码
 2. 登录 GHCR
-3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`。Web 镜像使用仓库根目录作为构建上下文（`docker build -f web/Dockerfile .`），同时打包首页分发的 AstronHub CLI。
+3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`。Web 镜像使用仓库根目录作为构建上下文（`docker build -f web/Dockerfile .`），同时打包首页分发的 `xthub-cli`。
 4. 推送镜像：
    - `ghcr.io/iflytek/skillhub-server`
    - `ghcr.io/iflytek/skillhub-web`

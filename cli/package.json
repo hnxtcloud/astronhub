@@ -32,6 +32,9 @@
     "LICENSE"
   ],
   "scripts": {
+    "build:xthub": "bun run scripts/build-astronhub.ts",
+    "prepare:xthub-intranet": "bun run scripts/prepare-astronhub-intranet.ts",
+    "dev:xthub": "bun run src/astronhub.ts",
     "build:astronhub": "bun run scripts/build-astronhub.ts",
     "prepare:astronhub-intranet": "bun run scripts/prepare-astronhub-intranet.ts",
     "dev:astronhub": "bun run src/astronhub.ts",

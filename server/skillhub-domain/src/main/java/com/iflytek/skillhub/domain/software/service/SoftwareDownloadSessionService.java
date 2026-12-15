@@ -37,7 +37,7 @@ public class SoftwareDownloadSessionService {
     /** Issues a session for a downloadable (published app + published package) revision. */
     @Transactional
     public IssuedDownloadSession createSession(Long packageRevisionId, String userId, Instant now) {
-        SoftwarePackageRevision revision = requireDownloadable(packageRevisionId);
+        SoftwarePackageRevision revision = requireDownloadable(packageRevisionId, true);
         int idleMinutes = (int) policyService.requireActive()
                 .config().downloadSessionIdleTimeoutMinutes();
         SoftwareDownloadSession session = new SoftwareDownloadSession(
@@ -59,19 +59,27 @@ public class SoftwareDownloadSessionService {
         if (session.isExpired(now)) {
             throw new DomainNotFoundException("error.software.download.sessionExpired", sessionId);
         }
-        SoftwarePackageRevision revision = requireDownloadable(session.getPackageRevisionId());
+        SoftwarePackageRevision revision = requireDownloadable(session.getPackageRevisionId(), true);
         session.touch(now);
         sessionRepository.save(session);
         return new ActiveDownload(session, revision);
     }
 
-    private SoftwarePackageRevision requireDownloadable(Long packageId) {
+    @Transactional
+    public SoftwarePackageRevision requireGuestDownloadable(Long packageId) {
+        return requireDownloadable(packageId, false);
+    }
+
+    private SoftwarePackageRevision requireDownloadable(Long packageId, boolean authenticated) {
         Long applicationId = packageRepository.findApplicationIdById(packageId)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.package.notFound", packageId));
         SoftwareApplication application = applicationRepository.findLockedById(applicationId)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
-        if (application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
-            throw new DomainNotFoundException("error.software.app.notFound", applicationId);
+        if (!application.isVisibleInCatalog(authenticated)) {
+            if (authenticated) {
+                throw new DomainNotFoundException("error.software.app.notFound", applicationId);
+            }
+            throw new DomainNotFoundException("error.software.package.notFound", packageId);
         }
         SoftwarePackageRevision revision = packageRepository.findLockedById(packageId)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.package.notFound", packageId));

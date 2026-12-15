@@ -14,12 +14,12 @@ import { resolveInstallTargets } from './agents/resolver'
 import { CliError } from './shared/errors'
 import { EXIT } from './shared/constants'
 import { renderError } from './shared/output'
-import { configPath, readConfig, resolveSkillRegistry, setConfig } from './astronhub/config'
+import { configPath, defaultSkillRegistry, readConfig, registryUrl, resolveSkillRegistry, setConfig } from './astronhub/config'
 import { fetchDependencySources } from './astronhub/dependency-sources'
 import { nodeInstall, type NodeOptions } from './astronhub/node-install'
 import { initializeAgent } from './astronhub/agent-init'
 import { Catalog, parseResource, type CatalogOptions } from './astronhub/catalog'
-import { manageSoftware, type SoftwareOptions } from './astronhub/software'
+import { downloadSoftware, manageSoftware, type SoftwareOptions } from './astronhub/software'
 import { managePlugin } from './astronhub/plugin'
 import { manageMcp, type McpOptions } from './astronhub/mcp'
 import { diagnose, inventory, repairSkill, updateAll } from './astronhub/inventory'
@@ -37,10 +37,12 @@ import { offlineCommand, type OfflineOptions } from './astronhub/offline'
 import { accessCommand, accessOptions, type AccessOptions } from './astronhub/access'
 import { feedbackCommand } from './astronhub/feedback'
 import { organizationCommand, type OrganizationOptions } from './astronhub/organization'
+import { checkCliVersion } from './astronhub/version-check'
+import { version as packageVersion } from '../astronhub/package.json'
 
 declare const ASTRONHUB_VERSION: string
-const version = typeof ASTRONHUB_VERSION === 'undefined' ? '0.1.0-dev' : ASTRONHUB_VERSION
-const cli = cac('astronhub')
+const version = typeof ASTRONHUB_VERSION === 'undefined' ? `${packageVersion}-dev` : ASTRONHUB_VERSION
+const cli = cac('xthub')
 cli.option('--non-interactive', 'Disable interactive prompts')
 cli.option('-q, --quiet', 'Suppress successful output unless --json is requested')
 const cliArgs = process.argv.slice(2, process.argv.includes('--') ? process.argv.indexOf('--') : undefined)
@@ -60,24 +62,24 @@ async function run(action: () => Promise<unknown>, jsonOutput = false) {
   }
 }
 
-cli.command('search [...query]', 'Search the AstronHub catalog')
+cli.command('search [...query]', 'Search the xthub catalog')
   .option('--type <kind>', 'skill, plugin, mcp, software or all')
   .option('--limit <n>', 'Page size (1-100)')
   .option('--page <n>', 'Page index (0-99)')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((query: string[], options: CatalogOptions & { type?: string; limit?: number; page?: number }) =>
     run(async () => (await Catalog.connect(options)).search(query.join(' '), options), options.json))
 
 cli.command('match [...task]', 'Rank catalog resources for a task')
   .option('-a, --agent <host>', 'Prefer matching host targets')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((task: string[], options: CatalogOptions & { agent?: string }) =>
     run(async () => (await Catalog.connect(options)).match(task.join(' '), options.agent), options.json))
 
 cli.command('info <coordinate>', 'Inspect a resource or a specific version')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((input: string, options: CatalogOptions) => run(async () => {
     const resource = parseResource(input)
@@ -87,7 +89,7 @@ cli.command('info <coordinate>', 'Inspect a resource or a specific version')
 function nodeCommand(pattern: string, description: string, grouped = false) {
   const command = cli.command(pattern, description)
     .option('--pm <manager>', 'Package manager: npm or pnpm (auto-detected by default)')
-    .option('--registry <url>', 'AstronHub URL for typed resources, private npm URL for Node packages')
+    .option('--registry <url>', 'xthub URL for typed resources, private npm URL for Node packages')
     .option('-D, --dev', 'Save as a development dependency')
     .option('-E, --exact', 'Save exact versions')
     .option('--dry-run', 'Show plan without downloading packages or changing project files')
@@ -105,26 +107,41 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .option('-y, --yes', 'Confirm the installation plan')
     .option('--force', 'Replace a managed resource')
     .option('--package-id <id>', 'Select a specific compatible software package')
+    .option('--interactive', 'Open the Windows MSI, NSIS or Inno Setup wizard instead of using --yes')
+    .option('--download-only', 'Save the verified software package in the current directory without installing')
     .option('--installer <mode>', 'Windows EXE: portable, nsis or inno')
     .option('--product-key <key>', 'Windows EXE uninstall registry key name')
     .option('--profile <key>', 'MCP connection profile')
     .option('--set <binding>', 'Non-secret MCP NAME=value, repeatable')
     .option('--bearer-env <name>', 'HTTP MCP bearer token environment variable name')
-    .action((packages: string[], options: ResourceOptions) => run(async () => {
-      if ((options.installer || options.productKey) && !packages[0]?.startsWith('software:')) {
+    .action((packages: string[], options: ResourceOptions & { downloadOnly?: boolean }) => run(async () => {
+      if ((options.interactive !== undefined && options.interactive !== true) ||
+          (options.downloadOnly !== undefined && options.downloadOnly !== true)) {
+        throw new CliError('Use --interactive or --download-only once without a value', EXIT.usage)
+      }
+      if ((options.installer || options.productKey || options.interactive || options.downloadOnly) && !packages[0]?.startsWith('software:')) {
         throw new CliError('Installer options require a software coordinate', EXIT.usage)
+      }
+      if (options.interactive && (options.yes || options.nonInteractive || options.downloadOnly)) {
+        throw new CliError('--interactive cannot be combined with --yes, --non-interactive or --download-only', EXIT.usage)
+      }
+      if (options.downloadOnly && (options.yes || options.force || options.installer || options.productKey)) {
+        throw new CliError('--download-only cannot be combined with --yes, --force, --installer or --product-key', EXIT.usage)
       }
       if ((options.profile || options.set || options.bearerEnv) && !packages[0]?.startsWith('mcp:')) {
         throw new CliError('Connection options require an MCP coordinate', EXIT.usage)
       }
-      if (packages.some(value => /^(software|skill|plugin|mcp):/.test(value))) {
+      if (packages.some(value => /^(software|tool|skill|plugin|mcp):/.test(value))) {
         if (packages.length !== 1 || options.dev || options.exact || options.pm || options.ignoreScripts || options.workspaceRoot || options.filter) {
           throw new CliError('Install one catalog resource at a time without npm options', EXIT.usage)
         }
-        const resource = parseResource(packages[0]!)
+        const asTool = packages[0]!.startsWith('tool:')
+        const resource = parseResource(packages[0]!.replace(/^tool:/, 'software:'))
         if (resource.kind === 'software') {
           if (options.agent || options.global) throw new CliError('--agent and --global do not apply to software', EXIT.usage)
-          return manageSoftware(await Catalog.connect(options), resource, 'install', options)
+          const catalog = await Catalog.connect(options)
+          if (options.downloadOnly) return downloadSoftware(catalog, resource, options)
+          return manageSoftware(catalog, resource, 'install', { ...options, asTool })
         }
         if (options.packageId !== undefined) throw new CliError('--package-id applies to software only', EXIT.usage)
         if (resource.kind === 'plugin' || resource.kind === 'mcp') {
@@ -141,7 +158,7 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
       return nodeInstall(packages.map(value => value.replace(/^npm:/, '')), options)
     }, options.json))
 }
-nodeCommand('install [...packages]', 'Install a typed catalog resource or Node dependencies')
+nodeCommand('install [...packages]', 'Install a CLI on your PATH (tool:rtk), a catalog resource or Node dependencies')
 nodeCommand('node <action> [...packages]', 'Node add/install: aliases for install', true)
 nodeCommand('npm <action> [...packages]', 'Node dependencies through the npm registry', true)
 
@@ -157,7 +174,7 @@ cli.command('org <action>', 'Organizations: list, create, member, roles, add, su
   .option('--limit <n>', 'Page size')
   .option('--dry-run', 'Preview changes')
   .option('-y, --yes', 'Confirm organization changes')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((action: string, options: OrganizationOptions) =>
     run(async () => organizationCommand(await Catalog.connect(options), action, accessOptions(options, cliArgs)), options.json))
@@ -173,7 +190,7 @@ cli.command('access <action> [target]', 'Request, list, check, inspect status, a
   .option('--limit <n>', 'Page size')
   .option('--dry-run', 'Show access changes without submitting')
   .option('-y, --yes', 'Confirm the access change')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((action: string, target: string | undefined, options: AccessOptions) =>
     run(async () => accessCommand(await Catalog.connect(options), action, target, accessOptions(options, cliArgs)), options.json))
@@ -182,7 +199,7 @@ cli.command('feedback <action> <orgId>', 'Organization feedback: report, summary
   .option('--coordinate <coordinate>', 'Inspect change impact for a resource')
   .option('--file <file>', 'Report or budget JSON')
   .option('-y, --yes', 'Confirm submission')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((action: string, orgId: string, options: CatalogOptions & Parameters<typeof feedbackCommand>[3]) =>
     run(async () => ({ ok: true, data: await feedbackCommand(await Catalog.connect(options), action, orgId, options) }), options.json))
@@ -197,7 +214,7 @@ cli.command('env <action>', 'Organization environments: list, resolve, profile, 
   .option('--page <n>', 'Organization list page')
   .option('--limit <n>', 'Page size')
   .option('-y, --yes', 'Confirm profile or assignment changes')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((action: string, options: EnvironmentOptions) =>
     run(async () => environmentCommand(await Catalog.connect(options), action, accessOptions(options, cliArgs)), options.json))
@@ -209,7 +226,7 @@ cli.command('offline <action> <directory>', 'Offline bundles: keygen, export, in
   .option('--expected-digest <sha256>', 'Only refill, review or install this bundle digest')
   .option('--dry-run', 'Preview offline installation')
   .option('-y, --yes', 'Confirm refill, review or installation')
-  .option('--registry <url>', 'Original AstronHub server')
+  .option('--registry <url>', 'Original xthub server')
   .option('--json', 'Output JSON')
   .action((action: string, directory: string, options: OfflineOptions & CatalogOptions) => run(async () => {
     const result = await offlineCommand(await Catalog.connect(options), action, directory, options)
@@ -218,7 +235,7 @@ cli.command('offline <action> <directory>', 'Offline bundles: keygen, export, in
   }, options.json))
 
 cli.command('source <action> [manager] [url]', 'List, check, set or clear dependency sources')
-  .option('--registry <url>', 'AstronHub server for list and check')
+  .option('--registry <url>', 'xthub server for list and check')
   .option('--json', 'Output JSON')
   .action((action: string, manager: string | undefined, url: string | undefined, options: CatalogOptions) => run(async () => {
     const result = await sourcesCommand(action, manager, url, options.registry)
@@ -237,7 +254,7 @@ cli.command('model <action> [id]', 'New API models: list, info, use, current, co
 
 for (const kind of ['agent', 'workflow', 'service'] as const) {
   const command = cli.command(`${kind} <action> [value]`, 'List, search, inspect, import, publish or add a definition')
-    .option('--registry <url>', 'AstronHub server')
+    .option('--registry <url>', 'xthub server')
     .option('--namespace <slug>', 'Publication namespace')
     .option('--visibility <scope>', 'namespace-only, private or public')
     .option('--local', 'Use an exact installed or locally imported version')
@@ -258,7 +275,7 @@ cli.command('kb <action> [...values]', 'WeKnora knowledge bases: list, info, con
     run(() => knowledgeCommand(action, values, options), options.json))
 
 cli.command('deps <manager> [...packages]', 'Run npm, pnpm, pip, uv, Maven or Go with the configured source')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--dry-run', 'Preview without running the package manager')
   .option('--ignore-scripts', 'Disable npm or pnpm lifecycle scripts')
   .option('--json', 'Output JSON')
@@ -269,7 +286,7 @@ type ResourceOptions = NodeOptions & SkillOptions & SoftwareOptions & McpOptions
 
 for (const kind of ['runtime', 'tool'] as const) {
   cli.command(`${kind} <action> [program]`, 'search, install, list, use, unuse, which, env, exec or remove a managed program')
-    .option('--registry <url>', 'AstronHub server')
+    .option('--registry <url>', 'xthub server')
     .option('--from <coordinate>', 'Source software:slug in the catalog')
     .option('--package-id <id>', 'Specific compatible software package')
     .option('--bin <path>', 'Relative path to the executable in the package')
@@ -284,7 +301,7 @@ for (const kind of ['plugin', 'mcp'] as const) {
   const cmd = cli.command(kind === 'plugin' ? 'plugin <action> <coordinate>' : 'mcp <action> [coordinate]', kind === 'plugin'
     ? 'Manage plugins on codex, claude-code or pi' : 'Configure MCP or serve tools over stdio with mcp serve')
     .option('-a, --agent <host>', 'Select the host')
-    .option('--registry <url>', 'AstronHub server')
+    .option('--registry <url>', 'xthub server')
     .option('--check', 'Check availability only')
     .option('--dry-run', 'Show the plan without changing the host')
     .option('-y, --yes', 'Confirm host changes')
@@ -311,8 +328,8 @@ for (const kind of ['plugin', 'mcp'] as const) {
   }, options.json))
 }
 
-cli.command('list', 'Show installed resources for this AstronHub site')
-  .option('--registry <url>', 'AstronHub server')
+cli.command('list', 'Show installed resources for this xthub site')
+  .option('--registry <url>', 'xthub server')
   .option('--json', 'Output JSON')
   .action((options: CatalogOptions) => run(async () => {
     const catalog = await Catalog.connect(options)
@@ -320,7 +337,7 @@ cli.command('list', 'Show installed resources for this AstronHub site')
   }, options.json))
 
 cli.command('doctor', 'Inspect local resource health and detected Agent directories')
-  .option('--registry <url>', 'AstronHub server')
+  .option('--registry <url>', 'xthub server')
   .option('--project', 'Check this project against its lock without contacting the registry')
   .option('--json', 'Output JSON')
   .action((options: CatalogOptions & { project?: boolean }) => run(async () => {
@@ -340,7 +357,7 @@ async function projectOperation(action: Parameters<typeof projectCommand>[1], op
 
 for (const action of ['plan', 'setup', 'sync'] as const) {
   const command = cli.command(action, 'Resolve or apply astronhub.yaml in dependency order')
-    .option('--registry <url>', 'AstronHub server')
+    .option('--registry <url>', 'xthub server')
     .option('--offline', 'Check locally installed resources using astronhub.lock')
     .option('--dry-run', 'Preview changes')
     .option('--json', 'Output JSON')
@@ -351,7 +368,7 @@ for (const action of ['plan', 'setup', 'sync'] as const) {
 
 for (const action of ['uninstall', 'update', 'repair'] as const) {
   const cmd = cli.command(action === 'uninstall' ? 'uninstall <coordinate>' : `${action} [coordinate]`, `${action} a managed resource`)
-    .option('--registry <url>', 'AstronHub server')
+    .option('--registry <url>', 'xthub server')
     .option('-a, --agent <name>', 'Agent host')
     .option('--force', 'Allow replacing modified managed files')
     .option('--dry-run', 'Show the plan without changing files')
@@ -374,10 +391,11 @@ for (const action of ['uninstall', 'update', 'repair'] as const) {
       if (!result.ok) process.exitCode = EXIT.generic
       return result
     }
-    const resource = parseResource(input)
+    const asTool = input.startsWith('tool:')
+    const resource = parseResource(input.replace(/^tool:/, 'software:'))
     if (resource.kind === 'software') {
       if (options.agent) throw new CliError('--agent does not apply to software', EXIT.usage)
-      return manageSoftware(await Catalog.connect(options), resource, action, options)
+      return manageSoftware(await Catalog.connect(options), resource, action, { ...options, asTool })
     }
     if (action === 'repair' && (options.force || resource.version)) {
       throw new CliError('Repair by unversioned coordinate without --force', EXIT.usage)
@@ -430,7 +448,6 @@ async function manageSkill(action: string, values: string[], options: SkillOptio
   if (!['add', 'find', 'list', 'remove', 'update'].includes(action)) throw new CliError('Skill action must be add, find, list, remove or update', EXIT.usage)
   const config = await readConfig()
   const registry = resolveSkillRegistry(config, options.registry)
-  if (!registry) throw new CliError('Configure skillRegistry or pass --registry <SkillHub URL>', EXIT.usage)
   const agents = options.agent === undefined ? undefined : Array.isArray(options.agent) ? options.agent : [options.agent]
   const common = { registry, ...(options.token || process.env.ASTRONHUB_TOKEN ? { token: options.token || process.env.ASTRONHUB_TOKEN! } : {}), ...(options.json ? { json: true } : {}) }
   if (options.dir && (agents?.length || options.global)) throw new CliError('--dir is exclusive with --agent and --global', EXIT.usage)
@@ -486,20 +503,27 @@ async function manageSkill(action: string, values: string[], options: SkillOptio
   })
 }
 
-cli.command('config [action] [key] [value]', 'Show or set local config, or fetch dependency sources from AstronHub')
-  .option('--registry <url>', 'AstronHub site URL to fetch from and save for future commands')
+cli.command('config [action] [key] [value]', 'Show the active site and local settings, set a key, or fetch dependency sources')
+  .option('--registry <url>', 'xthub site URL to fetch from and save for future commands')
   .option('--json', 'Output JSON')
+  .example('xthub config show')
+  .example('xthub config fetch')
+  .example('xthub config set skillRegistry <site URL>')
+  .example('xthub config set packageManager pnpm')
   .action((action: string | undefined, key: string | undefined, value: string | undefined, options: { registry?: string; json?: boolean }) => run(async () => {
     if (action === 'fetch') {
-      if (key || value) throw new CliError('Usage: astronhub config fetch [--registry <AstronHub URL>]', EXIT.usage)
+      if (key || value) throw new CliError('Usage: xthub config fetch [--registry <site URL>]', EXIT.usage)
       const site = resolveSkillRegistry(await readConfig(), options.registry)
       const dependencySources = await fetchDependencySources(site)
       if (options.registry) await setConfig('skillRegistry', options.registry)
       return { ok: true, skillRegistry: site, ...dependencySources }
     }
     if (options.registry) throw new CliError('--registry is only supported with config fetch', EXIT.usage)
-    if (!action || action === 'show') return { ok: true, path: configPath(), config: await readConfig() }
-    if (action !== 'set' || !key || !value) throw new CliError('Usage: astronhub config set <key> <value>', EXIT.usage)
+    if (!action || action === 'show') {
+      const config = await readConfig()
+      return { ok: true, path: configPath(), defaultSkillRegistry, skillRegistry: registryUrl(resolveSkillRegistry(config)), config }
+    }
+    if (action !== 'set' || !key || !value) throw new CliError('Usage: xthub config set <key> <value>', EXIT.usage)
     return { ok: true, path: configPath(), config: await setConfig(key, value) }
   }, options.json))
 
@@ -512,7 +536,6 @@ for (const action of ['login', 'logout', 'whoami'] as const) {
     .action((options: { registry?: string; token?: string; open?: boolean; json?: boolean; nonInteractive?: boolean }) => run(async () => {
       const config = await readConfig()
       const registry = resolveSkillRegistry(config, options.registry)
-      if (!registry) throw new CliError('Configure skillRegistry first', EXIT.usage)
       const token = options.token || process.env.ASTRONHUB_TOKEN
       if (action === 'login' && options.nonInteractive && !token) throw new CliError('Non-interactive login requires ASTRONHUB_TOKEN or --token', EXIT.usage)
       const common = { registry, ...(token ? { token } : {}), ...(options.json ? { json: true } : {}) }
@@ -537,11 +560,35 @@ cli.command('init', 'Install the CLI usage Skill and add a pointer to project in
 
 cli.help()
 const args = process.argv.slice(2)
+let versionCheck: ReturnType<typeof checkCliVersion> | undefined
+let checkForUpdates = !quiet
 if (args.length === 1 && ['--version', '-v'].includes(args[0]!)) process.stdout.write(`${version}\n`)
 else {
   try {
-    const parsed = cli.parse(process.argv, { run: false })
+    // cac registers kebab-case booleans in camelCase. Match that name before
+    // parsing so "install --download-only software:slug" keeps its coordinate.
+    const argv = cliArgs.includes('install') && cliArgs.includes('--download-only')
+      ? process.argv.map((arg, i) => i >= 2 && i < cliArgs.length + 2 && arg === '--download-only' ? '--downloadOnly' : arg)
+      : process.argv
+    const parsed = cli.parse(argv, { run: false })
     if (!cli.matchedCommand && parsed.args.length) throw new CliError(`Unknown command: ${parsed.args.join(' ')}`, EXIT.usage)
+    const command = cli.matchedCommandName
+    const firstArgument = parsed.args[0] ?? ''
+    const configAction = command === 'config' ? firstArgument : undefined
+    // Local operations and MCP's stdio server must not start a background request.
+    const usesInstalledProgram = (command === 'tool' || command === 'runtime') &&
+      !['search', 'install'].includes(firstArgument)
+    const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
+      || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
+      || (command === 'mcp' && firstArgument === 'serve')
+      || usesInstalledProgram
+    checkForUpdates &&= !localOnly
+    const installsNodeDependencies = command === 'node' || command === 'npm' ||
+      (command === 'install' && !/^(software|tool|skill|plugin|mcp):/.test(firstArgument))
+    const usesSiteOverride = !installsNodeDependencies && (command !== 'config' || configAction === 'fetch')
+    const siteOverride = usesSiteOverride && typeof parsed.options.registry === 'string' ? parsed.options.registry : undefined
+    // Config writes should check the source that was just saved.
+    if (checkForUpdates && configAction !== 'set') versionCheck = checkCliVersion(version, siteOverride)
     if (!args.length) cli.outputHelp()
     else await cli.runMatchedCommand()
   } catch (error) {
@@ -549,3 +596,5 @@ else {
     process.exitCode = error instanceof CliError ? error.exitCode : EXIT.usage
   }
 }
+const updateNotice = checkForUpdates ? await (versionCheck ?? checkCliVersion(version)) : undefined
+if (updateNotice && (!json || !process.exitCode)) process.stderr.write(`${updateNotice}\n`)

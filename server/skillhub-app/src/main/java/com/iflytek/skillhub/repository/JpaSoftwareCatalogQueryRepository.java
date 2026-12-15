@@ -4,7 +4,6 @@ import com.iflytek.skillhub.domain.software.SoftwareApplication;
 import com.iflytek.skillhub.domain.software.SoftwareApplicationRepository;
 import com.iflytek.skillhub.domain.software.SoftwareApplicationStatus;
 import com.iflytek.skillhub.domain.software.SoftwareCategory;
-import com.iflytek.skillhub.domain.software.SoftwareCategory;
 import com.iflytek.skillhub.domain.software.SoftwareCategoryRepository;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevisionRepository;
@@ -132,9 +131,9 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
     }
 
     @Override
-    public SoftwareAppDetailResponse findPublishedAppDetail(String slug) {
+    public SoftwareAppDetailResponse findPublishedAppDetail(String slug, boolean authenticated) {
         SoftwareApplication app = applicationRepository.findBySlug(slug)
-                .filter(application -> application.getStatus() == SoftwareApplicationStatus.PUBLISHED)
+                .filter(application -> application.isVisibleInCatalog(authenticated))
                 .orElse(null);
         if (app == null) {
             return null;
@@ -155,14 +154,21 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                 .filter(release -> packagesByRelease.containsKey(release.getId()))
                 .map(release -> toRelease(release,
                         packagesByRelease.getOrDefault(release.getId(), List.of()),
-                        recommendationsByRelease.getOrDefault(release.getId(), List.of())))
+                        recommendationsByRelease.getOrDefault(release.getId(), List.of()), authenticated))
                 .toList();
 
         return new SoftwareAppDetailResponse(
-                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(),
-                app.getCategoryCode(), categoryName, app.getStatus().name(), app.getCreatedAt(),
+                app.getId(), app.getSlug(), app.getName(), app.getDescription(), authenticated ? app.getIconObjectKey() : null,
+                app.getCategoryCode(), categoryName, app.getStatus().name(), app.getCliCommand(), app.getCreatedAt(),
                 releaseResponses
         );
+    }
+
+    @Override
+    public SoftwareAppAdminSummaryResponse getAdminSummary(Long applicationId) {
+        Object[] row = entityManager.createQuery("select a, c.name " + APPS_JOIN + " where a.id = :id", Object[].class)
+                .setParameter("id", applicationId).getSingleResult();
+        return SoftwarePresentationMapper.toAdminSummary((SoftwareApplication) row[0], (String) row[1]);
     }
 
     @Override
@@ -214,11 +220,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                                                            Map<String, String> categoryNames) {
         String categoryName = categoryNameRow != null ? categoryNameRow
                 : (app.getCategoryCode() == null ? null : categoryNames.get(app.getCategoryCode()));
-        return new SoftwareAppAdminSummaryResponse(
-                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(),
-                app.getCategoryCode(), categoryName, app.getStatus().name(),
-                app.getCreatedAt(), app.getUpdatedAt()
-        );
+        return SoftwarePresentationMapper.toAdminSummary(app, categoryName);
     }
 
     private SoftwareAppSummaryResponse toSummary(SoftwareApplication app, String categoryNameRow,
@@ -233,10 +235,11 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
 
     private SoftwareReleaseResponse toRelease(SoftwareRelease release,
                                               List<SoftwarePackageRevision> packages,
-                                              List<SoftwareRecommendation> recommendations) {
+                                              List<SoftwareRecommendation> recommendations,
+                                              boolean authenticated) {
         List<SoftwarePackageResponse> packageResponses = packages.stream()
                 .sorted(Comparator.comparing(SoftwarePackageRevision::getId).reversed())
-                .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toPackage)
+                .map(revision -> SoftwarePresentationMapper.toPackage(revision, authenticated))
                 .toList();
         Instant publishedAt = packages.stream()
                 .map(SoftwarePackageRevision::getPublishedAt)
@@ -244,6 +247,8 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                 .max(Instant::compareTo)
                 .orElse(null);
         List<SoftwareRecommendationResponse> recommendationResponses = recommendations.stream()
+                .filter(recommendation -> authenticated || packages.stream()
+                        .anyMatch(pkg -> pkg.getId().equals(recommendation.getPackageRevisionId())))
                 .map(com.iflytek.skillhub.repository.SoftwarePresentationMapper::toRecommendation)
                 .toList();
         return new SoftwareReleaseResponse(

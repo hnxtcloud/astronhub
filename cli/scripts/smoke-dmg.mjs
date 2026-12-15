@@ -18,7 +18,7 @@ const app = name + '.app'
 const versions = ['1.0.0', '2.0.0']
 const marker = 'Contents/Resources/version.txt'
 const ref = 'software:dmg-fixture'
-const entry = fileURLToPath(new URL('../dist/astronhub-cli/bin/astronhub.mjs', import.meta.url))
+const entry = fileURLToPath(new URL('../dist/xthub-cli/bin/xthub.mjs', import.meta.url))
 
 /** @param {string} version */
 function plist(version) {

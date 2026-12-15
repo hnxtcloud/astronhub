@@ -44,11 +44,7 @@ AstronHub is a registry, catalog, discovery, and governance product. It is not a
 
 ## Product Naming
 
-The user-facing product name is AstronHub（星枢）.
-
-The first implementation changes only brand strings visible in the Web UI, including the application title, header, navigation, and accessible brand labels. Existing repository names, Maven modules, Java packages, database names, environment variables, images, API paths, npm package names, CLI commands, README content, and historical documentation remain unchanged.
-
-New design documents use AstronHub terminology. Existing Skill-specific documents continue to describe the Skill subsystem without a bulk rewrite.
+The current product name is **xthub**. See [CONTEXT.md](../CONTEXT.md). Earlier references to AstronHub in this historical specification refer to xthub. Existing integration identifiers remain compatible.
 
 ## Domain Boundaries
 

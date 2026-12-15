@@ -8,6 +8,7 @@ import com.iflytek.skillhub.dto.software.SoftwareDownloadSessionResponse;
 import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,7 +43,7 @@ public class SoftwareDownloadAppService {
                 sessionService.createSession(packageRevisionId, userId, Instant.now(clock));
         SoftwareDownloadSession session = issued.session();
         audit.record(userId, "software.download.start", "SOFTWARE_PACKAGE", packageRevisionId,
-                java.util.Map.of("downloadSessionId", session.getId(), "byteSize", issued.revision().getByteSize(),
+                Map.of("downloadSessionId", session.getId(), "byteSize", issued.revision().getByteSize(),
                         "sha256", issued.revision().getSha256()));
         return new SoftwareDownloadSessionResponse(session.getId(),
                 "/api/v1/software/downloads/" + session.getId(), session.getExpiresAt());
@@ -57,16 +58,28 @@ public class SoftwareDownloadAppService {
                 sessionService.openForDownload(sessionId, userId, Instant.now(clock));
         SoftwarePackageRevision revision = active.revision();
         long size = transferStorage.objectSize(revision.getObjectKey());
-        return new DownloadTarget(active.session(), revision, size);
+        return new DownloadTarget(revision, size, false);
+    }
+
+    @Transactional
+    public DownloadTarget openGuestDownload(Long packageId, String actorId, boolean headOnly) {
+        SoftwarePackageRevision revision = sessionService.requireGuestDownloadable(packageId);
+        long size = transferStorage.objectSize(revision.getObjectKey());
+        if (!headOnly) {
+            audit.record(actorId, "software.download.guest", "SOFTWARE_PACKAGE", packageId,
+                    Map.of("byteSize", size, "sha256", revision.getSha256()));
+        }
+        return new DownloadTarget(revision, size, true);
     }
 
     /** Bounded read of {@code length} bytes at {@code offset}; caller closes the stream. */
     public java.io.InputStream openRange(DownloadTarget target, long offset, long length) {
+        if (target.guest()) {
+            return readLeases.openForGuestDownload(target.revision().getId(), offset, length);
+        }
         return readLeases.open(target.revision().getId(), offset, length, false);
     }
 
-    public record DownloadTarget(SoftwareDownloadSession session,
-                                 SoftwarePackageRevision revision,
-                                 long byteSize) {
+    public record DownloadTarget(SoftwarePackageRevision revision, long byteSize, boolean guest) {
     }
 }

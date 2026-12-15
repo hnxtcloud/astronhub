@@ -12,6 +12,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Locale;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -37,11 +39,20 @@ public class PublicationMaterialService {
         String lower = name.toLowerCase(Locale.ROOT);
         String format = lower.endsWith(".tar.gz") || lower.endsWith(".tgz") ? "TGZ" : lower.endsWith(".zip") ? "ZIP" : "";
         if (!format.isEmpty()) {
-            if (file.getSize() > imports.limits().repositoryBytes()) return draft;
+            var pluginLimits = imports.limits();
+            if (file.getSize() > pluginLimits.repositoryBytes()) return draft;
             Path temp = Files.createTempFile("publication-detect-", ".bin");
             try {
                 try (var input = file.getInputStream()) { Files.copy(input, temp, StandardCopyOption.REPLACE_EXISTING); }
-                try (var scan = scanner.scan(temp, format, imports.limits())) {
+                var hints = format.equals("ZIP") ? zipHints(temp, pluginLimits.files()) : null;
+                if (hints != null && !hints.skillManifest() && !hints.pluginManifest()) {
+                    if (hints.executable()) {
+                        draft.put("type", "SOFTWARE").put("format", "zip");
+                        draft.remove("warnings");
+                    }
+                    return draft;
+                }
+                try (var scan = scanner.scan(temp, format, pluginLimits)) {
                     if (!scan.candidates().isEmpty()) {
                         var first = scan.candidates().getFirst();
                         draft.put("type", "PLUGIN").put("name", first.nativeName()).put("slug", first.suggestedSlug())
@@ -54,7 +65,7 @@ public class PublicationMaterialService {
                     draft.putArray("warnings").add("publication.detectionInvalid");
                     return draft;
                 }
-                if (format.equals("ZIP")) {
+                if (hints != null && hints.skillManifest()) {
                     if (file.getSize() > limits.getMaxPackageSize()) return draft;
                     var extracted = skills.extractWithWarnings(file);
                     var entries = extracted.entries();
@@ -67,6 +78,8 @@ public class PublicationMaterialService {
                         draft.set("warnings", mapper.valueToTree(extracted.warnings()));
                     }
                 }
+            } catch (ZipException malformed) {
+                draft.putArray("warnings").add("publication.detectionInvalid");
             } finally { Files.deleteIfExists(temp); }
         } else {
             try (var in = file.getInputStream()) {
@@ -83,6 +96,28 @@ public class PublicationMaterialService {
         }
         return draft;
     }
+
+    private record ZipHints(boolean skillManifest, boolean pluginManifest, boolean executable) {}
+
+    /** Only inspect names for portable tools. Software inspection validates the actual archive. */
+    private static ZipHints zipHints(Path archive, int maxFiles) throws IOException {
+        try (var zip = new ZipFile(archive.toFile())) {
+            if (zip.size() > maxFiles) throw new ZipException("Too many entries for detection");
+            boolean skillManifest = false, pluginManifest = false, executable = false;
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                if (entry.isDirectory()) continue;
+                String path = entry.getName().replace('\\', '/').strip().toLowerCase(Locale.ROOT);
+                String base = path.substring(path.lastIndexOf('/') + 1);
+                skillManifest |= base.equals("skill.md");
+                pluginManifest |= base.equals("plugin.json") || base.equals("package.json");
+                executable |= base.endsWith(".exe");
+            }
+            return new ZipHints(skillManifest, pluginManifest, executable);
+        }
+    }
+
     public MultipartFile stored(String key, String name, long size) {
         return new MultipartFile() {
             public String getName() { return "file"; }
@@ -105,6 +140,14 @@ public class PublicationMaterialService {
         if (file.isEmpty()) throw new DomainBadRequestException("error.publication.material");
         try (var input = file.getInputStream()) { storage.putObject(key, input, file.getSize(), "application/octet-stream"); }
     }
+
+    /** The caller holds the package lock and has verified the staged file's digest. */
+    boolean restoreMissingObject(String key, MultipartFile verifiedMaterial) throws IOException {
+        if (storage.exists(key)) return false;
+        store(key, verifiedMaterial);
+        return true;
+    }
+
     public void delete(String key) { if (key != null) storage.deleteObject(key); }
     public void discardAfterCommit(java.util.List<String> keys) {
         Runnable cleanup = () -> keys.forEach(key -> {

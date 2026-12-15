@@ -99,7 +99,9 @@ public class PublicationTaskAppService {
         if (progress.has("appId") || progress.path("results").size() > 0) {
             var pinned = new ArrayList<>(List.of("type", "namespace"));
             if (progress.has("appId")) pinned.addAll(List.of("slug", "appId"));
-            if (progress.has("uploadId")) pinned.addAll(List.of("version", "format", "targetOs", "targetArch", "targetDistro"));
+            if (progress.has("uploadId") || progress.has("packageId")) {
+                pinned.addAll(List.of("version", "format", "targetOs", "targetArch", "targetDistro"));
+            }
             for (String field : pinned) {
                 if (!previous.path(field).equals(next.path(field))) throw new DomainConflictException("error.publication.bound");
             }

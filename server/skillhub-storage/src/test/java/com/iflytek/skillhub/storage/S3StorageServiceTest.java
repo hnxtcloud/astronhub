@@ -12,9 +12,11 @@ import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.CreateBucketResponse;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -109,6 +111,20 @@ class S3StorageServiceTest {
         verify(client, never()).headBucket(any(HeadBucketRequest.class));
         verify(client, never()).createBucket(any(CreateBucketRequest.class));
         verify(client).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+    }
+
+    @Test
+    void existsRecognizesAnUnmodeled404AndSurfacesPermissionErrors() {
+        S3Client client = mock(S3Client.class);
+        when(client.headObject(any(HeadObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(404).build())
+                .thenThrow(S3Exception.builder().statusCode(403).build());
+        var service = new TestableS3StorageService(properties(false), client, mock(S3Presigner.class));
+        service.init();
+
+        assertThat(service.exists("software/packages/missing.zip")).isFalse();
+        assertThatThrownBy(() -> service.exists("software/packages/forbidden.zip"))
+                .isInstanceOf(StorageAccessException.class);
     }
 
     @Test

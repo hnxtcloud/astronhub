@@ -1,5 +1,6 @@
 package com.iflytek.skillhub.domain.software;
 
+import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -48,6 +49,12 @@ public class SoftwareApplication {
 
     @Column(name = "download_count", nullable = false)
     private Long downloadCount = 0L;
+
+    @Column(name = "guest_access_enabled", nullable = false)
+    private boolean guestAccessEnabled;
+
+    @Column(name = "cli_command", length = 64)
+    private String cliCommand;
 
     @Version
     @Column(name = "entity_version", nullable = false)
@@ -144,6 +151,33 @@ public class SoftwareApplication {
 
     public Long getDownloadCount() {
         return downloadCount;
+    }
+
+    public boolean isGuestAccessEnabled() {
+        return guestAccessEnabled;
+    }
+
+    public void setGuestAccessEnabled(boolean enabled, String actorId) {
+        guestAccessEnabled = enabled;
+        updatedBy = actorId;
+    }
+
+    public boolean isVisibleInCatalog(boolean authenticated) {
+        return status == SoftwareApplicationStatus.PUBLISHED && (authenticated || guestAccessEnabled);
+    }
+
+    public String getCliCommand() {
+        return cliCommand;
+    }
+
+    /** A portable executable basename, never a shell fragment, path or launcher alias. */
+    public void setCliCommand(String command, String actorId) {
+        if (command != null && (!command.matches("[a-z][a-z0-9_-]{0,63}")
+                || command.matches("con|prn|aux|nul|com[0-9]|lpt[0-9]|xthub|xthub-cli|astronhub"))) {
+            throw new DomainBadRequestException("error.software.app.cliCommandInvalid");
+        }
+        cliCommand = command;
+        updatedBy = actorId;
     }
 
     public long getEntityVersion() {

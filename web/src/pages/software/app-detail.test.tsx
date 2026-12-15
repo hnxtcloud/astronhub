@@ -51,6 +51,8 @@ vi.mock('@/shared/ui/table', () => ({
 
 const useAppDetail = vi.fn()
 const useCreateDownloadSession = vi.fn()
+const useAuth = vi.hoisted(() => vi.fn())
+vi.mock('@/features/auth/use-auth', () => ({ useAuth }))
 vi.mock('@/features/software/use-software-queries', () => ({
   useAppDetail: (slug: string | undefined) => useAppDetail(slug),
   useCreateDownloadSession: () => useCreateDownloadSession(),
@@ -119,6 +121,7 @@ const detail = {
 describe('SoftwareAppDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAuth.mockReturnValue({ user: { userId: 'member' }, isLoading: false })
     useAppDetail.mockReturnValue({ data: detail, isLoading: false })
     useCreateDownloadSession.mockReturnValue({
       // hash-only URL: jsdom performs hash navigation natively, letting the
@@ -168,6 +171,33 @@ describe('SoftwareAppDetailPage', () => {
     await vi.waitFor(() => {
       expect(window.location.hash).toBe('#download-token')
     })
+  })
+
+  it('copies the exact portable package command and hides it for native installers', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const release = detail.releases[0]
+    useAppDetail.mockReturnValue({ data: { ...detail, cliCommand: 'demo', releases: [{
+      ...release, packages: [...release.packages, { ...release.packages[0], id: 17, fileName: 'demo.zip', format: 'ZIP' }],
+    }] } })
+    const view = render(<SoftwareAppDetailPage />)
+    expect(view.queryByText(/xthub install/)).toBeNull()
+    fireEvent.click(view.getByRole('radio', { name: /demo.zip/ }))
+    const command = `xthub install tool:demo-app --package-id 17 --registry ${location.origin}/`
+    expect(view.getByText(command)).toBeTruthy()
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    try {
+      fireEvent.click(view.getByRole('button', { name: 'softwareAppDetail.copy' }))
+      await view.findByText('softwareAppDetail.copied')
+      expect(writeText).toHaveBeenCalledWith(command)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('offers a direct package download to guests', () => {
+    useAuth.mockReturnValue({ user: null, isLoading: false })
+    const view = render(<SoftwareAppDetailPage />)
+    expect(view.getByRole('link', { name: 'softwareAppDetail.download' }).getAttribute('href'))
+      .toBe('/api/v1/software/packages/11/download')
+    expect(view.queryByRole('button', { name: 'softwareAppDetail.download' })).toBeNull()
   })
 
   it('uses the selected package id and hides revoked packages and recommendations', async () => {

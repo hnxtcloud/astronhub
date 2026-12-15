@@ -42,11 +42,12 @@ export function usePublishedApps(params: {
   })
 }
 
-export function useAppDetail(slug: string | undefined) {
+export function useAppDetail(slug: string, userId: string | null, authLoading: boolean) {
   return useQuery({
-    queryKey: [...SOFTWARE_KEY, 'app', slug],
-    queryFn: () => softwareApi.getAppDetail(slug ?? ''),
-    enabled: !!slug,
+    queryKey: [...SOFTWARE_KEY, 'app', slug, userId],
+    queryFn: () => softwareApi.getAppDetail(slug),
+    enabled: !authLoading,
+    meta: { skipGlobalErrorHandler: true },
   })
 }
 
@@ -89,6 +90,35 @@ export function useSetSoftwareAppStatus() {
       softwareApi.setAppStatus(appId, action),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] })
+    },
+  })
+}
+
+export function useSetSoftwareCliCommand() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ appId, cliCommand }: { appId: number; cliCommand: string | null }) =>
+      softwareApi.setCliCommand(appId, cliCommand),
+    onSuccess: async (app) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', app.slug] }),
+      ])
+    },
+  })
+}
+
+export function useSetSoftwareGuestAccess() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ appId, enabled }: { appId: number; enabled: boolean }) =>
+      softwareApi.setGuestAccess(appId, enabled),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app'] }),
+        queryClient.invalidateQueries({ queryKey: ['capability-catalog'] }),
+      ])
     },
   })
 }
@@ -141,18 +171,21 @@ export interface ChunkedUploadCallbacks {
 
 /**
  * Runs the three-phase chunked transfer for one file: session, sequential
- * chunk PUTs with per-chunk digests, completion. Chunk failures abort the
- * session and release the reservation server-side via cancel.
+ * chunk PUTs with per-chunk digests, completion. Interrupted transfers can
+ * resume with an open session or start over after the session is reclaimed.
  */
 export async function runChunkedUpload(
   request: SoftwareUploadSessionCreateRequest,
   file: File,
   callbacks?: ChunkedUploadCallbacks,
 ): Promise<{ packageRevisionId: number | null; sha256: string }> {
-  const resumed = callbacks?.resumeSessionId != null
+  const previous = callbacks?.resumeSessionId != null
     ? await softwareApi.uploadProgress(callbacks.resumeSessionId) : null
-  const created = resumed ? null : await softwareApi.createUploadSession(request)
-  const session = resumed ? { id: resumed.sessionId, totalChunks: resumed.totalChunks, chunkSizeBytes: resumed.chunkSizeBytes } : created!
+  const resumed = previous?.status === 'EXPIRED' || previous?.status === 'CANCELLED' ? null : previous
+  callbacks?.signal?.throwIfAborted()
+  const session = resumed
+    ? { id: resumed.sessionId, totalChunks: resumed.totalChunks, chunkSizeBytes: resumed.chunkSizeBytes }
+    : await softwareApi.createUploadSession(request)
   callbacks?.onSession?.(session.id)
   const uploaded = new Set<number>()
   // Re-read and hash every acknowledged slice before sending new bytes. Filename,

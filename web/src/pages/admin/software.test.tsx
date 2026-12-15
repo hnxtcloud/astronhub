@@ -93,6 +93,8 @@ const hooks = vi.hoisted(() => ({
   useSoftwareCategories: vi.fn(),
   useCreateSoftwareApp: vi.fn(),
   useSetSoftwareAppStatus: vi.fn(),
+  useSetSoftwareGuestAccess: vi.fn(),
+  useSetSoftwareCliCommand: vi.fn(),
   useSoftwareReleases: vi.fn(),
   useCreateSoftwareRelease: vi.fn(),
   useSetPackageStatus: vi.fn(),
@@ -106,6 +108,8 @@ vi.mock('@/features/software/use-software-queries', () => ({
   useSoftwareCategories: hooks.useSoftwareCategories,
   useCreateSoftwareApp: hooks.useCreateSoftwareApp,
   useSetSoftwareAppStatus: hooks.useSetSoftwareAppStatus,
+  useSetSoftwareGuestAccess: hooks.useSetSoftwareGuestAccess,
+  useSetSoftwareCliCommand: hooks.useSetSoftwareCliCommand,
   useSoftwareReleases: hooks.useSoftwareReleases,
   useCreateSoftwareRelease: hooks.useCreateSoftwareRelease,
   useSetPackageStatus: hooks.useSetPackageStatus,
@@ -126,6 +130,7 @@ const draftApp = {
   categoryName: 'Development',
   createdAt: '2026-01-01T00:00:00Z',
   status: 'DRAFT',
+  guestAccessEnabled: false,
   updatedAt: '2026-01-02T00:00:00Z',
 }
 
@@ -159,6 +164,8 @@ function mockDefaults() {
   })
   hooks.useCreateSoftwareApp.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useSetSoftwareAppStatus.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  hooks.useSetSoftwareGuestAccess.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  hooks.useSetSoftwareCliCommand.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useSoftwareReleases.mockReturnValue({
     data: [
       {
@@ -214,6 +221,31 @@ describe('AdminSoftwarePage', () => {
     // unconfirmed draft offers confirm; confirmed draft offers publish
     expect(view.container.textContent).toContain('softwareAdmin.confirmPackage')
     expect(view.container.textContent).toContain('softwareAdmin.publish')
+  })
+
+  it('checks the executable name before enabling CLI installation', () => {
+    const mutate = vi.fn()
+    hooks.useSetSoftwareCliCommand.mockReturnValue({ mutate, isPending: false })
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    const input = view.getByPlaceholderText('rtk')
+    const save = view.getByRole('button', { name: 'common.save' })
+    fireEvent.change(input, { target: { value: '../bin' } })
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.change(input, { target: { value: 'rtk' } })
+    fireEvent.click(save)
+    expect(mutate).toHaveBeenCalledWith({ appId: 1, cliCommand: 'rtk' }, expect.any(Object))
+  })
+
+  it('saves guest access for the selected application', () => {
+    const mutate = vi.fn()
+    hooks.useSetSoftwareGuestAccess.mockReturnValue({ mutate, isPending: false })
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    const checkbox = view.getByRole('checkbox', { name: 'softwareAdmin.guestAccess' })
+    expect(checkbox).toHaveProperty('checked', false)
+    fireEvent.click(checkbox)
+    expect(mutate).toHaveBeenCalledWith({ appId: 1, enabled: true }, expect.any(Object))
   })
 
   it('offers confirm only for unconfirmed drafts and publish for confirmed ones', () => {

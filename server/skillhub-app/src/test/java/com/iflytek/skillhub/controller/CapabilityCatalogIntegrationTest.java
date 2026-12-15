@@ -5,13 +5,17 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.iflytek.skillhub.auth.oauth.GitHubClaimsExtractor;
 import com.iflytek.skillhub.auth.oauth.GitLabClaimsExtractor;
 import com.iflytek.skillhub.auth.oauth.OAuthLoginFlowService;
+import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.bootstrap.BuiltinSkillRemotePackageDownloader;
 import com.iflytek.skillhub.domain.mcp.McpEntryRevision;
 import com.iflytek.skillhub.domain.mcp.McpServerEntry;
@@ -21,9 +25,16 @@ import com.iflytek.skillhub.domain.namespace.NamespaceRole;
 import com.iflytek.skillhub.domain.plugin.PluginProject;
 import com.iflytek.skillhub.domain.plugin.PluginRelease;
 import com.iflytek.skillhub.domain.plugin.PluginVisibility;
+import com.iflytek.skillhub.domain.software.SoftwareApplication;
+import com.iflytek.skillhub.domain.software.SoftwarePackageFormat;
+import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
+import com.iflytek.skillhub.domain.software.SoftwareRelease;
+import com.iflytek.skillhub.domain.software.SoftwareTargetArch;
+import com.iflytek.skillhub.domain.software.SoftwareTargetOs;
 import com.iflytek.skillhub.domain.user.UserAccount;
 import com.iflytek.skillhub.dto.PageResponse;
 import com.iflytek.skillhub.dto.catalog.CapabilityCatalogItem;
+import com.iflytek.skillhub.dto.catalog.CapabilityCatalogItem.SoftwarePlatformVersion;
 import com.iflytek.skillhub.dto.catalog.CapabilityType;
 import com.iflytek.skillhub.repository.CapabilityCatalogQueryRepository;
 import com.iflytek.skillhub.repository.SkillCatalogQuerySource;
@@ -40,6 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -198,6 +211,141 @@ class CapabilityCatalogIntegrationTest {
     }
 
     @Test
+    void shouldListTheLatestPublishedSoftwareReleaseForEachPlatform() throws Exception {
+        String owner = "software-owner";
+        entityManager.persist(new UserAccount(owner, owner, owner + "@example.test", null));
+        var app = new SoftwareApplication("catalog-editor", "Catalog Editor", null, null, null, owner);
+        app.publish();
+        entityManager.persist(app);
+
+        var older = new SoftwareRelease(app.getId(), "9.8.0", null, owner);
+        var newer = new SoftwareRelease(app.getId(), "v2.0 Enterprise", null, owner);
+        var withdrawn = new SoftwareRelease(app.getId(), "Withdrawn", null, owner);
+        var draft = new SoftwareRelease(app.getId(), "Draft", null, owner);
+        for (var release : List.of(older, newer, withdrawn, draft)) {
+            entityManager.persist(release);
+        }
+        var windows = SoftwareTargetOs.WINDOWS;
+        var linux = SoftwareTargetOs.LINUX;
+        var x64 = SoftwareTargetArch.X86_64;
+        var arm64 = SoftwareTargetArch.ARM64;
+        persistSoftwarePackage(older, windows, x64, null, 1).publish();
+        persistSoftwarePackage(older, linux, x64, "ubuntu", 2).publish();
+        persistSoftwarePackage(older, windows, arm64, null, 3).publish();
+        persistSoftwarePackage(newer, windows, x64, null, 4).publish();
+        persistSoftwarePackage(newer, windows, x64, null, 5).publish();
+        persistSoftwarePackage(newer, linux, x64, "debian", 6).publish();
+        var withdrawnPackage = persistSoftwarePackage(withdrawn, windows, x64, null, 7);
+        withdrawnPackage.publish();
+        withdrawnPackage.takeDown();
+        persistSoftwarePackage(draft, linux, x64, "ubuntu", 8);
+        entityManager.flush();
+        entityManager.clear();
+
+        var item = catalogQueryRepository.findSoftware(app.getSlug(), 0, 20, owner).items().getFirst();
+        assertThat(item.version()).isEqualTo("v2.0 Enterprise");
+        assertThat(item.platformVersions()).containsExactlyInAnyOrder(
+                new SoftwarePlatformVersion(windows, x64, null, "v2.0 Enterprise"),
+                new SoftwarePlatformVersion(linux, x64, "debian", "v2.0 Enterprise"),
+                new SoftwarePlatformVersion(linux, x64, "ubuntu", "9.8.0"),
+                new SoftwarePlatformVersion(windows, arm64, null, "9.8.0"));
+
+        var principal = new PlatformPrincipal(owner, owner, null, "", "local", Set.of());
+        var session = new UsernamePasswordAuthenticationToken(principal, null, List.of());
+        mockMvc.perform(get("/api/v1/catalog/search").param("type", "SOFTWARE").param("q", app.getSlug())
+                        .with(authentication(session)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].version").value("v2.0 Enterprise"))
+                .andExpect(jsonPath("$.data.items[0].platformVersions.length()").value(4));
+        mockMvc.perform(get("/api/v1/catalog/search").param("type", "SOFTWARE").param("q", app.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
+    void cliDesignationIsAuditedAndCanBeClearedWithoutUnpublishingTheApp() throws Exception {
+        var app = new SoftwareApplication("rtk-oss", "RTK", null, null, null, "owner");
+        app.publish();
+        app.setGuestAccessEnabled(true, "owner");
+        entityManager.persist(app);
+        entityManager.flush();
+        var admin = new UsernamePasswordAuthenticationToken(
+                new PlatformPrincipal("owner", "owner", null, "", "github", Set.of("SOFTWARE_ADMIN")),
+                null, List.of(new SimpleGrantedAuthority("ROLE_SOFTWARE_ADMIN")));
+        String endpoint = "/api/v1/admin/software/apps/{id}/cli-command";
+        mockMvc.perform(put(endpoint, app.getId()).with(authentication(admin)).with(csrf())
+                        .contentType("application/json").content("{\"cliCommand\":\"rtk\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cliCommand").value("rtk"))
+                .andExpect(jsonPath("$.data.guestAccessEnabled").value(true));
+        entityManager.clear();
+        mockMvc.perform(get("/api/v1/software/apps/{slug}", app.getSlug()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cliCommand").value("rtk"));
+        mockMvc.perform(put(endpoint, app.getId()).with(authentication(admin)).with(csrf())
+                        .contentType("application/json").content("{\"cliCommand\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cliCommand").doesNotExist());
+        entityManager.clear();
+        mockMvc.perform(get("/api/v1/software/apps/{slug}", app.getSlug()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cliCommand").doesNotExist());
+        var auditDetails = entityManager.createQuery("""
+                select a.detailJson from AuditLog a where a.action = 'software.app.cli_command.update'
+                and a.targetId = :id and a.actorUserId = 'owner' order by a.id
+                """, String.class).setParameter("id", app.getId()).getResultList();
+        // H2 can return a JSON column as a quoted JSON string.
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var commands = new java.util.ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+        for (String detail : auditDetails) {
+            var json = mapper.readTree(detail);
+            commands.add((json.isTextual() ? mapper.readTree(json.textValue()) : json).required("cliCommand"));
+        }
+        assertThat(commands).containsExactly(mapper.getNodeFactory().textNode("rtk"), mapper.nullNode());
+    }
+
+    @Test
+    void guestSearchAndDetailOnlyExposePublishedGuestEnabledApplications() throws Exception {
+        var app = new SoftwareApplication("catalog-guest-tool", "Guest Tool", null, "internal/icon", null, "owner");
+        given(skillCatalogQuerySource.findSkillsForCatalog(
+                org.mockito.ArgumentMatchers.eq(app.getSlug()), anyInt(), anyInt(),
+                org.mockito.ArgumentMatchers.isNull(), anyMap()))
+                .willReturn(new PageResponse<>(List.of(), 0, 0, 20));
+        entityManager.persist(app);
+        var release = new SoftwareRelease(app.getId(), "1.0", null, "owner");
+        entityManager.persist(release);
+        var published = persistSoftwarePackage(release, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, 1);
+        published.confirm("owner");
+        published.publish();
+        persistSoftwarePackage(release, SoftwareTargetOs.LINUX, SoftwareTargetArch.ARM64, null, 2);
+        entityManager.flush();
+
+        app.publish();
+        entityManager.flush();
+        var search = get("/api/v1/catalog/search").param("q", app.getSlug());
+        mockMvc.perform(search).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        mockMvc.perform(get("/api/v1/software/apps/{slug}", app.getSlug())).andExpect(status().isNotFound());
+
+        app.setGuestAccessEnabled(true, "owner");
+        entityManager.flush();
+        mockMvc.perform(search).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].slug").value(app.getSlug()))
+                .andExpect(jsonPath("$.data.items[0].visibility").value("PUBLIC"));
+        mockMvc.perform(get("/api/v1/software/apps/{slug}", app.getSlug())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.iconObjectKey").doesNotExist())
+                .andExpect(jsonPath("$.data.releases[0].packages.length()").value(1))
+                .andExpect(jsonPath("$.data.releases[0].packages[0].confirmedBy").doesNotExist());
+
+        var tokenWithoutSoftwareScope = new UsernamePasswordAuthenticationToken(
+                new PlatformPrincipal("owner", "owner", null, "", "api_token", Set.of()), null, List.of());
+        mockMvc.perform(get("/api/v1/catalog/search").param("type", "SOFTWARE").param("q", app.getSlug())
+                        .with(authentication(tokenWithoutSoftwareScope)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+
+        app.takeDown();
+        entityManager.flush();
+        mockMvc.perform(search).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        mockMvc.perform(get("/api/v1/software/apps/{slug}", app.getSlug())).andExpect(status().isNotFound());
+    }
+
+    @Test
     void shouldMergeAndPageAllCapabilityDomainsByUpdatedTime() {
         CatalogFixture fixture = createFixture("catalog-page-team");
         PluginProject pluginOlder = publishPlugin(
@@ -218,7 +366,7 @@ class CapabilityCatalogIntegrationTest {
                 CapabilityType.SKILL, 99L, "skill:@global/catalog-page-skill",
                 "global", "catalog-page-skill", "Catalog Page Skill", "Skill summary",
                 "PUBLIC", "ACTIVE", "1.0.0", List.of(), 5L,
-                Instant.parse("2026-01-03T12:00:00Z"));
+                Instant.parse("2026-01-03T12:00:00Z"), List.of());
         given(skillCatalogQuerySource.findSkillsForCatalog(
                 anyString(), anyInt(), anyInt(), anyString(), anyMap()))
                 .willReturn(new PageResponse<>(List.of(skill), 1, 0, 6));
@@ -234,6 +382,15 @@ class CapabilityCatalogIntegrationTest {
         assertThat(secondPage.total()).isEqualTo(5);
         assertThat(secondPage.items()).extracting(item -> item.slug()).containsExactly(
                 "catalog-page-mcp-older", "catalog-page-plugin-older");
+    }
+
+    private SoftwarePackageRevision persistSoftwarePackage(SoftwareRelease release, SoftwareTargetOs os,
+                                                           SoftwareTargetArch arch, String distro, int revision) {
+        var pkg = new SoftwarePackageRevision(release.getId(), release.getApplicationId(), revision,
+                os, arch, distro, null, SoftwarePackageFormat.ZIP, release.getDisplayVersion(), null,
+                "editor.zip", "%064x".formatted(revision), 100, "catalog/editor/" + revision, "software-owner");
+        entityManager.persist(pkg);
+        return pkg;
     }
 
     private CatalogFixture createFixture(String namespaceSlug) {

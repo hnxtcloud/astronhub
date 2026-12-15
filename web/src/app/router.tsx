@@ -10,7 +10,7 @@ import { normalizeSearchQuery } from '@/shared/lib/search-query'
 import { publicationTab, type PublicationTab } from '@/features/publication/publication-type'
 
 /**
- * Central route registry for the SkillHub web app.
+ * Central route registry for the xthub web app.
  *
  * This file keeps route declarations, auth redirects, role-based wrappers, and search-param
  * normalization in one place so route behavior remains explicit.
@@ -351,7 +351,8 @@ const termsRoute = createRoute({
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'catalog',
-  validateSearch: (search: Record<string, unknown>): { q?: string; type?: string; page?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { q?: string; type?: string; page?: number; view?: 'grid' } => ({
+    view: search.view === 'grid' ? 'grid' : undefined,
     q: typeof search.q === 'string' ? search.q : undefined,
     type: typeof search.type === 'string' && ['ALL', 'SKILL', 'PLUGIN', 'MCP', 'SOFTWARE'].includes(search.type) ? search.type : undefined,
     page: Number.isSafeInteger(Number(search.page)) && Number(search.page) >= 0 ? Number(search.page) : 0,
@@ -764,7 +765,6 @@ const softwareCatalogRoute = createRoute({
 const softwareAppDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'software/apps/$slug',
-  beforeLoad: requireAuth,
   validateSearch: (search: Record<string, unknown>): { returnTo?: string } => ({
     returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined,
   }),

@@ -197,6 +197,13 @@ server {
         return 404;
     }
 
+    location = /registry/cli/xthub-cli/latest.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header X-Content-Type-Options "nosniff";
+        try_files $uri =404;
+    }
+
     location ^~ /registry/cli/ {
         types { application/gzip tgz; }
         add_header Content-Disposition "attachment";

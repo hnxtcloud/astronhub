@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyNative, installerFor, installDmg, nativeStatus, preflightNative } from '../../src/astronhub/installer'
 import { checked, runNative, type Command } from '../../src/astronhub/native-command'
-import { identifyNative, probeNative, removeNative, sameProduct, validateNative } from '../../src/astronhub/native-package'
+import { identifyNative, installNative, probeNative, removeNative, sameProduct, validateNative } from '../../src/astronhub/native-package'
 
 const scratch: string[] = []
 async function temp() {
@@ -55,6 +55,56 @@ describe('system package adapters', () => {
     expect(calls).toEqual([['/i', file, '/qn', '/norestart'], ['/x', msi.id, '/qn', '/norestart']])
     await expect(applyNative(msi, file, undefined, async () => ({ code: 0, output: '' }))).rejects.toThrow('verified')
   })
+
+  test('interactive MSI shows the wizard, waits for verification and reports reboot or cancellation', async () => {
+    const path = 'C:\\example folder\\setup.msi'
+    let exit = 3010
+    let probes = 0
+    const command: Command = async (program, args, params, showWindow) => {
+      if (program.endsWith('powershell.exe')) {
+        expect(showWindow).toBeFalsy()
+        expect(params?.PRODUCT_ID).toBe(msi.id)
+        probes++
+        return { code: 0, output: JSON.stringify({ version: msi.version }) }
+      }
+      expect(showWindow).toBe(true)
+      expect(program.endsWith('msiexec.exe')).toBe(true)
+      expect(args).toEqual(['/i', path, '/qf', '/norestart'])
+      return { code: exit, output: '' }
+    }
+    expect((await applyNative(msi, path, undefined, command, true)).rebootRequired).toBe(true)
+    exit = 1602
+    await expect(applyNative(msi, path, undefined, command, true)).rejects.toMatchObject({
+      details: { cancelled: true, nativeExitCode: 1602 }
+    })
+    exit = 1603
+    await expect(applyNative(msi, path, undefined, command, true)).rejects.toThrow('Windows Installer failed')
+    expect(probes).toBe(1)
+  })
+
+  for (const installer of ['nsis', 'inno'] as const) {
+    test(`${installer} separates quiet and interactive installation and detects cancellation`, async () => {
+      const pkg = { format: 'EXE' as const, installer, id: 'fixture', version: '1' }
+      const path = 'C:\\example folder\\setup.exe'
+      const calls: unknown[] = []
+      let code = 0
+      const command: Command = async (file, args, _params, showWindow) => {
+        calls.push([file, args, Boolean(showWindow)])
+        return { code, output: '' }
+      }
+      await installNative(pkg, path, command)
+      await installNative(pkg, path, command, true)
+      expect(calls).toEqual([
+        [path, installer === 'nsis' ? ['/S'] : ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], false],
+        [path, installer === 'nsis' ? [] : ['/NORESTART'], true]
+      ])
+      for (code of installer === 'nsis' ? [1] : [2, 5]) {
+        await expect(installNative(pkg, path, command, true)).rejects.toMatchObject({
+          details: { cancelled: true, nativeExitCode: code }
+        })
+      }
+    })
+  }
 
   test.skipIf(process.platform !== 'win32')('real Windows Installer reads product identity from a metadata-only fixture', async () => {
     const file = join(await temp(), 'metadata.msi')

@@ -131,12 +131,22 @@ export function sameProduct(old: NativePackage, next: NativePackage): boolean {
   return old.id === next.id && 'arch' in old && 'arch' in next && old.arch === next.arch
 }
 
-export async function installNative(pkg: NativePackage, file: string, command = runNative) {
+export async function installNative(pkg: NativePackage, file: string, command = runNative, interactive = false) {
   switch (pkg.format) {
     case 'DEB': await checked(command, '/usr/bin/dpkg', ['--install', file]); break
     case 'RPM': await checked(command, '/usr/bin/rpm', ['-U', file]); break
-    case 'MSI': return msiexec(command, '/i', file)
-    case 'EXE': await checked(command, file, quietOptions(pkg.installer)); break
+    case 'MSI': return msiexec(command, '/i', file, interactive)
+    case 'EXE': {
+      if (!interactive) {
+        await checked(command, file, quietOptions(pkg.installer))
+        break
+      }
+      const inno = pkg.installer === 'inno'
+      const { code } = await command(file, inno ? ['/NORESTART'] : [], undefined, true)
+      if (inno ? code === 2 || code === 5 : code === 1) throw cancelled(code)
+      if (code !== 0) throw new CliError('Windows installation failed', EXIT.generic, { nativeExitCode: code })
+      break
+    }
   }
   return false
 }
@@ -145,8 +155,13 @@ function quietOptions(installer: 'nsis' | 'inno') {
   return installer === 'nsis' ? ['/S'] : ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-']
 }
 
-async function msiexec(command: Command, action: '/i' | '/x', value: string) {
-  const { code } = await command(systemTool('msiexec.exe'), [action, value, '/qn', '/norestart'])
+function cancelled(code: number) {
+  return new CliError('Installation cancelled', EXIT.generic, { cancelled: true, nativeExitCode: code })
+}
+
+async function msiexec(command: Command, action: '/i' | '/x', value: string, interactive = false) {
+  const { code } = await command(systemTool('msiexec.exe'), [action, value, interactive ? '/qf' : '/qn', '/norestart'], undefined, interactive)
+  if (interactive && code === 1602) throw cancelled(code)
   if (code !== 0 && code !== 3010) throw new CliError('Windows Installer failed', EXIT.generic, { nativeExitCode: code })
   return code === 3010
 }
@@ -154,7 +169,7 @@ async function msiexec(command: Command, action: '/i' | '/x', value: string) {
 export async function removeNative(pkg: NativePackage, uninstallHash?: string, command = runNative) {
   const state = await probeNative(pkg, command)
   if (!state) return false
-  if (state.version !== pkg.version) reject('Installed version changed outside AstronHub')
+  if (state.version !== pkg.version) reject('Installed version changed outside xthub')
   let reboot = false
   switch (pkg.format) {
     case 'MSI': reboot = await msiexec(command, '/x', pkg.id); break

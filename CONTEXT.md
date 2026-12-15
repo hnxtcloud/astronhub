@@ -1,12 +1,11 @@
-# AstronHub
+# xthub
 
-星枢（AstronHub）是面向组织的自托管 Agent 能力注册与发现平台。它统一呈现 Skill、Plugin 和 MCP Catalog，但不是 Agent 运行时或 MCP 网关。
+xthub 是面向组织的自托管应用市场，统一展示软件、技能、插件和 MCP 服务。各领域保留独立的权限、版本和分发规则。
 
 ## Language
 
-**AstronHub（星枢）**:
-产品及平台的统一名称，覆盖 Skill、Plugin 和 MCP Catalog 三类能力。
-_Avoid_: SkillHub（作为整个产品的名称）
+**xthub**:
+产品、项目和界面统一使用全小写名称。历史目录名、协议名、包名和配置键按兼容要求保留。
 
 **Agent 能力（Agent Capability）**:
 Skill、Plugin 和 MCP Server Entry 在产品导航、发现与搜索层的统称；它不是三类对象共享的领域实体或生命周期。
@@ -26,7 +25,7 @@ Plugin Project 的一个版本，可包含一个或多个面向特定 Agent Runt
 _Avoid_: Plugin Version
 
 **Plugin Distribution**:
-Plugin Release 面向特定 Agent Runtime（例如 Codex、Claude Code 或 Pi）的原生发行物。发行物可以由星枢托管，或指向内容固定且可校验的外部来源。
+Plugin Release 面向特定 Agent Runtime（例如 Codex、Claude Code 或 Pi）的原生发行物。发行物可以由 xthub 托管，或指向内容固定且可校验的外部来源。
 _Avoid_: Plugin、Plugin Release
 
 **Component Reference**:
@@ -58,7 +57,7 @@ _Avoid_: MCP Server Entry、Connection Profile
 _Avoid_: Agent、Plugin
 
 **Installation Recipe**:
-面向特定 Agent Runtime 的可复制安装命令或配置说明；它描述安装但不代表星枢已经在用户设备上执行安装。
+面向特定 Agent Runtime 的可复制安装命令或配置说明；它描述安装但不代表 xthub 已经在用户设备上执行安装。
 _Avoid_: Remote Installation、Installed Plugin
 
 **Capability Coordinate**:
@@ -68,7 +67,7 @@ _Avoid_: 跨类型全局唯一 slug
 ### Software Center
 
 **Software Center（软件中心）**:
-星枢中供管理员分发、组织用户在内网查找并下载常用 Windows 与 Linux 软件的独立业务领域。
+xthub 中供管理员分发、组织用户在内网查找并下载常用 Windows 与 Linux 软件的独立业务领域。
 _Avoid_: Skill 市场、Plugin Catalog、终端管理平台
 
 **Software Application（软件应用）**:
@@ -110,7 +109,7 @@ _Avoid_: 推荐包、展示版本排序
 ### Governance and Discovery
 
 **Native Plugin Marketplace（原生插件市场）**:
-按宿主原生协议组织的插件索引与发行内容，供 Claude Code 或 Codex 注册、安装和刷新；它是插件发布渠道，不代替星枢治理。
+按宿主原生协议组织的插件索引与发行内容，供 Claude Code 或 Codex 注册、安装和刷新；它是插件发布渠道，不代替 xthub 治理。
 _Avoid_: Catalog Search、应用更新源
 
 **Plugin Publication（插件渠道发布任务）**:
@@ -158,7 +157,7 @@ _Avoid_: Mandatory Upstream、Web Crawler
 _Avoid_: Local Curation、Mutable Import
 
 **Local Curation**:
-星枢为 MCP Server Entry 维护的分类、标签、可见性、审核结论和展示补充，与 Source Snapshot 分离。
+xthub 为 MCP Server Entry 维护的分类、标签、可见性、审核结论和展示补充，与 Source Snapshot 分离。
 _Avoid_: Source Snapshot、Upstream Metadata
 
 **Credential Reference**:

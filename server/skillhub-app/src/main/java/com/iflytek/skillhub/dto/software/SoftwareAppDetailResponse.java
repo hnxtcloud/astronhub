@@ -13,6 +13,7 @@ public record SoftwareAppDetailResponse(
         String categoryCode,
         String categoryName,
         String status,
+        @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, nullable = true) String cliCommand,
         Instant createdAt,
         List<SoftwareReleaseResponse> releases
 ) {

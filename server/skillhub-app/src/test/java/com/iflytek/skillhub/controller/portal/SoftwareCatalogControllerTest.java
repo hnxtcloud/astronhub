@@ -61,7 +61,7 @@ class SoftwareCatalogControllerTest {
 
     @Test
     void getAppDetail_returnsNotFoundForMissingApp() throws Exception {
-        when(catalogAppService.getAppDetail("missing")).thenReturn(null);
+        when(catalogAppService.getAppDetail("missing", true)).thenReturn(null);
 
         mockMvc.perform(get("/api/v1/software/apps/missing")
                         .with(authentication(userAuth())))

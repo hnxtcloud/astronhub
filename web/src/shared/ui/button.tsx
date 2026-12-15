@@ -7,8 +7,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:brightness-95 active:brightness-90',
-        destructive: 'bg-destructive text-destructive-foreground hover:brightness-95',
+        default: 'bg-primary text-primary-foreground hover:bg-[hsl(var(--xt-button-primary-hover))] active:bg-[hsl(var(--xt-button-primary-active))]',
+        destructive: 'bg-destructive text-destructive-foreground hover:bg-[hsl(var(--xt-color-danger-hover))] active:bg-[hsl(var(--xt-color-danger-active))]',
         outline: 'border border-input bg-card text-foreground hover:border-primary hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         soft: 'border border-primary/20 bg-secondary text-primary hover:border-primary',
@@ -16,7 +16,7 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-8 px-4',
+        default: 'min-h-[var(--xt-button-height)] px-4',
         sm: 'h-6 px-2 text-xs',
         lg: 'h-10 px-6',
         icon: 'h-8 w-8',

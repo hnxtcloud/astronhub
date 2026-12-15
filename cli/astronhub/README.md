@@ -1,11 +1,45 @@
-# AstronHub CLI (preview)
+# xthub-cli (preview)
 
-搜索企业内网资源，安装和管理软件、Agent Skills、插件、MCP 配置与 Node 依赖。包名 `astronhub-cli`，命令名 `astronhub`。
+搜索企业内网资源，安装和管理软件、Agent Skills、插件、MCP 配置与 Node 依赖。安装 `xthub-cli` 后可运行 `xthub`、`xthub-cli` 或 `astronhub`。
 运行要求为 Node.js 22 或更高版本。安装 Node 依赖时需已安装 npm 或 pnpm。
 
-## 从 AstronHub 首页安装
+## 从 xthub 首页安装
 
-点击首页的「下载 AstronHub CLI」直接获取安装包（`.tgz`），或打开「安装说明」复制命令在终端中安装。安装后按页面提示配置站点地址，执行 `astronhub --version` 确认命令可用。安装包由当前站点提供，CLI 安装本身无需访问 npm 公共仓库。
+点击首页的「下载 xthub-cli」获取安装包（`.tgz`），或打开「安装说明」复制安装命令。安装后执行 `xthub --version` 确认命令可用。默认连接 `http://xthub.xt.com`，从其他站点安装时可按页面提示切换地址。
+
+## 一条命令安装 CLI 工具
+
+xthub-cli 0.3.0 起可从软件中心安装独立命令行工具。管理员在「软件管理 → 版本」填写 CLI 命令名后，用户可以从软件详情页复制选定安装包的命令，或让 CLI 按当前系统和架构自动选择。
+
+```sh
+xthub install tool:rtk
+```
+
+首次安装会在需要时将用户配置目录下的 `bin` 加入用户 PATH。重新打开终端后执行 `rtk --version`。安装不会运行下载的程序，也不会替你修改 AI 客户端的 Hook。按需运行 `rtk init --global` 配置 Claude Code。
+
+```sh
+xthub install tool:rtk@1.3.0 --dry-run
+xthub update tool:rtk --check
+xthub update tool:rtk
+xthub repair tool:rtk
+xthub uninstall tool:rtk
+```
+
+`tool:` 后面填写软件标识。可附加 `--registry https://hub.example/internal/` 指定站点，私有软件需先登录该站点。多个候选包可通过 `--package-id` 指定。CLI 按软件记录管理工具，`xthub list` 中显示为 `software:rtk`。卸载移除该命令及其软件目录，保留共享的 PATH 目录。原有 `xthub tool install` 仍用于项目工具链，`xthub install rtk` 仍按 Node 依赖处理。
+
+支持 ZIP、TAR.GZ 和 TAR.XZ 中的独立可执行文件。文件名应与 CLI 命令名一致，Windows 添加 `.exe`，Unix 需保留执行权限。可放在根目录、`bin/` 或唯一一层外部目录下的相同位置。CLI 校验包大小和 SHA-256，只将指定文件硬链接至用户命令目录，因此文件系统需支持硬链接，工具应能脱离同目录动态库独立执行。已有同名命令时不会覆盖。
+
+## CLI 版本检查
+
+通常运行 `xthub`（含 `--help` 和 `--version`）时会查询发布来源提供的 CLI 版本。离线操作、已安装运行时和工具的本地操作、`mcp serve` 和 `--quiet` 跳过查询。发现新版时，CLI 在 stderr 提示当前版本、新版本和更新地址，由用户决定是否安装。查询超时、站点离线或旧站点没有版本信息时，命令照常运行。使用 `--json` 时，stdout 保留命令结果，失败时 stderr 保留原来的 JSON 错误格式。
+
+通过内网 npm 私服安装时，可长期保存 CLI 发布仓库的地址，也可通过 `ASTRONHUB_CLI_NPM_REGISTRY` 临时指定：
+
+```powershell
+xthub config set cliNpmRegistry https://npm.example.internal/repository/npm-public/
+```
+
+版本检查依次使用 `ASTRONHUB_CLI_NPM_REGISTRY`、本地 `cliNpmRegistry`、显式指定或构建时预置的 xthub 站点、npm 调用环境的 `npm_config_registry`，最后使用默认站点 `http://xthub.xt.com`。如果 npm 私服读取 `latest` 元数据需要认证，显式设置 CLI 发布仓库并通过 `ASTRONHUB_CLI_NPM_TOKEN` 提供该仓库的只读 token。
 
 ## 本地构建与试用
 
@@ -14,59 +48,51 @@
 ```powershell
 cd cli
 bun install
-bun run build:astronhub
-node ./dist/astronhub-cli/bin/astronhub.mjs --help
-npm pack ./dist/astronhub-cli --pack-destination ./dist
+bun run build:xthub
+node ./dist/xthub-cli/bin/xthub.mjs --help
+npm pack ./dist/xthub-cli --pack-destination ./dist
 ```
 
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/astronhub-cli-0.1.0.tgz
-astronhub --version
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.3.0.tgz
+xthub --version
 ```
 
-发布到公司私服后，才可使用 `npx astronhub-cli ...` 或 `pnpm dlx astronhub-cli ...`。
+发布到公司私服后，才可使用 `npx xthub-cli ...` 或 `pnpm dlx xthub-cli ...`。
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
-制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:astronhub-intranet`。
-产物为 `dist/astronhub-cli-intranet-0.1.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
+产物为 `dist/xthub-cli-intranet-0.3.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
-## 使用管理员配置的依赖源
+## 查看和修改配置
 
-超级管理员在 AstronHub 的「系统配置 → CLI 依赖源」中填写 npm 私服地址。npm 和 pnpm 共用此地址，清空字段可撤销默认源。
+默认通过 `http://xthub.xt.com` 获取管理员配置的依赖源，也用于 Skill 操作和 CLI 版本检查。运行 `xthub config show` 查看 `defaultSkillRegistry`（安装包默认站点）、`skillRegistry`（当前生效站点）和 `config`（本地已保存的配置）。运行 `xthub config fetch` 查看当前站点发布的依赖源地址。
 
-构建企业内网安装包时，可将 AstronHub 站点地址预置到 CLI。地址包含站点部署前缀（如 `/astronhub/`）。
+```powershell
+xthub config show
+xthub config fetch --json
+xthub config set skillRegistry https://hub.example.internal/astronhub/
+xthub config set npmRegistry https://npm.example.internal/repository/npm-public/
+xthub config set packageManager pnpm
+```
+
+`config set` 每次修改一个本地配置项。支持 `skillRegistry`（xthub 站点）、`cliNpmRegistry`（CLI 发布私服）、`packageManager`（`npm` 或 `pnpm`）、`newApiUrl`、`weknoraUrl` 和各依赖源配置。改名后继续读取 `~/.astronhub/config.json` 和原有 `ASTRONHUB_*` 环境变量，可用 `ASTRONHUB_HOME` 指定配置目录。
+
+也可以运行 `xthub config fetch --registry <xthub URL>` 验证站点并在成功后保存。站点地址包含部署前缀（如 `/astronhub/`）。站点按命令行站点参数、`ASTRONHUB_SKILL_REGISTRY`、本地 `skillRegistry`、安装包默认站点的顺序选择。制作内网安装包时，可覆盖安装包默认站点。
 
 ```powershell
 $env:ASTRONHUB_DEFAULT_SKILL_REGISTRY = 'https://hub.example.internal/astronhub/'
-bun run prepare:astronhub-intranet
+bun run prepare:xthub-intranet
 ```
 
-用户安装预置版后，可直接执行 `astronhub install axios`。没有预置站点的安装包可以通过下面的命令一次选定站点。CLI 在读取配置成功后会记住该站点，后续的安装会读取管理员当前保存的地址。
+超级管理员可在「系统配置 → CLI 依赖源」设置 npm 私服地址和 Maven 仓库地址，并通过管理 API 配置 PyPI 和 Go 代理。`xthub config fetch --json` 返回 `npmRegistry`、`mavenRepository`、`pypiIndex` 和 `goProxy`，未配置的地址显示为空字符串。npm 和 pnpm 共用站点提供的 npm 地址。
 
-```powershell
-astronhub config fetch --registry https://hub.example.internal/astronhub/
-astronhub install axios
-astronhub config fetch --json
-```
-
-管理员可通过现有管理 API 配置 npm、Maven、PyPI 和 Go 代理。旧管理页面可维护 npm 和 Maven，提交时保留另外两个地址。`astronhub config fetch --json` 返回 `npmRegistry`、`mavenRepository`、`pypiIndex` 和 `goProxy`，未配置的地址显示为空字符串。
-
-也可以由企业通过环境变量统一下发 `ASTRONHUB_SKILL_REGISTRY`。CLI 按命令行站点地址、该环境变量、本地 `skillRegistry`、安装包预置站点的顺序选择 AstronHub。
-
-### 本地覆盖
-
-```powershell
-astronhub config set npmRegistry http://22.56.110.101:19080/repository/npm-public/
-astronhub config --json
-```
-
-配置保存在 `~/.astronhub/config.json`，可用 `ASTRONHUB_HOME` 指定隔离的配置目录。
 安装 Node 依赖时，优先使用 `--registry`、`ASTRONHUB_NPM_REGISTRY` 或本地 `npmRegistry`，其次使用管理员设置的默认源。已有本地覆盖的用户可从配置文件中移除 `npmRegistry` 来启用服务端默认源。
 站点不可用或尚未配置默认源时，CLI 会提示修复配置。旧版服务端仍可通过本地覆盖继续使用。
-需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，AstronHub 目录操作用 `ASTRONHUB_TOKEN` 或登录凭据。
+需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，xthub 目录操作用 `ASTRONHUB_TOKEN` 或登录凭据。
 npm 私服的 token 应具备读取元数据和压缩包的权限。原生 npm/pnpm 获取私服压缩包时，仍需有效的 `.npmrc` 认证配置。
 
 ## 统一目录与安装
@@ -76,7 +102,10 @@ astronhub search "代码审查" --type plugin --limit 10 --page 0 --json
 astronhub info plugin:@global/java-dev
 astronhub info mcp:@global/gitlab
 astronhub install skill:@global/code-review@1.0.0 --agent codex
-astronhub search --type software
+xthub search node
+xthub search node --type software
+xthub search software:node
+xthub search --type software
 astronhub info software:tool
 astronhub install software:tool --dry-run
 astronhub install software:tool@1.2.3
@@ -86,19 +115,38 @@ astronhub update software:tool
 astronhub uninstall software:tool
 ```
 
-统一目录支持 skill、plugin、mcp、software。前三类省略命名空间时默认使用 `@global`。裸包名和 `npm:` 前缀使用 npm 依赖源。带市场类型的命令中 `--registry` 指向 AstronHub 站点。
+统一目录支持 skill、plugin、mcp、software。前三类省略命名空间时默认使用 `@global`。裸包名和 `npm:` 前缀使用 npm 依赖源。带市场类型的命令中 `--registry` 指向 xthub 站点。
 
-访问软件需要 `software:read`。旧令牌不会自动获得权限，可重新通过设备登录获取。CLI 根据当前操作系统和架构匹配已发布包，优先使用发行版本中的推荐包。多个非语义版本需要指定 `@版本`，包有歧义或指定了 Linux 发行版时需核对后使用 `--package-id 数字`。
+`xthub search node` 在所有类型中搜索。用 `--type software` 只看软件，也可以直接搜索 `software:node`。软件按名称、标识和描述匹配关键词。
+
+访客只能搜到已发布且开启访客访问的软件。若网页已登录而 CLI 搜不到软件，先用 `xthub config show` 核对站点，再用 `xthub login` 登录该站点。登录凭据按站点保存。使用令牌时需要 `software:read` 权限，旧令牌不会自动获得权限。使用本地保存的旧令牌时，可先运行 `xthub logout`，再重新登录。若设置了 `ASTRONHUB_TOKEN`，请检查该环境变量指定的令牌。
+
+CLI 根据当前操作系统和架构匹配已发布包，优先使用发行版本中的推荐包。多个非语义版本需要指定 `@版本`，包有歧义或指定了 Linux 发行版时需核对后使用 `--package-id 数字`。
 
 ZIP、TAR.GZ 和 TAR.XZ 便携包会校验文件大小和 SHA-256，解压至用户目录下按站点隔离的目录，命令返回实际路径。不会自动修改 PATH。归档不能包含链接、特殊文件、重名路径或超过 20 万个条目，总解压大小限制为 16 GiB。更新先校验新包，再替换现有目录。检测到便携包本地修改时会拒绝覆盖或卸载，备份后可使用 `--force`。
 
 ### 原生软件包
 
-原生安装程序会在当前系统身份下运行。先用 `--dry-run` 核对发布者提供的版本、格式、包 ID 和摘要。安装、更新或卸载系统软件需显式加 `--yes`，CLI 不自动提权或重启。保留本地安装文件用于恢复。执行后查询系统的包标识和版本，应用本身的业务可用性仍需另行验证。
+先用 `--dry-run` 核对版本、格式、包 ID 和摘要。以 Windows 上的 Node.js 和 JDK 为例，请把软件标识换成站点中的实际标识。
+
+```powershell
+xthub install software:nodejs --dry-run
+xthub install software:nodejs --interactive
+xthub install software:nodejs --yes
+xthub install software:jdk --download-only
+```
+
+后三条命令按需选一。
+
+- `--interactive` 在 Windows 桌面打开 MSI、NSIS 或 Inno Setup 安装向导，等待向导结束并核对安装结果。可选的路径、组件等由安装包决定。取消会返回非零退出码，确认系统状态未变后可以直接重试。若状态无法确认，请按提示运行 `xthub repair`。不能与 `--non-interactive` 同用。
+- `--yes` 用于静默安装。系统软件的更新和卸载仍需 `--yes`。CLI 使用当前系统身份运行，不主动提权或重启。安装成功后保留安装文件用于恢复，并核对系统登记的产品标识和版本。
+- `--download-only` 只下载适合当前平台的软件包。通过大小和 SHA-256 校验后，保存到当前目录，返回绝对路径，不解压、不执行、不写安装记录。同名文件不会被覆盖。未知类型的 EXE 也可仅下载，无需指定安装器。手动安装的产品不会自动纳入 xthub 管理。
+
+三种模式互斥，均可加 `--dry-run` 预览，预览不会下载或启动安装程序。
 
 | 格式 | 处理方式 |
 | --- | --- |
-| MSI | 提取 ProductCode、ProductVersion 和可选 UpgradeCode，使用 Windows Installer 静默安装，返回是否需重启 |
+| MSI | 提取 ProductCode、ProductVersion 和可选 UpgradeCode，使用 Windows Installer 交互或静默安装，返回是否需重启 |
 | EXE | 独立程序使用 `--installer portable`。NSIS 或 Inno 安装包使用 `--installer nsis` 或 `--installer inno`，并提供 `--product-key` 指定 Windows 卸载项键名。要求唯一、无参数的本地卸载器，登记的 DisplayVersion 应和包原始版本一致 |
 | DEB、RPM | 用系统已有的 dpkg 或 rpm 管理单个已验证的包。依赖应预先就绪 |
 | DMG | 只读挂载并复制唯一的顶层 .app 到受管目录，校验签名及系统信任结果 |
@@ -114,7 +162,7 @@ astronhub repair software:editor
 
 发现已有的非受管系统软件或系统身份变化时停止操作。原生安装中断后，`list` 会报告 `pending-recovery`。执行 `repair` 根据系统实际状态确认新版本或恢复原记录。旧版也丢失时，需加 `--yes` 才会重新核对目录中的已发布原包和本地摘要并重装旧版。系统出现残缺安装或多个冲突版本时需先通过系统包管理器消除冲突。
 
-开发验证时，在 `cli` 下运行 `bun run build:astronhub`，将 `dist/astronhub-cli/bin/astronhub.mjs` 和 `scripts/smoke-native.mjs` 分别只读挂载到一次性容器的 `/cli.mjs`、`/smoke.mjs`。禁用网络、设置 `ASTRONHUB_SMOKE=1` 后，在带有 Node 和 dpkg 或 rpm、rpmbuild 的镜像中运行 `node /smoke.mjs deb` 或 `node /smoke.mjs rpm`。该脚本会安装并卸载一个临时系统包。
+开发验证时，在 `cli` 下运行 `bun run build:xthub`，将 `dist/xthub-cli/bin/xthub.mjs` 和 `scripts/smoke-native.mjs` 分别只读挂载到一次性容器的 `/cli.mjs`、`/smoke.mjs`。禁用网络、设置 `ASTRONHUB_SMOKE=1` 后，在带有 Node 和 dpkg 或 rpm、rpmbuild 的镜像中运行 `node /smoke.mjs deb` 或 `node /smoke.mjs rpm`。该脚本会安装并卸载一个临时系统包。
 
 ### 插件
 
@@ -213,7 +261,7 @@ astronhub deps go
 | Maven | `ASTRONHUB_MAVEN_REPOSITORY` | 调用 PATH 上的 mvn，临时 settings.xml 设置统一镜像。无参数时运行 dependency:go-offline。执行结束清理临时文件 |
 | Go | `ASTRONHUB_GO_PROXY` | 仅指定一个模块代理，未提供包名时执行 go mod download，有参数时执行 go get。保留模块校验要求，内网应提供所需的校验服务 |
 
-所有 `deps` 命令支持 `--dry-run`。使用 `--registry` 时指定的是 AstronHub 站点。包管理器及项目构建脚本仍会使用其余项目设置，配置源本身不提供网络隔离。
+所有 `deps` 命令支持 `--dry-run`。使用 `--registry` 时指定的是 xthub 站点。包管理器及项目构建脚本仍会使用其余项目设置，配置源本身不提供网络隔离。
 
 ## 项目环境
 
@@ -264,20 +312,20 @@ resources:
 ## Node 依赖
 
 ```powershell
-astronhub install @types/node@26.6.5 -D --dry-run
-astronhub install @types/node@26.6.5 -D
-astronhub install axios
-astronhub install
-astronhub install axios --pm pnpm
-astronhub install axios --pm pnpm --filter my-app
-astronhub install axios --pm pnpm -w
+xthub install @types/node@26.6.5 -D --dry-run
+xthub install @types/node@26.6.5 -D
+xthub install axios
+xthub install
+xthub install axios --pm pnpm
+xthub install axios --pm pnpm --filter my-app
+xthub install axios --pm pnpm -w
 ```
 
-`astronhub node add` / `astronhub node install` 是别名。
+`xthub node add` / `xthub node install` 是别名。
 包管理器按 `--pm`、最近的项目/祖先 workspace 中的 `packageManager` 或锁文件、用户配置、npm 默认值选择。
 冲突锁文件需显式指定 `--pm`，不自动迁移锁文件。用户默认值可用 `config set packageManager pnpm` 设置。
 支持 registry 包名、固定版本、版本范围和标签。使用带空格的版本范围时请加引号。
-`--dry-run` 仅解析配置并展示计划。使用管理员默认源时会请求 AstronHub 配置。用 `--ignore-scripts` 跳过依赖脚本，用 `-E` 保存准确版本。
+`--dry-run` 仅解析配置并展示计划。使用管理员默认源时会请求 xthub 配置。用 `--ignore-scripts` 跳过依赖脚本，用 `-E` 保存准确版本。
 
 ### scoped 包兼容机制
 
@@ -288,21 +336,21 @@ astronhub install axios --pm pnpm -w
 
 试用限制：原有 `.npmrc` 中的 `@scope:registry` 会优先于普通 registry，可能绕过网关，需先检查这类配置。
 私服应在元数据中返回客户端可访问的稳定压缩包 URL；该 URL 若仍包含不被私服支持的编码，需进一步适配。
-后续重新安装仍建议使用 `astronhub install`，它会为解析元数据重新开启网关。
+后续重新安装仍建议使用 `xthub install`，它会为解析元数据重新开启网关。
 工具遵循 npm/pnpm 原有依赖脚本策略，不自动关闭脚本，也不会自动批准 pnpm 拦截的构建脚本。
 
 ## Skills
 
 ```powershell
-astronhub login
-astronhub skill find review
-astronhub skill add @global/code-review
-astronhub skill add @global/code-review@1.0.0 -a claude-code
-astronhub skill add @global/code-review -a codex -g
-astronhub skill list
-astronhub skill update @global/code-review --check
-astronhub skill update @global/code-review
-astronhub skill remove @global/code-review
+xthub login
+xthub skill find review
+xthub skill add @global/code-review
+xthub skill add @global/code-review@1.0.0 -a claude-code
+xthub skill add @global/code-review -a codex -g
+xthub skill list
+xthub skill update @global/code-review --check
+xthub skill update @global/code-review
+xthub skill remove @global/code-review
 ```
 
 使用项目现有 SkillHub CLI 的下载校验、安全解压、安装元数据和登录实现。
@@ -460,19 +508,19 @@ astronhub offline verify ./release --trusted-source ./trust/source.pem --trusted
 ## Agent 使用声明
 
 ```powershell
-astronhub init --agent codex
-astronhub init --agent claude-code
+xthub init --agent codex
+xthub init --agent claude-code
 ```
 
-在当前项目安装随包提供的 `astronhub` 使用 Skill，并向 `AGENTS.md` / `CLAUDE.md` 追加入口。
+在当前项目安装随包提供的 `xthub` 使用 Skill，并写入 `AGENTS.md` / `CLAUDE.md`。已有旧版 CLI 生成的入口会随 `init` 更新。
 保留现有指令，重复运行不会重复追加；已有同名但内容不同的 Skill 或管理块会明确报错。
 初始化或安装后，部分 Agent 需要刷新或开启新会话才会发现 Skill。
 
 Agent 调用示例：
 
 ```powershell
-astronhub install axios --non-interactive --json
-astronhub skill add @global/code-review -a codex --non-interactive --json
+xthub install axios --non-interactive --json
+xthub skill add @global/code-review -a codex --non-interactive --json
 ```
 
 `--json` 的 stdout 用于结构化结果，依赖安装日志写入 stderr。单项命令报错时，stderr 返回包含 `ok`、`message`、`exitCode` 和可选 `details` 的 JSON。以退出码确认执行是否成功。`--quiet` 抑制普通成功输出，保留 JSON 结果和错误。`--non-interactive` 不代表同意安装，需确认的操作仍要显式传 `--yes`。

@@ -1,7 +1,8 @@
 import type React from 'react'
-import { ArrowLeft, Layers } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MarketBanner } from '@/shared/components/market-banner'
+import { BrandMark } from '@/shared/components/brand-mark'
 import { withBasePath } from '@/shared/lib/base-path'
 import { cn } from '@/shared/lib/utils'
 
@@ -23,8 +24,8 @@ export function AuthShell({ children, className }: AuthShellProps) {
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         {t('authShell.backHome')}
       </a>
-      <div className="grid min-h-svh w-full bg-background xl:grid-cols-[53fr_47fr]">
-        <aside className="sticky top-0 hidden h-svh overflow-hidden border-r market-hero text-foreground xl:block">
+      <div className="grid min-h-svh w-full bg-background xl:grid-cols-[2fr_3fr]">
+        <aside className="market-hero sticky top-0 hidden h-svh flex-col overflow-auto border-r text-foreground xl:flex">
           <a
             href={withBasePath('/')}
             className="absolute left-12 top-10 z-20 inline-flex items-center gap-2 text-sm font-medium text-zinc-700 transition-colors hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current dark:text-zinc-300 dark:hover:text-white 2xl:left-16"
@@ -33,14 +34,15 @@ export function AuthShell({ children, className }: AuthShellProps) {
             {t('authShell.backHome')}
           </a>
 
-          <div className="relative z-10 space-y-4 px-12 pt-[20vh] 2xl:px-16">
-            <div className="flex items-center gap-2 text-lg font-semibold">
-              <Layers aria-hidden className="h-7 w-7 text-[var(--xt-brand)]"/>星枢 AstronHub
+          <div className="relative z-10 space-y-4 px-12 pt-28 2xl:px-16">
+            <div className="flex items-center gap-3 text-base font-semibold">
+              <BrandMark className="h-8 w-8" alt="" />
+              {t('authShell.eyebrow')}
             </div>
-            <h2 className="text-4xl font-semibold">{t('market.title')}</h2>
-            <p className="max-w-lg text-base text-muted-foreground">{t('catalog.description')}</p>
+            <h2 className="text-2xl font-semibold">{t('market.title')}</h2>
+            <p className="max-w-lg text-sm text-muted-foreground">{t('catalog.description')}</p>
           </div>
-          <div className="absolute inset-x-0 bottom-[8%] h-[40%] [&>svg]:w-full">
+          <div className="pointer-events-none relative min-h-48 flex-1 [&>svg]:w-full" aria-hidden="true">
             <MarketBanner/>
           </div>
         </aside>

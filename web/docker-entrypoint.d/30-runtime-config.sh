@@ -18,7 +18,7 @@ set -eu
 
 # Generate runtime-config.js
 envsubst '${SKILLHUB_WEB_API_BASE_URL} ${SKILLHUB_PUBLIC_BASE_URL} ${SKILLHUB_WEB_AUTH_DIRECT_ENABLED} ${SKILLHUB_WEB_AUTH_DIRECT_PROVIDER} ${SKILLHUB_WEB_AUTH_SESSION_BOOTSTRAP_ENABLED} ${SKILLHUB_WEB_AUTH_SESSION_BOOTSTRAP_PROVIDER} ${SKILLHUB_WEB_AUTH_SESSION_BOOTSTRAP_AUTO}' \
-  < /usr/share/nginx/html/runtime-config.js.template \
+  < /etc/skillhub/runtime-config.js.template \
   > /usr/share/nginx/html/runtime-config.js
 
 # The guide derives its registry from the URL used to fetch it. Keep a Host
@@ -28,5 +28,6 @@ guide_url_config="${SKILLHUB_NGINX_GUIDE_URL_CONFIG:-/etc/nginx/skillhub-guide-p
 printf '%s\n' \
   'if ($http_host !~ "^(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?$") { return 400; }' \
   > "$guide_url_config"
-cp /usr/share/nginx/html/registry/skill.md.template \
+mkdir -p /usr/share/nginx/html/registry
+cp /etc/skillhub/skill.md.template \
   /usr/share/nginx/html/registry/skill.md

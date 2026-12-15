@@ -46,7 +46,7 @@ test.describe('Landing access methods (Real API)', () => {
     await expect(page.getByRole('tabpanel').locator('code')).toContainText(`${origin}/registry/skill.md`)
     await expect(page.getByRole('tabpanel').getByRole('link')).toHaveAttribute('href', `${origin}/registry/skill.md`)
     await page.getByText('Implicit discovery', { exact: true }).click()
-    await expect(page.getByRole('tabpanel')).toContainText('Search the AstronHub registry')
+    await expect(page.getByRole('tabpanel')).toContainText('Search the xthub registry')
     await expect(page.getByRole('tabpanel')).toContainText('@global/weather')
 
     const guideResponse = await page.request.get('/registry/skill.md')

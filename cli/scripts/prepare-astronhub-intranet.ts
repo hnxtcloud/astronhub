@@ -8,21 +8,21 @@ import { buildAstronhub } from './build-astronhub'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = resolve(root, 'dist')
-const builtPackage = resolve(dist, 'astronhub-cli')
+const builtPackage = resolve(dist, 'xthub-cli')
 await buildAstronhub(builtPackage)
 const pkg = JSON.parse(await readFile(resolve(builtPackage, 'package.json'), 'utf8')) as {
   name: string; version: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string>
 }
-if (pkg.name !== 'astronhub-cli' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version)) throw new Error('Unexpected package identity')
+if (pkg.name !== 'xthub-cli' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version)) throw new Error('Unexpected package identity')
 if ([pkg.dependencies, pkg.optionalDependencies, pkg.peerDependencies].some(value => value && Object.keys(value).length > 0)) {
   throw new Error('The intranet transfer package must bundle its dependencies before preparation')
 }
 const packed = spawnSync('npm', ['pack', builtPackage, '--pack-destination', dist, '--ignore-scripts', '--json'], { cwd: root, encoding: 'utf8' })
 if (packed.error || packed.status !== 0) throw new Error(`npm pack failed: ${packed.error?.message ?? packed.stderr}`)
-const file = `astronhub-cli-${pkg.version}.tgz`
+const file = `${pkg.name}-${pkg.version}.tgz`
 const archive = await readFile(resolve(dist, file))
 const sha256 = createHash('sha256').update(archive).digest('hex')
-const folder = `astronhub-cli-intranet-${pkg.version}`
+const folder = `${pkg.name}-intranet-${pkg.version}`
 const kit = resolve(dist, folder)
 await mkdir(kit, { recursive: true })
 await writeFile(resolve(kit, file), archive)
@@ -34,7 +34,7 @@ await writeFile(resolve(kit, 'publish.mjs'), await publisher.outputs[0]!.text())
 // Preserve the relative paths used by the standalone acceptance scripts. The
 // executable is the same bundled file packed by npm in this build.
 const extras = [
-  'cli/dist/astronhub-cli/bin/astronhub.mjs', 'cli/astronhub/README.md',
+  'cli/dist/xthub-cli/bin/xthub.mjs', 'cli/astronhub/README.md',
   'cli/scripts/smoke-native.mjs', 'cli/scripts/smoke-dmg.mjs',
   'cli/scripts/smoke-windows-native.mjs', 'cli/scripts/smoke-enterprise-ai.mjs',
   'docs/31-environment-profiles.md', 'docs/32-environment-access.md', 'docs/33-offline-distribution.md',

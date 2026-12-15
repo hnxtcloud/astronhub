@@ -54,7 +54,7 @@ test.describe('Public Skill Detail Anonymous Access (Real API)', () => {
     const skillhubCoordinate = `@${current.skill.namespace}/${current.skill.slug}`
     const registryUrl = new URL(page.url()).origin
 
-    await expect(page.getByRole('tab', { name: 'SkillHub CLI' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'xthub CLI' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByText(
       `npx @astron-team/skillhub@latest install ${skillhubCoordinate} --version ${current.skill.version} --registry ${registryUrl}`,
       { exact: true },

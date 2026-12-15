@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
-const cli = fileURLToPath(new URL('../dist/astronhub-cli/bin/astronhub.mjs', import.meta.url))
+const cli = fileURLToPath(new URL('../dist/xthub-cli/bin/xthub.mjs', import.meta.url))
 const digest = value => createHash('sha256').update(value).digest('hex')
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const system = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
@@ -240,6 +240,15 @@ async function smoke(fixture, preview) {
     const plan = await run('install', ref, ...flags, '--dry-run')
     assert.equal(plan.installer, installer)
     assert.equal(plan.requiresConfirmation, true)
+    const wizard = await run('install', ref, ...flags, '--interactive', '--dry-run')
+    assert.equal(wizard.installer, installer)
+    assert.equal(wizard.interactive, true)
+    assert.equal(wizard.changed, false)
+    const download = await run('install', ref, '--download-only', '--dry-run')
+    assert.equal(download.operation, 'download')
+    assert.equal(download.changed, false)
+    assert.equal(download.path, join(temp, `xthub-${name}-${current.version}-${current.index}.${format.toLowerCase()}`))
+    await assert.rejects(run('install', ref, ...flags, '--interactive', '--non-interactive'), /cannot be combined/)
     await assert.rejects(run('install', ref, ...flags, '--non-interactive'), /requires --yes/)
     assert.equal(downloads, 0)
     if (preview) return

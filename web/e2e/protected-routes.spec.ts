@@ -13,11 +13,15 @@ test.describe('Protected Routes (Real API)', () => {
     const destination = new URL(page.url()).searchParams.get('returnTo')
     expect(destination).toBe('/catalog?type=SOFTWARE&page=0&q=reader')
 
-    for (const path of ['/software', '/software/apps/reader']) {
-      await page.goto(path)
-      await expect(page).toHaveURL(/\/login\?returnTo=/)
-      expect(new URL(page.url()).searchParams.get('returnTo')).toBe(path)
-    }
+    await page.goto('/software')
+    await expect(page).toHaveURL(/\/login\?returnTo=/)
+    expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/software')
+
+    const missingApp = '/software/apps/unknown-guest-software'
+    await page.goto(missingApp)
+    await page.getByRole('alert').getByRole('link', { name: 'Login' }).click()
+    await expect(page).toHaveURL(/\/login\?returnTo=/)
+    expect(new URL(page.url()).searchParams.get('returnTo')).toBe(missingApp)
   })
 
   test('redirects anonymous users from dashboard and admin routes', async ({ page }) => {

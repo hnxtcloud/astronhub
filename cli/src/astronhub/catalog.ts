@@ -48,7 +48,7 @@ export class Catalog {
 
   static async connect(options: CatalogOptions) {
     const site = resolveSkillRegistry(await readConfig(), options.registry)
-    if (!site) throw new CliError('Configure skillRegistry or pass --registry <AstronHub URL>', EXIT.usage)
+    if (!site) throw new CliError('Configure skillRegistry or pass --registry <xthub URL>', EXIT.usage)
     const root = registryUrl(site).slice(0, -1)
     return new Catalog(root, options.token || process.env.ASTRONHUB_TOKEN || await new CredentialsStore().getToken(root))
   }
@@ -66,12 +66,12 @@ export class Catalog {
         }
       })
     } catch {
-      throw new CliError('Cannot reach AstronHub', EXIT.network)
+      throw new CliError('Cannot reach xthub', EXIT.network)
     }
     if (!response.ok) {
       await response.body?.cancel()
       const denied = [401, 403].includes(response.status)
-      throw new CliError(`AstronHub request failed (HTTP ${response.status})`, denied ? EXIT.auth : EXIT.network,
+      throw new CliError(`xthub request failed (HTTP ${response.status})`, denied ? EXIT.auth : EXIT.network,
         { status: response.status, ...(denied ? { next: 'Check login and token scopes' } : {}) })
     }
     return response
@@ -82,7 +82,7 @@ export class Catalog {
     const result: unknown = await response.json().catch(() => null)
     if (!result || typeof result !== 'object' || !('code' in result) || result.code !== 0 ||
         !('data' in result) || !result.data || typeof result.data !== 'object') {
-      throw new CliError('Invalid AstronHub response', EXIT.validation)
+      throw new CliError('Invalid xthub response', EXIT.validation)
     }
     return result.data as T
   }
@@ -95,10 +95,20 @@ export class Catalog {
         !Number.isSafeInteger(page) || page < 0 || page > 99 || !Number.isSafeInteger(size) || size < 1 || size > 100) {
       throw new CliError('Expected a catalog type, nonnegative page and limit 1-100', EXIT.usage)
     }
-    const params = new URLSearchParams({ q: query, type, page: String(page), size: String(size) })
+    // The catalog matches software names, slugs and descriptions, not the coordinate prefix.
+    const includesSoftware = type === 'ALL' || type === 'SOFTWARE'
+    const softwareQuery = includesSoftware ? /^software:(.+)$/i.exec(query.trim())?.[1] : undefined
+    const params = new URLSearchParams({
+      q: softwareQuery ?? query, type: softwareQuery ? 'SOFTWARE' : type, page: String(page), size: String(size)
+    })
     const data = await this.data<Schema['PageResponseCapabilityCatalogItem']>(`catalog/search?${params}`)
     if (!Array.isArray(data.items)) throw new CliError('Invalid catalog page', EXIT.validation)
     if (options.json) return { ok: true, ...data }
+    if (!data.items.length && page === 0 && includesSoftware) {
+      return this.token
+        ? 'No resources found. For software, check that your token has the software:read scope.'
+        : 'No resources found. Guests can only see software with guest access enabled. Run xthub login to search as a user.'
+    }
     return data.items.map(item => [item.coordinate, item.version, item.displayName, item.summary].filter(Boolean).join('  ')).join('\n') || 'No resources found.'
   }
 

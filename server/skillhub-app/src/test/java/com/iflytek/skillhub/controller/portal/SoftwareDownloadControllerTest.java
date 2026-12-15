@@ -15,7 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
-import com.iflytek.skillhub.domain.software.SoftwareDownloadSession;
 import com.iflytek.skillhub.domain.software.SoftwarePackageFormat;
 import com.iflytek.skillhub.domain.software.SoftwarePackageRevision;
 import com.iflytek.skillhub.domain.software.SoftwareTargetArch;
@@ -77,13 +76,11 @@ class SoftwareDownloadControllerTest {
     }
 
     private DownloadTarget target() {
-        SoftwareDownloadSession session = new SoftwareDownloadSession(
-                SESSION_ID, "user-1", 5L, true, 1440, now);
         SoftwarePackageRevision revision = new SoftwarePackageRevision(
                 10L, 1L, 1, SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, null,
                 SoftwarePackageFormat.MSI, "1.0.0.0", null, "app.msi",
                 "a".repeat(64), PAYLOAD.length, "software/packages/x/app.msi", "admin-1");
-        return new DownloadTarget(session, revision, PAYLOAD.length);
+        return new DownloadTarget(revision, PAYLOAD.length, false);
     }
 
     @Test

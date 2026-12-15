@@ -35,7 +35,7 @@ function InstallInstructions() {
         <li className="space-y-2">
           <p className="text-sm font-medium">{t('landing.astronhubCli.configureStep')}</p>
           <InstallCommand
-            command={`astronhub config set skillRegistry "${siteUrl}"`}
+            command={`xthub config set skillRegistry "${siteUrl}"`}
             label={t('landing.astronhubCli.copyConfigure')}
           />
         </li>
@@ -56,7 +56,7 @@ export function AstronhubCliInstallDialog() {
   const { t } = useTranslation()
   return (
     <Dialog>
-      <div className="inline-flex rounded-md border border-border bg-background">
+      <div className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-background">
         <a
           className={buttonVariants({ variant: 'ghost', className: 'h-auto rounded-r-none px-3 py-2.5' })}
           href={archivePath}

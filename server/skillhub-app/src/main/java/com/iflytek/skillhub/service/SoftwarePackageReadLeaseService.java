@@ -33,6 +33,14 @@ public class SoftwarePackageReadLeaseService {
     }
 
     public InputStream open(Long packageId, long offset, long length, boolean inspection) {
+        return open(packageId, offset, length, inspection, true);
+    }
+
+    public InputStream openForGuestDownload(Long packageId, long offset, long length) {
+        return open(packageId, offset, length, false, false);
+    }
+
+    private InputStream open(Long packageId, long offset, long length, boolean inspection, boolean authenticated) {
         String token = UUID.randomUUID().toString();
         java.util.concurrent.atomic.AtomicReference<InputStream> opened = new java.util.concurrent.atomic.AtomicReference<>();
         try {
@@ -41,7 +49,11 @@ public class SoftwarePackageReadLeaseService {
                 // Governance and stream admission share the application -> package lock order.
                 var application = applications.findLockedById(applicationId).orElseThrow();
                 var revision = packages.findLockedById(packageId).orElseThrow();
-                if (!inspection && application.getStatus() != SoftwareApplicationStatus.PUBLISHED) {
+                if (!inspection && !application.isVisibleInCatalog(authenticated)) {
+                    if (!authenticated) {
+                        throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
+                                "error.software.package.notFound", packageId);
+                    }
                     throw new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
                             "error.software.app.notFound", application.getId());
                 }

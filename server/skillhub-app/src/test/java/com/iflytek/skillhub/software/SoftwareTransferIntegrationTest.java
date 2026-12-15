@@ -134,6 +134,43 @@ class SoftwareTransferIntegrationTest {
     }
 
     @Test
+    void guestDownloadsRecheckOptInAndPackagePublicationAtStreamAdmission() throws Exception {
+        seedPolicyAndAccount();
+        Long appId = createPublishedApp();
+        Long releaseId = createRelease(appId);
+        var upload = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(releaseId,
+                "guest.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", 3), "admin-1");
+        byte[] payload = "abc".getBytes(StandardCharsets.UTF_8);
+        uploadAppService.putChunk(upload.id(), 1, 3, new ByteArrayInputStream(payload), "admin-1");
+        Long packageId = uploadAppService.complete(upload.id(), "admin-1").packageRevisionId();
+
+        applicationService.setGuestAccess(appId, true, "admin-1");
+        assertThatThrownBy(() -> downloadAppService.openGuestDownload(packageId, null, false))
+                .hasMessageContaining("error.software.package.notFound");
+
+        var revision = packageRepository.findById(packageId).orElseThrow();
+        revision.confirm("admin-1");
+        revision.publish();
+        packageRepository.save(revision);
+        var target = downloadAppService.openGuestDownload(packageId, null, false);
+        try (var stream = downloadAppService.openRange(target, 1, 2)) {
+            assertThat(stream.readAllBytes()).isEqualTo("bc".getBytes(StandardCharsets.UTF_8));
+        }
+
+        applicationService.setGuestAccess(appId, false, "admin-1");
+        assertThatThrownBy(() -> downloadAppService.openGuestDownload(packageId, null, true))
+                .hasMessageContaining("error.software.package.notFound");
+        assertThatThrownBy(() -> downloadAppService.openRange(target, 0, 3))
+                .hasMessageContaining("error.software.package.notFound");
+        assertThat(downloadAppService.createSession(packageId, "user-1").sessionId()).isNotBlank();
+
+        applicationService.setGuestAccess(appId, true, "admin-1");
+        applicationService.takeDown(appId);
+        assertThatThrownBy(() -> downloadAppService.openGuestDownload(packageId, null, true))
+                .hasMessageContaining("error.software.package.notFound");
+    }
+
+    @Test
     void lostProviderInitiationRetainsIntentAndQuotaUntilCompensated() {
         seedPolicyAndAccount();
         Long releaseId = createRelease(createPublishedApp());
@@ -325,19 +362,20 @@ class SoftwareTransferIntegrationTest {
         seedPolicyAndAccount();
         Long applicationId = createPublishedApp();
         Long releaseId = createRelease(applicationId);
+        Instant startedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 
         SoftwareUploadSession session = new SoftwareUploadSession(
                 releaseId, applicationId, "admin-1", "idle.msi",
                 com.iflytek.skillhub.domain.software.SoftwarePackageFormat.MSI,
                 SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, null, "1.0.0.0",
                 CHUNK, CHUNK, 1, 1440, CHUNK, "software/packages/idle/idle.msi",
-                Instant.parse("2026-01-01T00:00:00Z"));
+                startedAt);
         session.assignStorageSessionRef("local-idle-session");
         session = uploadSessionRepository.save(session);
         // emulate the admission-time reservation the app flow performs
         quotaService.reserve(CHUNK, Long.MAX_VALUE);
 
-        Instant deadline = Instant.parse("2026-01-02T00:00:00Z");
+        Instant deadline = session.getExpiresAt();
         cleanupTask.reclaimIdleSession(session.getId(), deadline.minusSeconds(1));
         assertThat(uploadSessionRepository.findById(session.getId()).orElseThrow().getStatus())
                 .isEqualTo(com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.ACTIVE);
@@ -359,11 +397,11 @@ class SoftwareTransferIntegrationTest {
                 com.iflytek.skillhub.domain.software.SoftwarePackageFormat.MSI,
                 SoftwareTargetOs.WINDOWS, SoftwareTargetArch.X86_64, null, null, "1.0.0.0",
                 CHUNK, CHUNK, 1, 1440, CHUNK, "software/packages/idle/fresh.msi",
-                Instant.parse("2026-01-01T00:00:00Z")));
+                startedAt));
         fresh.assignStorageSessionRef("local-fresh-session");
         uploadSessionRepository.save(fresh);
         quotaService.reserve(CHUNK, Long.MAX_VALUE);
-        cleanupTask.reclaimIdleSession(fresh.getId(), Instant.parse("2026-01-01T01:00:00Z"));
+        cleanupTask.reclaimIdleSession(fresh.getId(), startedAt.plusSeconds(3600));
         assertThat(uploadSessionRepository.findById(fresh.getId()).orElseThrow().getStatus())
                 .isEqualTo(com.iflytek.skillhub.domain.software.SoftwareUploadSessionStatus.ACTIVE);
     }

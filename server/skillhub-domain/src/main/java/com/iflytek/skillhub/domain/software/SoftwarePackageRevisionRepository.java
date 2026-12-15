@@ -16,6 +16,11 @@ public interface SoftwarePackageRevisionRepository {
 
     Optional<SoftwarePackageRevision> findLockedById(Long id);
 
+    Optional<SoftwarePackageRevision> findLockedByReleaseIdAndSha256(Long releaseId, String sha256);
+
+    boolean existsByReleaseIdAndStatusAndCreatedByAndByteSize(
+            Long releaseId, SoftwarePackageStatus status, String createdBy, long byteSize);
+
     List<SoftwarePackageRevision> findByReleaseIdOrderByIdDesc(Long releaseId);
 
     List<SoftwarePackageRevision> findByApplicationIdIn(List<Long> applicationIds);

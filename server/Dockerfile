@@ -1,9 +1,11 @@
 # Build the architecture-neutral JAR on the Buildx host. This avoids emulating
 # the complete Maven build when the target image is linux/riscv64.
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
+ARG BUILDARCH
 WORKDIR /app
 
-# Cache dependencies
+# Resolve dependencies before copying sources. Keep a seed in the layer for
+# builders that import the layer cache without the local cache mount.
 COPY pom.xml .
 COPY skillhub-domain/pom.xml skillhub-domain/
 COPY skillhub-auth/pom.xml skillhub-auth/
@@ -14,22 +16,28 @@ COPY skillhub-notification/pom.xml skillhub-notification/
 COPY skillhub-app/pom.xml skillhub-app/
 COPY mvnw .
 COPY .mvn .mvn
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw dependency:go-offline -B
+RUN --mount=type=cache,id=skillhub-maven-${BUILDARCH},target=/root/.m2,sharing=locked \
+    sed -i 's/\r$//' mvnw && chmod +x mvnw && \
+    ./mvnw -B -ntp dependency:go-offline && \
+    cp -a /root/.m2 /opt/maven-dependencies
 
 COPY . .
-# The build context may contain host target/ directories (also used by
-# Dockerfile.dev). Clean them so the image always contains the current sources
-# and migration resources rather than stale compiled artifacts.
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw clean package -DskipTests -B
+RUN --mount=type=cache,id=skillhub-maven-${BUILDARCH},target=/root/.m2,sharing=locked \
+    cp -an /opt/maven-dependencies/. /root/.m2/ && \
+    sed -i 's/\r$//' mvnw && chmod +x mvnw && \
+    ./mvnw -B -ntp clean package -DskipTests
 
 # ---- Runtime Stage ----
 # The Noble variant publishes a linux/riscv64 image; the Alpine JRE currently
 # used by this project is limited to amd64 and arm64.
 FROM eclipse-temurin:21-jre-noble
+ARG TARGETARCH
 # Keep the Alpine image's numeric IDs so existing storage volumes remain writable.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends wget git ca-certificates && \
-    rm -rf /var/lib/apt/lists/* && \
+RUN --mount=type=cache,id=skillhub-apt-archives-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=skillhub-apt-lists-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends wget git ca-certificates && \
     groupadd --system --gid 101 app && \
     useradd --system --uid 100 --gid app --create-home app
 WORKDIR /app

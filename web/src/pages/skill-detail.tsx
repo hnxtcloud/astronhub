@@ -10,7 +10,7 @@ import { FilePreviewDialog } from '@/features/skill/file-preview-dialog'
 import type { FileTreeNode } from '@/features/skill/file-tree-builder'
 import type { SkillFile } from '@/api/types'
 import { InstallCommand } from '@/features/skill/install-command'
-import { ApplicationIcon } from '@/features/catalog-search/market-item'
+import { ApplicationIcon } from '@/shared/components/application-icon'
 import { ContentUseAction } from '@/shared/components/content-use-action'
 import { ShareButton } from '@/features/skill/share-button'
 import { InstallForAgentButton } from '@/features/skill/install-for-agent-button'
@@ -853,7 +853,7 @@ export function SkillDetailPage() {
     <div className="max-w-[1480px] mx-auto flex flex-col lg:flex-row gap-4 animate-fade-up">
       {/* Main Content */}
       <div className="flex-1 min-w-0 space-y-6">
-        <div className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+        <div className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
           <Button
             variant="ghost"
             size="sm"
@@ -902,7 +902,7 @@ export function SkillDetailPage() {
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="flex min-w-0 items-center gap-3 text-xl font-semibold [overflow-wrap:anywhere]"><ApplicationIcon type="SKILL"/>{skill.displayName}</h1>
+          <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="flex min-w-0 items-center gap-3 text-xl font-semibold [overflow-wrap:anywhere]"><ApplicationIcon type="SKILL" slug={skill.slug} size="detail" />{skill.displayName}</h1>
             {isVersionDownloadable && skill.status !== 'ARCHIVED' && <ContentUseAction targetId="skill-use" label={t('publication.actions.SKILL')} />}</div>
           {skill.ownerDisplayName && (
             <div className="flex min-w-0">

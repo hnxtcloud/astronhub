@@ -50,6 +50,33 @@ class SoftwareApplicationServiceTest {
     }
 
     @Test
+    void cliCommandIsOptionalAndIndependentOfGuestAccessAndLifecycle() {
+        SoftwareApplication app = new SoftwareApplication("rtk-oss", "RTK", null, null, null, "a");
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
+        when(repository.save(app)).thenReturn(app);
+        assertThat(app.getCliCommand()).isNull();
+        assertThat(service.setCliCommand(1L, "rtk", "admin").getCliCommand()).isEqualTo("rtk");
+        assertThat(app.getUpdatedBy()).isEqualTo("admin");
+        assertThat(service.setCliCommand(1L, null, "owner").getCliCommand()).isNull();
+        assertThat(app.getUpdatedBy()).isEqualTo("owner");
+        assertThat(app.getStatus()).isEqualTo(SoftwareApplicationStatus.DRAFT);
+        assertThat(app.isGuestAccessEnabled()).isFalse();
+    }
+
+    @Test
+    void cliCommandMustBeASafePortableBasename() {
+        SoftwareApplication app = new SoftwareApplication("rtk", "RTK", null, null, null, "a");
+        when(repository.findLockedById(1L)).thenReturn(Optional.of(app));
+        for (String invalid : new String[]{"", "a".repeat(65), "rtk ", "rtk.exe", "../rtk", "RTK", "rtk;ls",
+                "2rtk", "--help", "nul", "con", "com1", "lpt9", "aux", "prn", "xthub", "xthub-cli", "astronhub"}) {
+            DomainBadRequestException error = assertThrows(DomainBadRequestException.class,
+                    () -> service.setCliCommand(1L, invalid, "admin"), invalid);
+            assertThat(error.messageCode()).isEqualTo("error.software.app.cliCommandInvalid");
+        }
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void publish_movesDraftToPublished() {
         SoftwareApplication app = new SoftwareApplication("vscode", "VS Code", null, null, null, "a");
         when(repository.findLockedById(1L)).thenReturn(Optional.of(app));

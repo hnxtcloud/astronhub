@@ -12,6 +12,8 @@ public record SoftwareAppAdminSummaryResponse(
         String categoryCode,
         String categoryName,
         String status,
+        boolean guestAccessEnabled,
+        @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, nullable = true) String cliCommand,
         Instant createdAt,
         Instant updatedAt
 ) {

@@ -47,6 +47,22 @@ public class SoftwareApplicationService {
     }
 
     @Transactional
+    public void setGuestAccess(Long applicationId, boolean enabled, String actorId) {
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
+        application.setGuestAccessEnabled(enabled, actorId);
+        applicationRepository.save(application);
+    }
+
+    @Transactional
+    public SoftwareApplication setCliCommand(Long applicationId, String command, String actorId) {
+        SoftwareApplication application = applicationRepository.findLockedById(applicationId)
+                .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));
+        application.setCliCommand(command, actorId);
+        return applicationRepository.save(application);
+    }
+
+    @Transactional
     public SoftwareApplication publish(Long applicationId) {
         SoftwareApplication application = applicationRepository.findLockedById(applicationId)
                 .orElseThrow(() -> new DomainNotFoundException("error.software.app.notFound", applicationId));

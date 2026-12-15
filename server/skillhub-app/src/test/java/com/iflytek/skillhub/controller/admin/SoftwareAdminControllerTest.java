@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,10 +64,47 @@ class SoftwareAdminControllerTest {
     }
 
     @Test
+    void guestAccessRequiresSoftwareAdministrationAndCsrf() throws Exception {
+        String path = "/api/v1/admin/software/apps/1/guest-access";
+        mockMvc.perform(put(path).with(authentication(skillAdminAuth())).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(path).with(authentication(softwareAdminAuth()))
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put(path).with(authentication(softwareAdminAuth())).with(csrf())
+                        .contentType("application/json").content("{\"enabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.enabled").value(true));
+        verify(adminAppService).setGuestAccess(eq(1L), eq(true), eq("software-admin"), any());
+    }
+
+    @Test
+    void cliCommandRequiresSoftwareAdministrationAndCsrfAndSupportsExplicitRemoval() throws Exception {
+        String path = "/api/v1/admin/software/apps/1/cli-command";
+        String payload = "{\"cliCommand\":\"rtk\"}";
+        mockMvc.perform(put(path).with(authentication(skillAdminAuth())).with(csrf())
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(path).with(authentication(softwareAdminAuth()))
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isUnauthorized());
+        when(adminAppService.setCliCommand(eq(1L), eq("rtk"), eq("software-admin"), any()))
+                .thenReturn(new SoftwareAppAdminSummaryResponse(1L, "rtk-oss", "RTK", null, null, null,
+                        null, "PUBLISHED", false, "rtk", Instant.EPOCH, Instant.EPOCH));
+        mockMvc.perform(put(path).with(authentication(softwareAdminAuth())).with(csrf())
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cliCommand").value("rtk"));
+        mockMvc.perform(put(path).with(authentication(softwareAdminAuth())).with(csrf())
+                        .contentType("application/json").content("{\"cliCommand\":null}"))
+                .andExpect(status().isOk());
+        verify(adminAppService).setCliCommand(eq(1L), eq(null), eq("software-admin"), any());
+    }
+
+    @Test
     void listApps_showsDraftAndTakenDownForSoftwareAdmin() throws Exception {
         when(catalogQueryRepository.searchAppsForAdmin(any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(new SoftwareAppAdminSummaryResponse(
-                        1L, "vscode", "VS Code", null, null, null, null, "DRAFT",
+                        1L, "vscode", "VS Code", null, null, null, null, "DRAFT", false, null,
                         Instant.parse("2026-09-29T00:00:00Z"), Instant.parse("2026-09-29T00:00:00Z"))),
                         PageRequest.of(0, 20), 1));
 

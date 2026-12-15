@@ -1,7 +1,9 @@
 import ReactDOM from 'react-dom/client'
 import { App } from './app/providers'
 import './i18n/config'
+import './xt-tokens.css'
 import './index.css'
+import './xt-design.css'
 
 /**
  * Main React entry point.

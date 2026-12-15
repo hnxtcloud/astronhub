@@ -17,8 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 /**
- * Portal-side software catalog reads. Only published content is ever returned;
- * anonymous access is already rejected by the route security policy.
+ * Portal-side reads of published software and its download options.
  */
 @Service
 public class SoftwareCatalogAppService {
@@ -54,7 +53,11 @@ public class SoftwareCatalogAppService {
 
     /** Returns the published app detail or null; callers translate to 404. */
     public SoftwareAppDetailResponse getAppDetail(String slug) {
-        return catalogQueryRepository.findPublishedAppDetail(slug);
+        return getAppDetail(slug, true);
+    }
+
+    public SoftwareAppDetailResponse getAppDetail(String slug, boolean authenticated) {
+        return catalogQueryRepository.findPublishedAppDetail(slug, authenticated);
     }
 
     public java.util.List<SoftwareCategoryResponse> listCategories() {

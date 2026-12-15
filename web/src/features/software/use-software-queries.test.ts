@@ -122,6 +122,27 @@ describe('runChunkedUpload', () => {
     expect(softwareApi.completeUpload).toHaveBeenCalledWith(9)
   })
 
+  it.each(['EXPIRED', 'CANCELLED'])('starts a new upload for a %s session', async (status) => {
+    softwareApi.uploadProgress.mockResolvedValue({
+      sessionId: 8,
+      status,
+      totalChunks: 3,
+      chunkSizeBytes: 10,
+      chunks: [{ chunkNo: 1, byteSize: 10, sha256: 'old digest' }],
+    })
+    const file = new File([new Uint8Array(24).fill(7)], 'demo.msi')
+    const request = { releaseId: 3, fileName: file.name, format: 'msi', byteSize: file.size }
+    const onSession = vi.fn()
+
+    await runChunkedUpload(request, file, { resumeSessionId: 8, onSession })
+
+    expect(softwareApi.createUploadSession).toHaveBeenCalledWith(request)
+    expect(onSession).toHaveBeenCalledWith(9)
+    expect(softwareApi.putChunk).toHaveBeenCalledTimes(3)
+    expect(softwareApi.putChunk).toHaveBeenNthCalledWith(1, 9, 1, expect.any(ArrayBuffer), fullChunkDigest)
+    expect(softwareApi.completeUpload).toHaveBeenCalledWith(9)
+  })
+
   it('preserves the session for resume when a chunk fails', async () => {
     // chunk 1 succeeds, chunk 2 rejects: the failure aborts mid-transfer
     softwareApi.putChunk

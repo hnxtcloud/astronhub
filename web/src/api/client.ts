@@ -1865,6 +1865,22 @@ export const softwareApi = {
   },
 
   // ---- admin catalog ----
+  async setCliCommand(id: number, cliCommand: string | null) {
+    const { data, error, response } = await client.PUT('/api/v1/admin/software/apps/{id}/cli-command', {
+      params: { path: { id } },
+      body: { cliCommand },
+      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+    })
+    return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
+  },
+  async setGuestAccess(id: number, enabled: boolean) {
+    const { data, error, response } = await client.PUT('/api/v1/admin/software/apps/{id}/guest-access', {
+      params: { path: { id } },
+      body: { enabled },
+      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+    })
+    return unwrapOpenApiResponse<components['schemas']['SoftwareGuestAccessRequest']>(data, error, response)
+  },
   async listAdminApps(params: {
     keyword?: string
     status?: string

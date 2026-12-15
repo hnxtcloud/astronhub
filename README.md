@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="./skillhub-logo.svg" alt="SkillHub Logo" width="120" height="120" />
-  <h1>SkillHub</h1>
-  <p>An enterprise-grade, open-source agent skill registry — publish, discover, and manage reusable skill packages across your organization. </p>
+  <img src="./web/public/favicon.svg" alt="xthub" width="100" height="100" />
+  <h1>xthub</h1>
+  <p>Self-hosted marketplace for software, skills, plugins and MCP servers.</p>
 </div>
 
 <div align="center">
