@@ -39,7 +39,12 @@ export function PublicationsPage() {
     {query.error && <p role="alert" className="text-sm text-destructive">{query.error.message}</p>}
     {tab === 'content' && !content.isPending && !content.error && <div className="divide-y rounded-lg border bg-card px-4">
       {content.data?.items.map(item => <article key={`${item.type}:${item.resourceId}`} className="flex flex-wrap items-center justify-between gap-4 py-5">
-        <div className="min-w-0"><h2 className="break-words font-semibold">{item.name}</h2>
+        <div className="min-w-0"><h2 className="break-words font-semibold">
+          {item.type === 'SKILL' && item.namespace && item.slug
+            ? <Link to="/space/$namespace/$slug" params={{ namespace: item.namespace, slug: item.slug }}
+                search={{ returnTo: '/dashboard/publications' }} className="underline-offset-4 hover:text-primary hover:underline">{item.name}</Link>
+            : item.name}
+        </h2>
           <p className="mt-1 break-all text-sm text-muted-foreground">{t(`publication.types.${item.type}`)} · {item.namespace ? `@${item.namespace}/` : ''}{item.slug}{item.version ? ` · ${item.version}` : ''}</p></div>
         <div className="flex items-center gap-4 text-sm">
           <Link className="font-medium text-primary hover:underline" to="/dashboard/publish" search={{ tab: publicationTab(item.type),

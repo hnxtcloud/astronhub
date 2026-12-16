@@ -7,6 +7,7 @@ import type { SoftwareAppDetail, SoftwarePackage } from '@/api/types'
 import { useAuth } from '@/features/auth/use-auth'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
+import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { ApplicationIcon } from '@/shared/components/application-icon'
 import { useAppDetail, useCreateDownloadSession } from '@/features/software/use-software-queries'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
@@ -96,7 +97,7 @@ function DownloadPanel({ app, pkg, guest }: { app: SoftwareAppDetail; pkg: Softw
   )
 }
 
-function PublishedApp({ app, guest }: { app: SoftwareAppDetail; guest: boolean }) {
+function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; guest: boolean; canEditIcon: boolean }) {
   const { t, i18n } = useTranslation()
   const [selectedId, setSelectedId] = useState<number>()
   const releases = app.releases.map(release => ({
@@ -114,10 +115,11 @@ function PublishedApp({ app, guest }: { app: SoftwareAppDetail; guest: boolean }
         <ChevronRight aria-hidden size={14}/><span className="truncate">{app.name}</span>
       </nav>
       <div className="flex items-start gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6">
-        <ApplicationIcon type="SOFTWARE" slug={app.slug} size="detail" />
+        <ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} size="detail" />
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold leading-7">{app.name}</h1>
+            {canEditIcon && <SoftwareIconEditor app={app} />}
             {app.categoryName && <span className="rounded bg-secondary px-2 text-xs leading-6 text-primary">{app.categoryName}</span>}
           </div>
           {app.description && <p className="whitespace-pre-line text-muted-foreground">{app.description}</p>}
@@ -174,11 +176,12 @@ export function SoftwareAppDetailPage() {
   const { t } = useTranslation()
   const { slug } = useParams({ from: '/software/apps/$slug' })
   const { user, isLoading: authLoading } = useAuth()
+  const canEditIcon = user?.platformRoles?.some(role => role === 'SOFTWARE_ADMIN' || role === 'SUPER_ADMIN') ?? false
   const detail = useAppDetail(slug, user?.userId ?? null, authLoading)
   return (
     <div className="market-container space-y-6 py-6 text-sm leading-[22px] [overflow-wrap:anywhere]">
       {authLoading || detail.isLoading ? <p role="status">{t('common.loading')}</p> : !detail.isError && detail.data ? (
-        <PublishedApp key={slug} app={detail.data} guest={!user}/>
+        <PublishedApp key={slug} app={detail.data} guest={!user} canEditIcon={canEditIcon} />
       ) : (
         <div role="alert" className="space-y-3">
           <p>{detail.error?.message || t('softwareAppDetail.notFound')}</p>

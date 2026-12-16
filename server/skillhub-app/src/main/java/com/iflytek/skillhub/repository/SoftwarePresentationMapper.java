@@ -12,7 +12,7 @@ public final class SoftwarePresentationMapper {
 
     public static SoftwareAppAdminSummaryResponse toAdminSummary(SoftwareApplication app, String categoryName) {
         return new SoftwareAppAdminSummaryResponse(
-                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(),
+                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(), app.getIconVersion(),
                 app.getCategoryCode(), categoryName, app.getStatus().name(), app.isGuestAccessEnabled(),
                 app.getCliCommand(), app.getCreatedAt(), app.getUpdatedAt());
     }

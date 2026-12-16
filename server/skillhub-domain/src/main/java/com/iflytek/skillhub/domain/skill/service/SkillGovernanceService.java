@@ -2,6 +2,7 @@ package com.iflytek.skillhub.domain.skill.service;
 
 import com.iflytek.skillhub.domain.audit.AuditDetail;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
+import com.iflytek.skillhub.domain.event.SkillDisplayChangedEvent;
 import com.iflytek.skillhub.domain.event.SkillStatusChangedEvent;
 import com.iflytek.skillhub.domain.namespace.NamespaceRole;
 import com.iflytek.skillhub.domain.review.ReviewTaskRepository;
@@ -84,6 +85,22 @@ public class SkillGovernanceService {
         Skill saved = skillRepository.save(skill);
         auditLogService.record(actorUserId, "HIDE_SKILL", "SKILL", skillId, null, clientIp, userAgent, jsonReason(reason));
         return saved;
+    }
+
+    @Transactional
+    public Skill updateDisplay(Long skillId, String displayName, String summary, String actorUserId,
+                               Map<Long, NamespaceRole> roles, String clientIp, String userAgent) {
+        Skill skill = skillRepository.findById(skillId)
+                .orElseThrow(() -> new DomainNotFoundException("error.skill.notFound", skillId));
+        assertCanManageLifecycle(skill, actorUserId, roles);
+        skill.customizeDisplay(displayName.strip(), summary.strip());
+        skill.setUpdatedBy(actorUserId);
+        skillRepository.save(skill);
+        auditLogService.record(actorUserId, "UPDATE_SKILL_DISPLAY", "SKILL", skillId, null, clientIp, userAgent, null);
+        if (skill.getLatestVersionId() != null && skill.getStatus() == SkillStatus.ACTIVE && !skill.isHidden()) {
+            eventPublisher.publishEvent(new SkillDisplayChangedEvent(skillId));
+        }
+        return skill;
     }
 
     @Transactional

@@ -20,7 +20,8 @@ public record CapabilityCatalogItem(
         List<String> targets,
         long primaryMetric,
         Instant updatedAt,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SoftwarePlatformVersion> platformVersions
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SoftwarePlatformVersion> platformVersions,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String iconVersion
 ) {
     public record SoftwarePlatformVersion(
             SoftwareTargetOs targetOs, SoftwareTargetArch targetArch, String targetDistro, String version

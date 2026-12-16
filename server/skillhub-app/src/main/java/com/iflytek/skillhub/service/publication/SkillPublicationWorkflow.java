@@ -33,7 +33,6 @@ public class SkillPublicationWorkflow implements PublicationWorkflow {
         if (draft.slug() != null && !draft.slug().equals(com.iflytek.skillhub.domain.namespace.SlugValidator.slugify(metadata.name()))) {
             throw new DomainBadRequestException("error.publication.target");
         }
-        if (draft.version() != null && !draft.version().equals(metadata.version())) throw new DomainBadRequestException("error.publication.target");
         String resolvedSlug = com.iflytek.skillhub.domain.namespace.SlugValidator.slugify(metadata.name());
         var existing = skills.findByNamespaceSlugAndSlug(draft.namespace(), resolvedSlug).stream()
                 .filter(skill -> skill.getOwnerId().equals(actor.userId())).findFirst();
@@ -48,7 +47,8 @@ public class SkillPublicationWorkflow implements PublicationWorkflow {
         try { visibility = SkillVisibility.valueOf(draft.visibility()); }
         catch (IllegalArgumentException invalid) { throw new DomainBadRequestException("error.publication.required"); }
         var result = publisher.publishFromEntries(draft.namespace(), extracted.entries(), actor.userId(),
-                visibility, actor.platformRoles(), draft.confirmWarnings());
+                visibility, actor.platformRoles(), draft.confirmWarnings(),
+                new SkillPublishService.PublicationOptions(draft.name(), draft.description(), draft.version()));
         var receipt = progress.putArray("results").addObject();
         receipt.put("candidateId", "skill").put("type", "SKILL").put("namespace", draft.namespace())
                 .put("slug", result.slug()).put("version", result.version().getVersion())

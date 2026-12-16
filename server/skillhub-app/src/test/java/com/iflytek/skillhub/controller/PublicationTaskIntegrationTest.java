@@ -136,6 +136,7 @@ class PublicationTaskIntegrationTest {
         var task = mapper.readTree(uploaded).path("data");
         var draft = (com.fasterxml.jackson.databind.node.ObjectNode) task.path("draft");
         draft.put("namespace", "publication-skills").put("visibility", "PRIVATE").put("confirmWarnings", true);
+        draft.put("name", "周报助手").put("description", "整理周报").put("version", "2.4.0");
         String saved = mvc.perform(put("/api/web/publications/" + id).contentType("application/json")
                         .content(mapper.writeValueAsString(java.util.Map.of("revision", task.path("revision").asLong(), "draft", draft)))
                         .with(authentication(auth)).with(csrf())).andExpect(status().isOk())
@@ -147,9 +148,19 @@ class PublicationTaskIntegrationTest {
                 .andExpect(jsonPath("$.data.progress.results[0].status").value("PUBLISHED"));
         mvc.perform(post("/api/web/publications/" + id + "/execute?revision=" + revision)
                         .with(authentication(auth)).with(csrf())).andExpect(status().isConflict());
-        mvc.perform(get("/api/web/publications/skill-target?namespace=publication-skills&slug=unified-example")
-                        .with(authentication(auth)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.slug").value("unified-example"));
+        String target = "/api/web/publications/skill-target?namespace=publication-skills&slug=unified-example";
+        var listing = read(mvc.perform(get(target).with(authentication(auth)))
+                .andExpect(jsonPath("$.data.slug").value("unified-example"))
+                .andExpect(jsonPath("$.data.version").value("2.4.0"))
+                .andExpect(jsonPath("$.data.name").value("周报助手")));
+        mvc.perform(put("/api/web/skills/" + listing.path("resourceId").asLong() + "/display")
+                        .contentType("application/json")
+                        .content(mapper.writeValueAsString(java.util.Map.of("displayName", "周报汇总", "summary", "按周整理")))
+                        .with(authentication(auth)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.action").value("UPDATE_DISPLAY"));
+        mvc.perform(get(target).with(authentication(auth)))
+                .andExpect(jsonPath("$.data.name").value("周报汇总"))
+                .andExpect(jsonPath("$.data.version").value("2.4.0"));
         var updateTask = read(mvc.perform(post("/api/web/publications").with(authentication(auth)).with(csrf())));
         String updateId = updateTask.path("id").asText();
         updateTask = read(mvc.perform(multipart("/api/web/publications/" + updateId + "/material?revision=0")

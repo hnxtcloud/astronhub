@@ -10,6 +10,7 @@ import com.iflytek.skillhub.dto.PromotionResponseDto;
 import com.iflytek.skillhub.dto.ReviewSkillDetailResponse;
 import com.iflytek.skillhub.dto.ReviewProgressPageResponse;
 import com.iflytek.skillhub.dto.ReviewTaskResponse;
+import com.iflytek.skillhub.dto.SkillDisplayRequest;
 import com.iflytek.skillhub.dto.SkillLifecycleMutationResponse;
 import com.iflytek.skillhub.dto.SkillVersionRereleaseRequest;
 import java.io.InputStream;
@@ -211,6 +212,11 @@ public class GovernanceWorkflowAppService {
     public com.iflytek.skillhub.domain.review.PromotionState getPromotionSourceState(
             Long sourceSkillId, String userId, Map<Long, NamespaceRole> userNsRoles) {
         return promotionPortalAppService.getSourceState(sourceSkillId, userId, userNsRoles);
+    }
+
+    public SkillLifecycleMutationResponse updateSkillDisplay(Long skillId, SkillDisplayRequest request,
+            String userId, Map<Long, NamespaceRole> userNamespaceRoles, AuditRequestContext auditContext) {
+        return skillLifecycleAppService.updateSkillDisplay(skillId, request, userId, userNamespaceRoles, auditContext);
     }
 
     public SkillLifecycleMutationResponse archiveSkill(String namespace,

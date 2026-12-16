@@ -232,7 +232,7 @@ public class SoftwareAdminAppController extends BaseApiController {
 
     private SoftwareAppSummaryResponse toSummary(SoftwareApplication app) {
         return new SoftwareAppSummaryResponse(app.getId(), app.getSlug(), app.getName(),
-                app.getDescription(), app.getIconObjectKey(), app.getCategoryCode(), null,
+                app.getDescription(), app.getIconObjectKey(), app.getIconVersion(), app.getCategoryCode(), null,
                 app.getCreatedAt());
     }
 }

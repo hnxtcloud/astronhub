@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.iflytek.skillhub.domain.audit.AuditLogService;
+import com.iflytek.skillhub.domain.event.SkillDisplayChangedEvent;
 import com.iflytek.skillhub.domain.event.SkillStatusChangedEvent;
 import com.iflytek.skillhub.domain.namespace.NamespaceRole;
 import com.iflytek.skillhub.domain.review.ReviewTaskRepository;
@@ -104,6 +105,33 @@ class SkillGovernanceServiceTest {
         assertThat(result.getHiddenBy()).isEqualTo("admin");
         assertThat(result.getHiddenAt()).isEqualTo(Instant.now(CLOCK));
         verify(auditLogService).record("admin", "HIDE_SKILL", "SKILL", 10L, null, "127.0.0.1", "JUnit", "{\"reason\":\"policy\"}");
+    }
+
+    @Test
+    void updateDisplayChangesOnlyTheListingAndKeepsItOnMetadataRefresh() {
+        Skill skill = new Skill(1L, "demo", "owner", com.iflytek.skillhub.domain.skill.SkillVisibility.PUBLIC);
+        setField(skill, "id", 10L);
+        skill.setLatestVersionId(23L);
+        given(skillRepository.findById(10L)).willReturn(Optional.of(skill));
+        service.updateDisplay(10L, " 中文名称 ", " 平台简介 ", "owner", Map.of(), "ip", "JUnit");
+        skill.refreshDisplay("demo", "Package description");
+        assertThat(skill.getSlug()).isEqualTo("demo");
+        assertThat(skill.getLatestVersionId()).isEqualTo(23L);
+        assertThat(skill.getDisplayName()).isEqualTo("中文名称");
+        assertThat(skill.getSummary()).isEqualTo("平台简介");
+        verify(eventPublisher).publishEvent(new SkillDisplayChangedEvent(10L));
+        verify(auditLogService).record("owner", "UPDATE_SKILL_DISPLAY", "SKILL", 10L, null, "ip", "JUnit", null);
+    }
+
+    @Test
+    void updateDisplayRequiresManagementPermission() {
+        Skill skill = new Skill(1L, "demo", "owner", com.iflytek.skillhub.domain.skill.SkillVisibility.PUBLIC);
+        given(skillRepository.findById(10L)).willReturn(Optional.of(skill));
+        assertThrows(DomainForbiddenException.class, () -> service.updateDisplay(
+                10L, "test", "", "other", Map.of(1L, NamespaceRole.MEMBER), "ip", "JUnit"));
+        assertThat(skill.getDisplayName()).isNull();
+        service.updateDisplay(10L, "test", "", "admin", Map.of(1L, NamespaceRole.ADMIN), "ip", "JUnit");
+        assertThat(skill.getDisplayName()).isEqualTo("test");
     }
 
     @Test

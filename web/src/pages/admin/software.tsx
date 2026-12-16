@@ -1,3 +1,5 @@
+import { ApplicationIcon } from '@/shared/components/application-icon'
+import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { SoftwareDeletionControl } from '@/features/software/management-controls'
 import { KeyboardEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -164,8 +166,13 @@ export function AdminSoftwarePage() {
               apps.map((app) => (
                 <TableRow key={app.id}>
                   <TableCell>
-                    <div className="font-medium">{app.name}</div>
-                    <div className="font-mono text-xs text-muted-foreground">@{app.slug}</div>
+                    <div className="flex items-center gap-3">
+                      <ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} size="row" />
+                      <div>
+                        <div className="font-medium">{app.name}</div>
+                        <div className="font-mono text-xs text-muted-foreground">@{app.slug}</div>
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="text-sm">{app.categoryName ?? '—'}</TableCell>
                   <TableCell className="text-sm">{statusLabel(app.status)}</TableCell>
@@ -214,6 +221,12 @@ export function AdminSoftwarePage() {
       {activeApp && (
         <>
           <Card className="space-y-2 p-4">
+            <div className="flex flex-wrap items-center gap-3 border-b pb-4">
+              <ApplicationIcon type="SOFTWARE" slug={activeApp.slug} appId={activeApp.id} iconVersion={activeApp.iconVersion} />
+              <span className="min-w-0 flex-1 break-words font-semibold">{activeApp.name}</span>
+              <SoftwareIconEditor key={activeApp.id} app={activeApp}
+                onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
+            </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input type="checkbox" className="accent-primary"
                 checked={changingActiveApp && setGuestAccess.isPending

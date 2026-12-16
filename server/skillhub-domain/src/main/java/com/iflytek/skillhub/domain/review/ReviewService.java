@@ -353,8 +353,7 @@ public class ReviewService {
 
         try {
             SkillMetadata metadata = objectMapper.readValue(metadataJson, SkillMetadata.class);
-            skill.setDisplayName(metadata.name());
-            skill.setSummary(metadata.description());
+            skill.refreshDisplay(metadata.name(), metadata.description());
         } catch (Exception e) {
             throw new IllegalStateException("Failed to deserialize skill metadata", e);
         }

@@ -15,6 +15,7 @@ import com.iflytek.skillhub.domain.skill.service.SkillPublishService;
 import com.iflytek.skillhub.domain.skill.service.SkillReviewSubmitService;
 import com.iflytek.skillhub.domain.skill.service.SkillSlugResolutionService;
 import com.iflytek.skillhub.dto.AdminSkillActionRequest;
+import com.iflytek.skillhub.dto.SkillDisplayRequest;
 import com.iflytek.skillhub.dto.SkillLifecycleMutationResponse;
 import com.iflytek.skillhub.dto.SkillVersionRereleaseRequest;
 import java.util.Map;
@@ -53,6 +54,14 @@ public class SkillLifecycleAppService {
         this.skillReviewSubmitService = skillReviewSubmitService;
         this.auditLogService = auditLogService;
         this.skillSlugResolutionService = skillSlugResolutionService;
+    }
+
+    @Transactional
+    public SkillLifecycleMutationResponse updateSkillDisplay(Long skillId, SkillDisplayRequest request,
+            String userId, Map<Long, NamespaceRole> userNamespaceRoles, AuditRequestContext auditContext) {
+        Skill updated = skillGovernanceService.updateDisplay(skillId, request.displayName(), request.summary(),
+                userId, normalizeRoles(userNamespaceRoles), auditContext.clientIp(), auditContext.userAgent());
+        return new SkillLifecycleMutationResponse(updated.getId(), null, "UPDATE_DISPLAY", updated.getStatus().name());
     }
 
     @Transactional

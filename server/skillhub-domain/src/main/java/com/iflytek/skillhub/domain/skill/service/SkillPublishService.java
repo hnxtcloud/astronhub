@@ -303,6 +303,31 @@ public class SkillPublishService {
         return publishFromEntriesInternal(namespaceSlug, entries, publisherId, visibility, platformRoles, confirmWarnings, false, false);
     }
 
+    /** Optional platform fields from the publication editor. Package identity always comes from SKILL.md. */
+    public record PublicationOptions(String displayName, String summary, String version) {
+        String resolveVersion(String packageVersion) {
+            if (version == null || version.isBlank() || version.equals(packageVersion)) return packageVersion;
+            if (!version.matches("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")) {
+                throw new DomainBadRequestException("error.skill.publish.invalidVersion");
+            }
+            return version;
+        }
+
+        void applyDisplay(Skill skill, SkillMetadata metadata) {
+            // Unedited draft defaults must not overwrite a previous platform edit.
+            skill.customizeDisplay(
+                    displayName == null || displayName.isBlank() || displayName.equals(metadata.name()) ? null : displayName.strip(),
+                    summary == null || summary.isBlank() || summary.equals(metadata.description()) ? null : summary.strip());
+        }
+    }
+
+    @Transactional
+    public PublishResult publishFromEntries(String namespaceSlug, List<PackageEntry> entries, String publisherId,
+            SkillVisibility visibility, Set<String> platformRoles, boolean confirmWarnings, PublicationOptions options) {
+        return publishFromEntriesInternal(namespaceSlug, entries, publisherId, visibility, platformRoles,
+                confirmWarnings, false, false, null, options);
+    }
+
     /**
      * Publishes one package that was explicitly bound by a confirmed Suite Bundle plan.
      *
@@ -332,7 +357,7 @@ public class SkillPublishService {
         return publishFromEntriesInternal(
                 namespaceSlug, entries, publisherId, visibility,
                 platformRoles == null ? Set.of() : platformRoles,
-                confirmWarnings, false, false, target);
+                confirmWarnings, false, false, target, null);
     }
 
     /**
@@ -388,7 +413,7 @@ public class SkillPublishService {
             boolean bypassMembershipCheck) {
         return publishFromEntriesInternal(
                 namespaceSlug, entries, publisherId, visibility, platformRoles,
-                confirmWarnings, forceAutoPublish, bypassMembershipCheck, null);
+                confirmWarnings, forceAutoPublish, bypassMembershipCheck, null, null);
     }
 
     private PublishResult publishFromEntriesInternal(
@@ -400,7 +425,8 @@ public class SkillPublishService {
             boolean confirmWarnings,
             boolean forceAutoPublish,
             boolean bypassMembershipCheck,
-            BundlePublicationTarget bundleTarget) {
+            BundlePublicationTarget bundleTarget,
+            PublicationOptions options) {
 
         // 1. Find namespace by slug
         Namespace namespace = namespaceRepository.findBySlug(namespaceSlug)
@@ -429,12 +455,13 @@ public class SkillPublishService {
                 .findFirst()
                 .orElseThrow(() -> new DomainBadRequestException("error.skill.publish.skillMd.notFound"));
 
-        String skillMdContent = new String(skillMd.content());
+        String skillMdContent = new String(skillMd.content(), java.nio.charset.StandardCharsets.UTF_8);
         SkillMetadata metadata = skillMetadataParser.parse(skillMdContent);
         if (metadata.version() == null || metadata.version().isBlank()) {
             String autoVersion = AUTO_VERSION_FORMATTER.format(currentTime());
             metadata = new SkillMetadata(metadata.name(), metadata.description(), autoVersion, metadata.body(), metadata.frontmatter());
         }
+        String releaseVersion = options == null ? metadata.version() : options.resolveVersion(metadata.version());
         String skillSlug = SlugValidator.slugify(metadata.name());
         if (bundleTarget != null
                 && (!bundleTarget.expectedSkillSlug().equals(skillSlug)
@@ -515,20 +542,20 @@ public class SkillPublishService {
         }
 
         // 7. Check version doesn't already exist
-        java.util.Optional<SkillVersion> existingVersion = skillVersionRepository.findBySkillIdAndVersion(skill.getId(), metadata.version());
+        java.util.Optional<SkillVersion> existingVersion = skillVersionRepository.findBySkillIdAndVersion(skill.getId(), releaseVersion);
         if (existingVersion.isPresent()) {
             if (bundleTarget != null) {
                 throw bundleStateChanged();
             }
             SkillVersion matchedVersion = existingVersion.get();
             if (matchedVersion.getStatus() == SkillVersionStatus.PUBLISHED) {
-                throw new DomainBadRequestException("error.skill.version.exists", metadata.version());
+                throw new DomainBadRequestException("error.skill.version.exists", releaseVersion);
             }
             deleteReplaceableVersionArtifacts(skill, matchedVersion, namespaceSlug);
         }
 
         // 8. Create SkillVersion
-        SkillVersion version = new SkillVersion(skill.getId(), metadata.version(), publisherId);
+        SkillVersion version = new SkillVersion(skill.getId(), releaseVersion, publisherId);
         version.setRequestedVisibility(visibility);
         boolean autoPublish = forceAutoPublish || isSuperAdmin;
         if (autoPublish) {
@@ -669,8 +696,8 @@ public class SkillPublishService {
         }
 
         // 12. Update skill metadata and move the published pointer for auto-publish flows
-        skill.setDisplayName(metadata.name());
-        skill.setSummary(metadata.description());
+        skill.refreshDisplay(metadata.name(), metadata.description());
+        if (options != null) options.applyDisplay(skill, metadata);
         if (autoPublish || visibility == SkillVisibility.PRIVATE) {
             // Update latestVersionId for autoPublish or PRIVATE skill (UPLOADED status)
             skill.setLatestVersionId(version.getId());

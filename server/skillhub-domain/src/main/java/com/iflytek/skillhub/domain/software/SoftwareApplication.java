@@ -80,7 +80,7 @@ public class SoftwareApplication {
         this.slug = slug;
         this.name = name;
         this.description = description;
-        this.iconObjectKey = iconObjectKey;
+        this.iconObjectKey = legacyIconKey(iconObjectKey);
         this.categoryCode = categoryCode;
         this.createdBy = createdBy;
         this.status = SoftwareApplicationStatus.DRAFT;
@@ -101,8 +101,17 @@ public class SoftwareApplication {
     public void updateProfile(String name, String description, String iconObjectKey, String categoryCode) {
         this.name = name;
         this.description = description;
-        this.iconObjectKey = iconObjectKey;
+        if (getIconVersion() == null) {
+            this.iconObjectKey = legacyIconKey(iconObjectKey);
+        }
         this.categoryCode = categoryCode;
+    }
+
+    private static String legacyIconKey(String key) {
+        if (key != null && key.startsWith("software-icons/")) {
+            throw new DomainBadRequestException("error.software.icon.invalid");
+        }
+        return key;
     }
 
     public void publish() {
@@ -135,6 +144,22 @@ public class SoftwareApplication {
 
     public String getDescription() {
         return description;
+    }
+
+    /** Only keys issued for this application may be served or reclaimed as icons. */
+    public String getIconVersion() {
+        String prefix = "software-icons/" + id + "/";
+        if (iconObjectKey == null || !iconObjectKey.startsWith(prefix)) return null;
+        String file = iconObjectKey.substring(prefix.length());
+        return file.matches("[0-9a-f]{32}[.]png") ? file.substring(0, 32) : null;
+    }
+
+    public void replaceIcon(String version, String actorId) {
+        if (version != null && !version.matches("[0-9a-f]{32}")) {
+            throw new DomainBadRequestException("error.software.icon.invalid");
+        }
+        iconObjectKey = version == null ? null : "software-icons/" + id + "/" + version + ".png";
+        updatedBy = actorId;
     }
 
     public String getIconObjectKey() {

@@ -819,11 +819,11 @@ type SoftwareDto<Name extends keyof components['schemas'], Nullable extends keyo
   [K in keyof components['schemas'][Name]]-?: K extends Nullable ? NonNullable<components['schemas'][Name][K]> | null : NonNullable<components['schemas'][Name][K]>
 }
 export type SoftwareCategory = SoftwareDto<'SoftwareCategoryResponse'>
-export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName'>
+export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'description' | 'iconObjectKey' | 'iconVersion' | 'categoryCode' | 'categoryName'>
 export type SoftwareAppAdminSummary = SoftwareAppSummary & Pick<SoftwareDto<'SoftwareAppAdminSummaryResponse', 'cliCommand'>, 'status' | 'updatedAt' | 'guestAccessEnabled' | 'cliCommand'>
 export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
 export type SoftwareRelease = Omit<SoftwareDto<'SoftwareReleaseResponse', 'releaseNotes' | 'publishedAt'>, 'packages'> & { packages: SoftwarePackage[] }
-export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'categoryCode' | 'categoryName' | 'cliCommand'>, 'releases'> & { releases: SoftwareRelease[] }
+export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'iconVersion' | 'categoryCode' | 'categoryName' | 'cliCommand'>, 'releases'> & { releases: SoftwareRelease[] }
 export type SoftwareUploadSessionCreateRequest = components['schemas']['SoftwareUploadSessionCreateRequest']
 export type SoftwareUploadSession = SoftwareDto<'SoftwareUploadSessionResponse', 'targetDistro'>
 export type SoftwareUploadedChunk = NonNullable<components['schemas']['SoftwareUploadProgressResponse']['chunks']>[number]

@@ -153,6 +153,16 @@ export function usePublishSkill() {
   })
 }
 
+export function useUpdateSkillDisplay(skillId: number) {
+  const cache = useQueryClient()
+  return useMutation({
+    mutationFn: (fields: Parameters<typeof skillLifecycleApi.updateDisplay>[1]) =>
+      skillLifecycleApi.updateDisplay(skillId, fields),
+    onSuccess: () => Promise.all(['skills', 'capability-catalog', 'publications'].map(key =>
+      cache.invalidateQueries({ queryKey: [key] }))),
+  })
+}
+
 export function useArchiveSkill() {
   const queryClient = useQueryClient()
 

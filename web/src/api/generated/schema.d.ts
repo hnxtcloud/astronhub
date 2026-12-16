@@ -346,6 +346,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/skills/{skillId}/display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a skill’s platform display name and summary */
+        put: operations["updateSkillDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/skills/{skillId}/display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a skill’s platform display name and summary */
+        put: operations["updateSkillDisplay_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/web/skills/{namespace}/{slug}/tags/{tagName}": {
         parameters: {
             query?: never;
@@ -4489,6 +4523,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/software/apps/{id}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set or replace a software application icon */
+        post: operations["replaceSoftwareIcon"];
+        /** Restore the default software application icon */
+        delete: operations["resetSoftwareIcon"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/software/apps/{appId}/releases": {
         parameters: {
             query?: never;
@@ -6913,6 +6965,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/software/apps/{id}/icon/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current icon of a visible software application */
+        get: operations["icon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/software-publishing/apps/{appId}/uploads/{id}": {
         parameters: {
             query?: never;
@@ -8565,6 +8634,27 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
+        SkillDisplayRequest: {
+            displayName: string;
+            summary: string;
+        };
+        ApiResponseSkillLifecycleMutationResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["SkillLifecycleMutationResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        SkillLifecycleMutationResponse: {
+            /** Format: int64 */
+            skillId?: number;
+            /** Format: int64 */
+            versionId?: number;
+            action?: string;
+            status?: string;
+        };
         TagRequest: {
             tagName: string;
             targetVersion: string;
@@ -9393,6 +9483,7 @@ export interface components {
             name?: string;
             description?: string;
             iconObjectKey?: string;
+            iconVersion?: string;
             categoryCode?: string;
             categoryName?: string;
             /** Format: date-time */
@@ -9430,6 +9521,7 @@ export interface components {
             name?: string;
             description?: string;
             iconObjectKey?: string;
+            iconVersion?: string;
             categoryCode?: string;
             categoryName?: string;
             status?: string;
@@ -9645,23 +9737,6 @@ export interface components {
         };
         AdminSkillActionRequest: {
             reason?: string;
-        };
-        ApiResponseSkillLifecycleMutationResponse: {
-            /** Format: int32 */
-            code?: number;
-            msg?: string;
-            data?: components["schemas"]["SkillLifecycleMutationResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            requestId?: string;
-        };
-        SkillLifecycleMutationResponse: {
-            /** Format: int64 */
-            skillId?: number;
-            /** Format: int64 */
-            versionId?: number;
-            action?: string;
-            status?: string;
         };
         SkillVersionRereleaseRequest: {
             targetVersion: string;
@@ -12546,6 +12621,7 @@ export interface components {
             name?: string;
             description?: string;
             iconObjectKey?: string;
+            iconVersion?: string;
             categoryCode?: string;
             categoryName?: string;
             status?: string;
@@ -12777,6 +12853,7 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
             platformVersions?: components["schemas"]["SoftwarePlatformVersion"][];
+            iconVersion?: string;
         };
         PageResponseCapabilityCatalogItem: {
             items?: components["schemas"]["CapabilityCatalogItem"][];
@@ -14907,6 +14984,58 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateSkillDisplay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSkillLifecycleMutationResponse"];
+                };
+            };
+        };
+    };
+    updateSkillDisplay_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSkillLifecycleMutationResponse"];
                 };
             };
         };
@@ -22265,6 +22394,57 @@ export interface operations {
             };
         };
     };
+    replaceSoftwareIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSoftwareAppAdminSummaryResponse"];
+                };
+            };
+        };
+    };
+    resetSoftwareIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSoftwareAppAdminSummaryResponse"];
+                };
+            };
+        };
+    };
     listReleases: {
         parameters: {
             query?: never;
@@ -26094,6 +26274,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSoftwareAppDetailResponse"];
+                };
+            };
+        };
+    };
+    icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
         };

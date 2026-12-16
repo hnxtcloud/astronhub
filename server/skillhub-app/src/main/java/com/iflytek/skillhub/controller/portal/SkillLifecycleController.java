@@ -6,6 +6,7 @@ import com.iflytek.skillhub.dto.AdminSkillActionRequest;
 import com.iflytek.skillhub.dto.ApiResponse;
 import com.iflytek.skillhub.dto.ApiResponseFactory;
 import com.iflytek.skillhub.dto.ConfirmPublishRequest;
+import com.iflytek.skillhub.dto.SkillDisplayRequest;
 import com.iflytek.skillhub.dto.SkillLifecycleMutationResponse;
 import com.iflytek.skillhub.dto.SkillVersionRereleaseRequest;
 import com.iflytek.skillhub.dto.SubmitReviewRequest;
@@ -17,6 +18,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +38,18 @@ public class SkillLifecycleController extends BaseApiController {
                                     ApiResponseFactory responseFactory) {
         super(responseFactory);
         this.governanceWorkflowAppService = governanceWorkflowAppService;
+    }
+
+    @PutMapping("/{skillId}/display")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Update a skill’s platform display name and summary")
+    public ApiResponse<SkillLifecycleMutationResponse> updateSkillDisplay(
+            @PathVariable Long skillId,
+            @Valid @RequestBody SkillDisplayRequest request,
+            @RequestAttribute("userId") String userId,
+            @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> userNsRoles,
+            HttpServletRequest httpRequest) {
+        return ok("response.success.updated", governanceWorkflowAppService.updateSkillDisplay(
+                skillId, request, userId, userNsRoles, AuditRequestContext.from(httpRequest)));
     }
 
     @PostMapping("/{namespace}/{slug}/archive")

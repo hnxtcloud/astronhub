@@ -31,7 +31,7 @@ public class SkillCatalogQueryAdapter implements SkillCatalogQuerySource {
                         "skill:@" + skill.namespace() + "/" + skill.slug(),
                         skill.namespace(), skill.slug(), skill.displayName(), skill.summary(), skill.visibility(),
                         skill.status(), skill.headlineVersion() != null ? skill.headlineVersion().version() : null,
-                        List.of(), skill.downloadCount() != null ? skill.downloadCount() : 0L, skill.updatedAt(), List.of()))
+                        List.of(), skill.downloadCount() != null ? skill.downloadCount() : 0L, skill.updatedAt(), List.of(), null))
                 .toList();
         return new PageResponse<>(items, response.total(), response.page(), response.size());
     }

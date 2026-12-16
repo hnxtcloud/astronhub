@@ -86,7 +86,7 @@ Status: current code-aligned reference
 - `PENDING_REVIEW -> PUBLISHED`
 - review task 标记为 `APPROVED`
 - `Skill.latestVersionId` 指向该版本
-- skill 展示元数据从发布版本刷新
+- 未自定义的展示名称和简介从发布版本刷新。平台已自定义的字段在审核、后续发布和提升更新时保留。所有者或命名空间管理员可独立修改展示字段，不改变技能包、版本记录、分发指针或审核状态。
 
 ### 4.3 审核拒绝
 

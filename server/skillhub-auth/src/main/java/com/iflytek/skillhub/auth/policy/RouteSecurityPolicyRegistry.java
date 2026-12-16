@@ -201,6 +201,7 @@ public class RouteSecurityPolicyRegistry {
             // Guest details and direct downloads enforce per-application access in the software services.
             // Admin routes additionally enforce SOFTWARE_ADMIN via @PreAuthorize.
             RouteAuthorizationPolicy.authenticated(HttpMethod.GET, "/api/v1/software/apps"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/software/apps/*/icon/*"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/software/apps/*"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/software/packages/*/download"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.HEAD, "/api/v1/software/packages/*/download"),
@@ -254,6 +255,7 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(HttpMethod.PUT, CLI_ORG + "feedback/budgets", ApiTokenScopes.ENVIRONMENT_MANAGE),
             ApiTokenPolicy.require(null, "/api/v1/software-publishing/apps/**", "software:publish"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps", ApiTokenScopes.SOFTWARE_READ),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps/*/icon/*", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/apps/*", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/software/packages/*/download", ApiTokenScopes.SOFTWARE_READ),
             ApiTokenPolicy.require(HttpMethod.HEAD, "/api/v1/software/packages/*/download", ApiTokenScopes.SOFTWARE_READ),
@@ -354,8 +356,10 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(HttpMethod.DELETE, "/api/v1/skills/*/*", "skill:delete"),
             ApiTokenPolicy.require(HttpMethod.DELETE, "/api/v1/skills/*/*/versions/*", "skill:delete"),
             ApiTokenPolicy.require(HttpMethod.DELETE, "/api/web/skills/*/*/versions/*", "skill:delete"),
+            ApiTokenPolicy.require(HttpMethod.PUT, "/api/v1/skills/*/display", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/skills/*/*/archive", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/skills/*/*/unarchive", "skill:publish"),
+            ApiTokenPolicy.require(HttpMethod.PUT, "/api/web/skills/*/display", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/web/skills/*/*/archive", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/web/skills/*/*/unarchive", "skill:publish"),
             ApiTokenPolicy.require(HttpMethod.POST, "/api/v1/skills/*/*/versions/*/withdraw-review", "skill:publish"),

@@ -111,7 +111,7 @@ export function SoftwareCatalogPage() {
           {(apps.data?.items ?? []).map((app) => (
             <Link key={app.id} to="/software/apps/$slug" params={{ slug: app.slug }} search={{ returnTo }}>
               <Card className="market-card h-full space-y-3 p-5 [overflow-wrap:anywhere]">
-                <div className="flex items-center gap-3 font-semibold"><ApplicationIcon type="SOFTWARE" slug={app.slug} />{app.name}</div>
+                <div className="flex items-center gap-3 font-semibold"><ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} />{app.name}</div>
                 {app.categoryName ? (
                   <div className="text-xs text-muted-foreground">{app.categoryName}</div>
                 ) : null}

@@ -230,7 +230,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                     "software:" + app.getSlug(), null, app.getSlug(), app.getName(), app.getDescription(),
                     app.isGuestAccessEnabled() ? "PUBLIC" : "AUTHENTICATED",
                     app.getStatus().name(), latestVersion, List.of(), app.getDownloadCount(),
-                    app.getUpdatedAt(), versions);
+                    app.getUpdatedAt(), versions, app.getIconVersion());
         }).toList();
         return new PageResponse<>(items, total, page, size);
     }
@@ -331,7 +331,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 CapabilityType.PLUGIN, project.getId(), "plugin:@" + namespace.getSlug() + "/" + project.getSlug(),
                 namespace.getSlug(), project.getSlug(), project.getDisplayName(), project.getSummary(),
                 project.getVisibility().name(), project.getStatus().name(),
-                release.getVersion(), runtimes, project.getDownloadCount(), project.getUpdatedAt(), List.of());
+                release.getVersion(), runtimes, project.getDownloadCount(), project.getUpdatedAt(), List.of(), null);
     }
 
     private CapabilityCatalogItem toMcp(McpServerEntry entry, Namespace namespace, McpEntryRevision revision) {
@@ -342,6 +342,6 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
                 namespace.getSlug(), entry.getSlug(), entry.getDisplayName(), entry.getSummary(),
                 entry.getVisibility().name(), entry.getStatus().name(),
                 Integer.toString(revision.getRevisionNumber()),
-                transports, entry.getProfileCopyCount(), entry.getUpdatedAt(), List.of());
+                transports, entry.getProfileCopyCount(), entry.getUpdatedAt(), List.of(), null);
     }
 }

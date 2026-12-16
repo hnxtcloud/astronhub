@@ -82,9 +82,15 @@
 | GET | `/api/v1/skills/{namespace}/{slug}/tags/{tagName}/download` | 按标签下载（解析标签指向的版本后下载） |
 | GET | `/api/v1/skills/{namespace}/{slug}/tags/{tagName}/files` | 按标签查看文件清单 |
 | GET | `/api/v1/skills/{namespace}/{slug}/tags/{tagName}/file?path=...` | 按标签读取单个文件 |
+| PUT | `/api/v1/skills/{skillId}/display` | 所有者或命名空间 ADMIN / OWNER 编辑展示信息。请求体含必填的 `displayName`（非空，最多 200 字符）和 `summary`（最多 20000 字符，可传空字符串清空），令牌须有 `skill:publish` 权限 |
 | GET | `/api/v1/skills/{skillId}/reviews` | 公开评价分页列表；仅返回可见评价，管理员可见隐藏项 |
 | GET | `/api/v1/namespaces` | 公开命名空间列表 |
 | GET | `/api/v1/namespaces/{slug}` | 命名空间详情 |
+
+### 技能展示与发布版本
+
+- xthub 的技能发布任务（`/api/web/publications`）允许在草稿中修改 `name`、`description` 和 `version`。名称和简介用于平台展示，安装标识仍从包内名称生成。自定义发布版本用于查重、安装和下载，留空时沿用包内版本，包内也未声明时自动生成。原文件和包内声明不变。
+- 详情页使用 `PUT /api/web/skills/{skillId}/display`，与 v1 接口相同。保存立即生效，不产生新版本。
 
 Public API 的可见性规则：
 - `PUBLIC` 技能：若存在已发布版本，则已登录用户可访问；匿名访问仍受下载/resolve 端点的 namespace 类型限制
@@ -278,6 +284,10 @@ Public API 的可见性规则：
 使用 Bearer Token 时，统一搜索 `GET /api/v1/catalog/search` 仅向具有 `software:read` 的令牌返回软件。该范围允许读取 `GET /api/v1/software/apps`、`GET /api/v1/software/apps/{slug}` 和 `GET /api/v1/software/categories`，通过 `POST /api/v1/software/packages/{packageId}/download-sessions` 创建下载会话，并通过 `GET` 或 `HEAD /api/v1/software/downloads/{sessionId}` 读取文件或元数据。下载会话继续校验所属用户、有效期和发布状态。该范围不允许软件管理和机器发布。
 
 软件管理员可以通过 `PUT /api/v1/admin/software/apps/{id}/guest-access` 和请求体 `{"enabled":true}` 为单个应用开启访客访问。写入需要软件管理员或超级管理员会话及 CSRF。该设置默认关闭，管理员列表通过 `guestAccessEnabled` 返回当前值。
+
+软件管理员或超级管理员可在软件详情页或软件管理中选择「替换图标」。使用带 CSRF 的会话向 `/api/v1/admin/software/apps/{id}/icon` 发送 POST（multipart 的 `file` 字段）或 DELETE（恢复默认图标）。上传仅支持 PNG 和 JPEG，最大 2 MiB，宽高各不超过 2048 像素。服务端等比缩放至最长边 256 像素以内并转存为 PNG，不修改发布状态、版本或安装包。
+
+目录、详情和管理列表通过 `iconVersion` 标识当前图标。使用 `GET /api/v1/software/apps/{id}/icon/{version}` 读取，令牌需有 `software:read`。访客仅可读取已发布且开启访客访问的软件图标，旧版本和不可见图标返回 404。没有图标或图片加载失败时，页面显示默认图标。
 
 管理员使用相同的会话和 CSRF 要求，通过 `PUT /api/v1/admin/software/apps/{id}/cli-command` 提交 `{"cliCommand":"rtk"}`，指定软件包中的独立命令。命令名省略 Windows 扩展名，匹配 `[a-z][a-z0-9_-]{0,63}`，禁止系统设备名和 xthub 自身的命令别名。提交 `{"cliCommand":null}` 可关闭。接口返回更新后的管理员摘要，软件详情也返回 `cliCommand`。该设置不改变可见性或下载权限。
 

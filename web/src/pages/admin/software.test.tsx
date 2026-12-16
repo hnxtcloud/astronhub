@@ -78,6 +78,7 @@ vi.mock('@/shared/ui/table', () => ({
 
 vi.mock('@/shared/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: ReactNode; open?: boolean }) => open === false ? null : children,
+  DialogTrigger: ({ children }: { children: ReactNode }) => children,
   DialogContent: ({ children }: { children: ReactNode }) => children,
   DialogDescription: ({ children }: { children: ReactNode }) => children,
   DialogFooter: ({ children }: { children: ReactNode }) => children,
@@ -110,6 +111,7 @@ vi.mock('@/features/software/use-software-queries', () => ({
   useCreateSoftwareApp: hooks.useCreateSoftwareApp,
   useSetSoftwareAppStatus: hooks.useSetSoftwareAppStatus,
   useSetSoftwareGuestAccess: hooks.useSetSoftwareGuestAccess,
+  useSetSoftwareIcon: () => ({ isPending: false }),
   useSetSoftwareCliCommand: hooks.useSetSoftwareCliCommand,
   useSoftwareReleases: hooks.useSoftwareReleases,
   useCreateSoftwareRelease: hooks.useCreateSoftwareRelease,
@@ -127,6 +129,7 @@ const draftApp = {
   name: 'Demo App',
   description: null,
   iconObjectKey: null,
+  iconVersion: null,
   categoryCode: 'dev',
   categoryName: 'Development',
   createdAt: '2026-01-01T00:00:00Z',

@@ -9,6 +9,7 @@ public record SoftwareAppAdminSummaryResponse(
         String name,
         String description,
         String iconObjectKey,
+        String iconVersion,
         String categoryCode,
         String categoryName,
         String status,

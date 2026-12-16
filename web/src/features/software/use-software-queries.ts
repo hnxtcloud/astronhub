@@ -94,6 +94,22 @@ export function useSetSoftwareAppStatus() {
   })
 }
 
+export function useSetSoftwareIcon(appId: number) {
+  const cache = useQueryClient()
+  return useMutation({
+    mutationFn: (file: File | null) => softwareApi.setIcon(appId, file),
+    onSuccess: async app => {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
+        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', app.slug] }),
+        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'catalog'] }),
+        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'publication-targets'] }),
+        cache.invalidateQueries({ queryKey: ['capability-catalog'] }),
+      ])
+    },
+  })
+}
+
 export function useSetSoftwareCliCommand() {
   const queryClient = useQueryClient()
   return useMutation({

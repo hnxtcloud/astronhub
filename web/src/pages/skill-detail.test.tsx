@@ -20,6 +20,7 @@ const useSkillFilesMock = vi.fn()
 const useSkillReadmeMock = vi.fn()
 const useSkillFileMock = vi.fn()
 const usePromotionSourceStateMock = vi.fn()
+const updateDisplayMock = vi.fn()
 const submitPromotionMock = vi.fn()
 const submitRevocationMock = vi.fn()
 const directRevocationMock = vi.fn()
@@ -211,6 +212,7 @@ vi.mock('@/shared/hooks/use-skill-queries', () => ({
   useSkillFiles: (...args: unknown[]) => useSkillFilesMock(...args),
   useSkillReadme: (...args: unknown[]) => useSkillReadmeMock(...args),
   useSkillFile: (...args: unknown[]) => useSkillFileMock(...args),
+  useUpdateSkillDisplay: () => ({ mutate: updateDisplayMock, reset: vi.fn(), isPending: false }),
   useArchiveSkill: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteSkill: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteSkillVersion: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -332,6 +334,22 @@ describe('SkillDetailPage', () => {
     useSkillFilesMock.mockReturnValue({ data: [] })
     useSkillReadmeMock.mockReturnValue({ data: '# Demo', error: null })
     useSkillFileMock.mockReturnValue({ data: null, isLoading: false, error: null })
+  })
+
+  it('saves only the display name and summary from the listing editor', () => {
+    render(<SkillDetailPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'skillDetail.editDisplay' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'skillDetail.editDisplay' }))
+    fireEvent.change(dialog.getByDisplayValue('Demo Skill'), { target: { value: '  中文名称  ' } })
+    fireEvent.change(dialog.getByDisplayValue('summary'), { target: { value: '新简介' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'common.save' }))
+    expect(updateDisplayMock).toHaveBeenCalledWith({ displayName: '中文名称', summary: '新简介' }, expect.anything())
+  })
+
+  it('hides listing edits without management permission', () => {
+    useSkillDetailMock.mockReturnValue({ data: createSkill({ canManageLifecycle: false }), isLoading: false, isFetching: false })
+    render(<SkillDetailPage />)
+    expect(screen.queryByRole('button', { name: 'skillDetail.editDisplay' })).toBeNull()
   })
 
   it('offers a published team version for review against the current global version', async () => {

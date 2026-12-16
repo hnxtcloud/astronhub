@@ -18,6 +18,16 @@ import { publicationTab, type PackagePublicationType } from './publication-type'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 const softwareArchitectures = ['x86_64', 'arm64', 'x86', 'noarch']
+
+function suggestedSkillVersions(current?: string) {
+  if (!current) return ['1.0.0']
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(current)
+  if (!match) return []
+  const [major, minor, patch] = match.slice(1).map(Number)
+  if (![major, minor, patch].every(n => Number.isSafeInteger(n + 1))) return []
+  return [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`, `${major + 1}.0.0`]
+}
+
 interface EditorProps {
   type?: PackagePublicationType
   taskId?: string
@@ -191,6 +201,11 @@ function PublicationForm({ task }: { task: PublicationTask }) {
         }
         break
       }
+      if (next.draft.type === 'SKILL' && next.status === 'COMPLETE') {
+        void cache.invalidateQueries({ queryKey: ['skills'] })
+        void cache.invalidateQueries({ queryKey: ['capability-catalog'] })
+        void cache.invalidateQueries({ queryKey: ['publications', 'skill-target'] })
+      }
       void cache.invalidateQueries({ queryKey: ['publications', 'content'] })
       void cache.invalidateQueries({ queryKey: ['publications', 'tasks'] })
     } catch (failure) {
@@ -225,7 +240,7 @@ function PublicationForm({ task }: { task: PublicationTask }) {
       onChange={event => change({ [key]: event.target.value })}>
       <option value="">{t('publication.select')}</option>{values.map(value => <option key={value} value={value}>{key === 'visibility' ? t(`publish.visibilityOptions.${value === 'NAMESPACE_ONLY' ? draft.namespace === 'global' ? 'loggedInUsersOnly' : 'namespaceOnly' : value.toLowerCase()}`) : value}</option>)}
     </select></label>
-  const readyToSubmit = draft.type === 'SKILL' ? !!draft.namespace && !!draft.visibility && target.isSuccess
+  const readyToSubmit = draft.type === 'SKILL' ? !!draft.name?.trim() && !!draft.namespace && !!draft.visibility && target.isSuccess
       && (!target.data || draft.targetSkillId === target.data.resourceId)
     : draft.type === 'PLUGIN' ? !!draft.namespace && !!draft.selections?.length
       && draft.selections.every(selection => !!selection.projectId || !!selection.slug?.trim())
@@ -250,8 +265,39 @@ function PublicationForm({ task }: { task: PublicationTask }) {
       </select></label>{select('visibility', ['PUBLIC', 'NAMESPACE_ONLY', 'PRIVATE'])}
     </div>}
     {namespaces.error && <p role="alert" className="text-sm text-destructive">{namespaces.error.message}</p>}
-    {draft.type === 'SKILL' && <div className="grid gap-4 sm:grid-cols-2">{field('name', true)}{field('version', true)}</div>}
-    {draft.type === 'SKILL' && target.data && <label className="flex items-start gap-3 rounded-md border p-4 text-sm">
+    {draft.type === 'SKILL' && <div className="grid gap-4 sm:grid-cols-2">
+      <div className="min-w-0 space-y-2 text-sm">
+        <label className="block space-y-2 font-medium">
+          <span>{t('skillDetail.displayName')}</span>
+          <Input value={draft.name ?? ''} maxLength={200} required disabled={locked}
+            onChange={event => change({ name: event.target.value })} />
+        </label>
+        <p className="break-all text-xs text-muted-foreground">{t('publication.skillId', { slug: draft.slug })}</p>
+      </div>
+      <div className="space-y-2 text-sm">
+        <label className="block space-y-2 font-medium">
+          <span>{t('publication.skillVersion')}</span>
+          <Input value={draft.version ?? ''} maxLength={64} disabled={locked} placeholder={t('publication.versionDefault')}
+            onChange={event => change({ version: event.target.value })} />
+        </label>
+        {!locked && <div className="flex flex-wrap items-center gap-2">
+          {suggestedSkillVersions(target.data?.version).map(version =>
+            <Button key={version} type="button" size="sm" variant={draft.version === version ? 'soft' : 'outline'}
+              aria-pressed={draft.version === version} onClick={() => change({ version })}>{version}</Button>)}
+        </div>}
+      </div>
+      <label className="block space-y-2 text-sm font-medium sm:col-span-2">
+        <span>{t('skillDetail.displaySummary')}</span>
+        <Textarea value={draft.description ?? ''} maxLength={20000} rows={3} disabled={locked}
+          onChange={event => change({ description: event.target.value })} />
+      </label>
+      <p className="break-words text-xs text-muted-foreground sm:col-span-2">
+        {target.data && !locked
+          ? t('publication.skillUpdateHint', { name: target.data.name })
+          : t('publication.skillDisplayHint')}
+      </p>
+    </div>}
+    {draft.type === 'SKILL' && target.data && !locked && <label className="flex items-start gap-3 rounded-md border p-4 text-sm">
       <input type="checkbox" className="mt-1" disabled={locked} checked={draft.targetSkillId === target.data.resourceId}
         onChange={event => change({ targetSkillId: event.target.checked ? target.data?.resourceId : undefined })} />
       <span>{t('publication.confirmTarget', { coordinate: `@${draft.namespace}/${draft.slug}`, version: target.data.version ?? '—' })}</span>

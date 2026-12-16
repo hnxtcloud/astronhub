@@ -646,6 +646,15 @@ export const accountApi = {
 }
 
 export const skillLifecycleApi = {
+  async updateDisplay(skillId: number, body: components['schemas']['SkillDisplayRequest']) {
+    const { data, error, response } = await client.PUT('/api/web/skills/{skillId}/display', {
+      params: { path: { skillId } },
+      body,
+      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+    })
+    return unwrapOpenApiResponse<components['schemas']['SkillLifecycleMutationResponse']>(data, error, response)
+  },
+
   async archiveSkill(namespace: string, slug: string, reason?: string): Promise<void> {
     const cleanNamespace = namespace.startsWith('@') ? namespace.slice(1) : namespace
     await fetchJson<void>(`${WEB_API_PREFIX}/skills/${cleanNamespace}/${encodeURIComponent(slug)}/archive`, {
@@ -1865,6 +1874,20 @@ export const softwareApi = {
   },
 
   // ---- admin catalog ----
+  async setIcon(id: number, file: File | null): Promise<SoftwareAppAdminSummary> {
+    if (!file) {
+      const { data, error, response } = await client.DELETE('/api/v1/admin/software/apps/{id}/icon', {
+        params: { path: { id } }, headers: await ensureCsrfHeaders(),
+      })
+      return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
+    }
+    const body = new FormData()
+    body.set('file', file)
+    return fetchJson<SoftwareAppAdminSummary>(`/api/v1/admin/software/apps/${id}/icon`, {
+      method: 'POST', headers: await ensureCsrfHeaders(), body,
+    })
+  },
+
   async setCliCommand(id: number, cliCommand: string | null) {
     const { data, error, response } = await client.PUT('/api/v1/admin/software/apps/{id}/cli-command', {
       params: { path: { id } },

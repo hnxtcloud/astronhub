@@ -217,8 +217,7 @@ public class PromotionService {
             // Serialize approval with ordinary uploads that lock target Skill before publishing.
             entityManager.lock(targetSkill, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             assertTargetVersionAvailable(targetSkill.getId(), sourceVersion.getVersion());
-            targetSkill.setDisplayName(sourceSkill.getDisplayName());
-            targetSkill.setSummary(sourceSkill.getSummary());
+            targetSkill.refreshDisplay(sourceSkill.getDisplayName(), sourceSkill.getSummary());
         } else {
             if (promotionRequestRepository.findActiveInitialBySourceSkillId(sourceSkill.getId()).isPresent()) {
                 throw new DomainBadRequestException("promotion.already_promoted", sourceSkill.getId());
@@ -226,8 +225,7 @@ public class PromotionService {
             assertTargetSkillNotExists(approvedRequest, sourceSkill);
             targetSkill = new Skill(approvedRequest.getTargetNamespaceId(), sourceSkill.getSlug(),
                     sourceSkill.getOwnerId(), SkillVisibility.PUBLIC);
-            targetSkill.setDisplayName(sourceSkill.getDisplayName());
-            targetSkill.setSummary(sourceSkill.getSummary());
+            targetSkill.refreshDisplay(sourceSkill.getDisplayName(), sourceSkill.getSummary());
             targetSkill.setSourceSkillId(sourceSkill.getId());
             targetSkill.setCreatedBy(reviewerId);
             targetSkill.setUpdatedBy(reviewerId);

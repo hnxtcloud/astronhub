@@ -46,7 +46,7 @@ class RouteSecurityPolicyRegistryTest {
 
     @Test
     void softwareReadsRequireTheirOwnScope() {
-        for (String route : List.of("GET apps", "GET apps/demo", "GET categories",
+        for (String route : List.of("GET apps", "GET apps/demo", "GET apps/5/icon/version", "GET categories",
                 "POST packages/5/download-sessions", "GET downloads/abc", "HEAD downloads/abc")) {
             String[] parts = route.split(" ");
             String path = "/api/v1/software/" + parts[1];

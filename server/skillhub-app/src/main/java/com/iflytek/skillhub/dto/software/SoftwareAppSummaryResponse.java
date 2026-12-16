@@ -9,6 +9,7 @@ public record SoftwareAppSummaryResponse(
         String name,
         String description,
         String iconObjectKey,
+        String iconVersion,
         String categoryCode,
         String categoryName,
         Instant createdAt

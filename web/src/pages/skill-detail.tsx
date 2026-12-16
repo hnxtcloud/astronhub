@@ -14,6 +14,7 @@ import { ApplicationIcon } from '@/shared/components/application-icon'
 import { ContentUseAction } from '@/shared/components/content-use-action'
 import { ShareButton } from '@/features/skill/share-button'
 import { InstallForAgentButton } from '@/features/skill/install-for-agent-button'
+import { SkillDisplayEditor } from '@/features/skill/skill-display-editor'
 import { SkillLabelPanel } from '@/features/skill/skill-label-panel'
 import { ComplianceSnapshotPanel } from '@/features/skill/compliance-snapshot-panel'
 import {
@@ -903,7 +904,11 @@ export function SkillDetailPage() {
             )}
           </div>
           <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="flex min-w-0 items-center gap-3 text-xl font-semibold [overflow-wrap:anywhere]"><ApplicationIcon type="SKILL" slug={skill.slug} size="detail" />{skill.displayName}</h1>
-            {isVersionDownloadable && skill.status !== 'ARCHIVED' && <ContentUseAction targetId="skill-use" label={t('publication.actions.SKILL')} />}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              {skill.canManageLifecycle && <SkillDisplayEditor key={skill.id} skill={skill} />}
+              {isVersionDownloadable && skill.status !== 'ARCHIVED' && <ContentUseAction targetId="skill-use" label={t('publication.actions.SKILL')} />}
+            </div>
+          </div>
           {skill.ownerDisplayName && (
             <div className="flex min-w-0">
               <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-border/60 bg-background/85 px-3 py-1.5 text-sm text-muted-foreground shadow-sm backdrop-blur-sm">
@@ -915,7 +920,7 @@ export function SkillDetailPage() {
             </div>
           )}
           {skill.summary && (
-            <p className="text-lg text-muted-foreground leading-relaxed">{skill.summary}</p>
+            <p className="whitespace-pre-line text-lg text-muted-foreground leading-relaxed [overflow-wrap:anywhere]">{skill.summary}</p>
           )}
           {(skill.labels?.length ?? 0) > 0 && (
             <div className="flex flex-wrap gap-2">

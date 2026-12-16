@@ -1179,6 +1179,11 @@
     "emptyDescription": "No skills have been published in this namespace yet"
   },
   "skillDetail": {
+    "editDisplay": "Edit listing",
+    "displayName": "Display name",
+    "displaySummary": "Skill summary",
+    "displayHint": "Changes appear in the catalog and on this page. The package, install identifier and version stay the same.",
+    "displaySaved": "Listing saved",
     "back": "Back",
     "notFound": "Skill not found",
     "notFoundDesc": "This skill may have been deleted or never existed",
@@ -2258,6 +2263,13 @@
     "recommendations": "Administrator recommendations"
   },
   "softwareAdmin": {
+    "replaceIcon": "Replace icon",
+    "chooseIcon": "Choose image",
+    "defaultIcon": "Restore default",
+    "iconPreview": "New icon preview",
+    "iconHint": "Use a PNG or JPEG up to 2 MB and 2048 × 2048 pixels. A square image works best.",
+    "invalidIcon": "Invalid or oversized image. Choose another file.",
+    "iconSaved": "Software icon updated",
     "cliCommand": "CLI command name",
     "cliHint": "Enter the executable name without .exe for ZIP, TAR.GZ or TAR.XZ archives. Leave blank to disable CLI installation.",
     "cliInvalid": "Start with a lowercase letter. Use lowercase letters, digits, hyphens and underscores. Avoid reserved system and xthub names.",
@@ -3536,6 +3548,11 @@
       "SOFTWARE": "Download software",
       "MCP": "Connection configuration"
     },
+    "skillId": "Install identifier · {{slug}}",
+    "skillVersion": "Release version",
+    "versionDefault": "Use the package version or generate one",
+    "skillDisplayHint": "The display name supports Chinese characters. The name, summary and release version are saved on the platform only.",
+    "skillUpdateHint": "Updating “{{name}}”. Leaving package defaults in place preserves your custom display name and summary. The skill package stays unchanged.",
     "confirmTarget": "Update your existing {{coordinate}} (current published version: {{version}}). I confirm this target.",
     "detectionAmbiguous": "No supported manifest was recognized. Choose the intended type to validate it; unsupported material cannot be published.",
     "detectionInvalid": "The archive could not be safely identified. Check its structure and manifest, or choose a type to see its validation errors."

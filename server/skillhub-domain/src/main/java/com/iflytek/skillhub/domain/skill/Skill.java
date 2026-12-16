@@ -25,6 +25,13 @@ public class Skill {
     @Column(columnDefinition = "TEXT")
     private String summary;
 
+    // The existing columns hold the effective values for catalog and search queries.
+    @Column(name = "custom_display_name", nullable = false)
+    private boolean customDisplayName;
+
+    @Column(name = "custom_summary", nullable = false)
+    private boolean customSummary;
+
     @Column(name = "owner_id", nullable = false)
     private String ownerId;
 
@@ -187,6 +194,22 @@ public class Skill {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void refreshDisplay(String name, String description) {
+        if (!customDisplayName) displayName = name;
+        if (!customSummary) summary = description;
+    }
+
+    public void customizeDisplay(String name, String description) {
+        if (name != null && !name.equals(displayName)) {
+            displayName = name;
+            customDisplayName = true;
+        }
+        if (description != null && !description.equals(summary)) {
+            summary = description;
+            customSummary = true;
+        }
     }
 
     // Setters

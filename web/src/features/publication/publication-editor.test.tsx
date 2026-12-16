@@ -21,6 +21,7 @@ it('restores edits after leaving before debounce and saves through the owned tas
     let data: unknown = task
     if (url.includes('/auth/me')) data = { userId: 'publisher', platformRoles: [] }
     else if (url.includes('/namespaces')) data = [{ id: 7, slug: 'team', displayName: 'Team', status: 'ACTIVE' }]
+    else if (url.includes('/skill-target')) data = { resourceId: 12, version: '1.0.0' }
     else if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as { revision: number; draft: typeof task.draft }
       writes.push(body); Object.assign(task, { revision: body.revision + 1, draft: body.draft })
@@ -31,11 +32,17 @@ it('restores edits after leaving before debounce and saves through the owned tas
   render(<QueryClientProvider client={client}><PublicationEditor taskId="draft-task" onTaskChange={() => {}} /></QueryClientProvider>)
   await screen.findByDisplayValue('example-skill')
   expect(screen.queryByLabelText('publication.type')).toBeNull()
+  fireEvent.change(screen.getByLabelText('skillDetail.displayName'), { target: { value: '数据助手' } })
+  fireEvent.change(screen.getByLabelText('skillDetail.displaySummary'), { target: { value: '汇总表格' } })
+  fireEvent.click(await screen.findByRole('button', { name: '1.1.0' }))
+  expect(screen.getByDisplayValue('1.1.0')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('publication.visibility'), { target: { value: 'PUBLIC' } })
   cleanup()
   render(<QueryClientProvider client={client}><PublicationEditor taskId="draft-task" onTaskChange={() => {}} /></QueryClientProvider>)
   expect((screen.getByLabelText('publication.visibility') as HTMLSelectElement).value).toBe('PUBLIC')
   await waitFor(() => expect(writes.length).toBe(1), { timeout: 4000 })
-  expect(writes[0]).toMatchObject({ revision: 3, draft: { namespace: 'team', visibility: 'PUBLIC' } })
+  expect(writes[0]).toMatchObject({ revision: 3, draft: {
+    namespace: 'team', visibility: 'PUBLIC', slug: 'example-skill', name: '数据助手', description: '汇总表格', version: '1.1.0',
+  } })
   client.clear()
 })

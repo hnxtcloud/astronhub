@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -302,6 +304,55 @@ class CapabilityCatalogIntegrationTest {
     }
 
     @Test
+    void softwareIconRequiresAdminAndFollowsGuestVisibilityAndReplacement() throws Exception {
+        var app = new SoftwareApplication("icon-example", "Icon Example", null, null, null, "owner");
+        app.publish();
+        entityManager.persist(app);
+        entityManager.flush();
+        var admin = new UsernamePasswordAuthenticationToken(
+                new PlatformPrincipal("owner", "owner", null, "", "github", Set.of("SOFTWARE_ADMIN")),
+                null, List.of(new SimpleGrantedAuthority("ROLE_SOFTWARE_ADMIN")));
+        var member = new UsernamePasswordAuthenticationToken(
+                new PlatformPrincipal("member", "member", null, "", "github", Set.of("USER")),
+                null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        String endpoint = "/api/v1/admin/software/apps/" + app.getId() + "/icon";
+        String image = "/api/v1/software/apps/" + app.getId() + "/icon/";
+        var output = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(512, 256, java.awt.image.BufferedImage.TYPE_INT_RGB),
+                "jpeg", output);
+        byte[] jpeg = output.toByteArray();
+        mockMvc.perform(multipart(endpoint).file("file", jpeg).with(authentication(member)).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(multipart(endpoint).file("file", jpeg).with(authentication(admin)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.iconVersion").isNotEmpty());
+        String first = app.getIconVersion();
+        mockMvc.perform(get(image + first)).andExpect(status().isNotFound());
+        app.setGuestAccessEnabled(true, "owner");
+        entityManager.flush();
+        var response = mockMvc.perform(get(image + first)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentType()).isEqualTo("image/png");
+        var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(response.getContentAsByteArray()));
+        assertThat(decoded.getWidth()).isEqualTo(256);
+        assertThat(decoded.getHeight()).isEqualTo(128);
+        mockMvc.perform(get("/api/v1/software/apps/icon-example")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.iconVersion").value(first))
+                .andExpect(jsonPath("$.data.iconObjectKey").doesNotExist());
+        mockMvc.perform(get("/api/v1/catalog/search").param("type", "SOFTWARE").param("q", app.getSlug()))
+                .andExpect(jsonPath("$.data.items[0].iconVersion").value(first));
+        mockMvc.perform(multipart(endpoint).file("file", "<svg/>".getBytes()).with(authentication(admin)).with(csrf()))
+                .andExpect(status().isBadRequest());
+        assertThat(app.getIconVersion()).isEqualTo(first);
+        mockMvc.perform(multipart(endpoint).file("file", response.getContentAsByteArray()).with(authentication(admin)).with(csrf()))
+                .andExpect(status().isOk());
+        String second = app.getIconVersion();
+        assertThat(second).isNotNull().isNotEqualTo(first);
+        mockMvc.perform(get(image + first)).andExpect(status().isNotFound());
+        mockMvc.perform(delete(endpoint).with(authentication(admin)).with(csrf())).andExpect(status().isOk());
+        mockMvc.perform(get(image + second)).andExpect(status().isNotFound());
+        assertThat(app.getIconVersion()).isNull();
+    }
+
+    @Test
     void guestSearchAndDetailOnlyExposePublishedGuestEnabledApplications() throws Exception {
         var app = new SoftwareApplication("catalog-guest-tool", "Guest Tool", null, "internal/icon", null, "owner");
         given(skillCatalogQuerySource.findSkillsForCatalog(
@@ -366,7 +417,7 @@ class CapabilityCatalogIntegrationTest {
                 CapabilityType.SKILL, 99L, "skill:@global/catalog-page-skill",
                 "global", "catalog-page-skill", "Catalog Page Skill", "Skill summary",
                 "PUBLIC", "ACTIVE", "1.0.0", List.of(), 5L,
-                Instant.parse("2026-01-03T12:00:00Z"), List.of());
+                Instant.parse("2026-01-03T12:00:00Z"), List.of(), null);
         given(skillCatalogQuerySource.findSkillsForCatalog(
                 anyString(), anyInt(), anyInt(), anyString(), anyMap()))
                 .willReturn(new PageResponse<>(List.of(skill), 1, 0, 6));

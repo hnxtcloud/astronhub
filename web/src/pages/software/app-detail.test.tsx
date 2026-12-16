@@ -49,12 +49,14 @@ vi.mock('@/shared/ui/table', () => ({
   TableRow: ({ children }: { children: ReactNode }) => children,
 }))
 
+const updateIcon = vi.fn()
 const useAppDetail = vi.fn()
 const useCreateDownloadSession = vi.fn()
 const useAuth = vi.hoisted(() => vi.fn())
 vi.mock('@/features/auth/use-auth', () => ({ useAuth }))
 vi.mock('@/features/software/use-software-queries', () => ({
   useAppDetail: (slug: string | undefined) => useAppDetail(slug),
+  useSetSoftwareIcon: () => ({ reset: vi.fn(), mutate: updateIcon, isPending: false }),
   useCreateDownloadSession: () => useCreateDownloadSession(),
 }))
 
@@ -66,6 +68,7 @@ const detail = {
   name: 'Demo App',
   description: 'A demo application',
   iconObjectKey: null,
+  iconVersion: null,
   categoryCode: 'dev',
   categoryName: 'Development',
   status: 'PUBLISHED',
@@ -133,6 +136,28 @@ describe('SoftwareAppDetailPage', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it('shows the managed icon but hides editing from members and falls back on load failure', () => {
+    useAppDetail.mockReturnValue({ data: { ...detail, iconVersion: 'revision1' }, isLoading: false })
+    const view = render(<SoftwareAppDetailPage />)
+    const icon = view.container.querySelector('img[src$="/software/apps/7/icon/revision1"]')
+    expect(icon).toBeTruthy()
+    expect(view.queryByText('softwareAdmin.replaceIcon')).toBeNull()
+    fireEvent.error(icon!)
+    expect(view.container.querySelector('img[src$="/icon/revision1"]')).toBeNull()
+    expect(view.container.querySelector('.market-icon svg')).toBeTruthy()
+  })
+
+  it('lets a software admin preview and save the default icon', () => {
+    useAuth.mockReturnValue({ user: { userId: 'admin', platformRoles: ['SOFTWARE_ADMIN'] }, isLoading: false })
+    useAppDetail.mockReturnValue({ data: { ...detail, iconVersion: 'revision2' }, isLoading: false })
+    const view = render(<SoftwareAppDetailPage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.replaceIcon' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.defaultIcon' }))
+    expect(updateIcon).not.toHaveBeenCalled()
+    fireEvent.click(view.getByRole('button', { name: 'common.save' }))
+    expect(updateIcon).toHaveBeenCalledWith(null, expect.any(Object))
   })
 
   it('renders only published packages per release', () => {

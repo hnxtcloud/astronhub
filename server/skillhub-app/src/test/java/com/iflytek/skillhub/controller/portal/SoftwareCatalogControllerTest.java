@@ -48,7 +48,7 @@ class SoftwareCatalogControllerTest {
         when(catalogAppService.listApps(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.anyInt(), Mockito.anyInt()))
                 .thenReturn(new PageResponse<>(List.of(new SoftwareAppSummaryResponse(
-                        1L, "vscode", "VS Code", "Editor", null, "dev-tools", "开发工具",
+                        1L, "vscode", "VS Code", "Editor", null, null, "dev-tools", "开发工具",
                         Instant.parse("2026-09-29T00:00:00Z"))), 1, 0, 20));
 
         mockMvc.perform(get("/api/v1/software/apps")

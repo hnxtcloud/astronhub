@@ -1179,6 +1179,11 @@
     "emptyDescription": "该命名空间下还没有发布任何技能"
   },
   "skillDetail": {
+    "editDisplay": "编辑展示信息",
+    "displayName": "展示名称",
+    "displaySummary": "技能简介",
+    "displayHint": "修改会同步到列表和详情页，技能包、安装标识和版本保持不变。",
+    "displaySaved": "展示信息已保存",
     "back": "返回上一页",
     "notFound": "技能不存在",
     "notFoundDesc": "该技能可能已被删除或从未存在",
@@ -2257,6 +2262,13 @@
     "recommendations": "管理员推荐"
   },
   "softwareAdmin": {
+    "replaceIcon": "替换图标",
+    "chooseIcon": "选择图片",
+    "defaultIcon": "恢复默认",
+    "iconPreview": "新图标预览",
+    "iconHint": "支持 PNG、JPEG，最大 2 MB，宽高均不超过 2048 像素。建议使用正方形图片。",
+    "invalidIcon": "图片无效或超出限制，请重新选择。",
+    "iconSaved": "软件图标已更新",
     "cliCommand": "CLI 命令名",
     "cliHint": "填写压缩包中的可执行文件名，省略 .exe。支持 ZIP、TAR.GZ 和 TAR.XZ。留空可关闭命令行安装。",
     "cliInvalid": "用小写字母开头，只能包含小写字母、数字、连字符和下划线。请避开系统保留名和 xthub 命令。",
@@ -3457,6 +3469,11 @@
       "SOFTWARE": "下载软件",
       "MCP": "连接配置"
     },
+    "skillId": "安装标识 · {{slug}}",
+    "skillVersion": "发布版本",
+    "versionDefault": "留空沿用包内版本，无版本时自动生成",
+    "skillDisplayHint": "展示名称支持中文。名称、简介和发布版本仅用于平台，不会改写技能包。",
+    "skillUpdateHint": "正在更新「{{name}}」。保留包内默认值时，平台会沿用已自定义的展示名称和简介。修改不会写入技能包。",
     "confirmTarget": "将更新你拥有的 {{coordinate}}（当前已发布版本：{{version}}）。我确认此目标。",
     "detectionAmbiguous": "未识别到支持的清单。请选择预期类型以继续校验；不支持的材料无法发布。",
     "detectionInvalid": "无法安全识别此压缩包。请检查结构和清单，或选择类型查看具体校验结果。"

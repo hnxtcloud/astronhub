@@ -28,6 +28,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -119,8 +121,9 @@ class SkillPublishServiceTest {
         }
     }
 
-    @Test
-    void testPublishFromEntries_Success() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testPublishFromEntries_Success(boolean customize) throws Exception {
         // Arrange
         String namespaceSlug = "test-ns";
         String publisherId = "user-100";
@@ -144,7 +147,8 @@ class SkillPublishServiceTest {
         when(prePublishValidator.validate(any())).thenReturn(ValidationResult.pass());
         when(skillRepository.findByNamespaceIdAndSlug(any(), eq("test-skill"))).thenReturn(List.of(skill));
         when(skillRepository.findByNamespaceIdAndSlugAndOwnerId(any(), eq("test-skill"), eq(publisherId))).thenReturn(Optional.of(skill));
-        when(skillVersionRepository.findBySkillIdAndVersion(any(), eq("1.0.0"))).thenReturn(Optional.empty());
+        String release = customize ? "2.0.0" : "1.0.0";
+        when(skillVersionRepository.findBySkillIdAndVersion(any(), eq(release))).thenReturn(Optional.empty());
         when(skillVersionRepository.save(any(SkillVersion.class))).thenAnswer(invocation -> {
             SkillVersion saved = invocation.getArgument(0);
             if (saved.getId() == null) {
@@ -155,19 +159,20 @@ class SkillPublishServiceTest {
         when(skillRepository.save(any())).thenReturn(skill);
 
         // Act
-        SkillPublishService.PublishResult result = service.publishFromEntries(
-                namespaceSlug,
-                entries,
-                publisherId,
-                SkillVisibility.PUBLIC,
-                Set.of()
-        );
+        SkillPublishService.PublishResult result = customize
+                ? service.publishFromEntries(namespaceSlug, entries, publisherId, SkillVisibility.PUBLIC, Set.of(),
+                        false, new SkillPublishService.PublicationOptions("中文名称", "平台简介", release))
+                : service.publishFromEntries(namespaceSlug, entries, publisherId, SkillVisibility.PUBLIC, Set.of());
 
         // Assert
         assertNotNull(result);
         assertEquals(1L, result.skillId());
         assertEquals("test-skill", result.slug());
-        assertEquals("1.0.0", result.version().getVersion());
+        assertEquals(release, result.version().getVersion());
+        assertEquals(customize ? "中文名称" : "test-skill", skill.getDisplayName());
+        assertEquals(customize ? "平台简介" : "Test", skill.getSummary());
+        assertEquals("1.0.0", objectMapper.readTree(result.version().getParsedMetadataJson()).get("version").asText());
+        assertArrayEquals(skillMdContent.getBytes(), skillMd.content());
         assertEquals(SkillVersionStatus.PENDING_REVIEW, result.version().getStatus());
         verify(skillFileRepository).saveAll(anyList());
         verify(objectStorageService, atLeastOnce()).putObject(anyString(), any(), anyLong(), anyString());
@@ -179,6 +184,22 @@ class SkillPublishServiceTest {
         assertEquals(10L, submittedEvent.versionId());
         assertEquals(publisherId, submittedEvent.submitterId());
         assertEquals(1L, submittedEvent.namespaceId());
+    }
+
+    @Test
+    void publicationOptionsKeepPackageDefaultsAndRejectInvalidVersions() {
+        var defaults = new SkillPublishService.PublicationOptions("demo", "Package", " ");
+        assertEquals("1.2.0", defaults.resolveVersion("1.2.0"));
+        var invalid = new SkillPublishService.PublicationOptions(null, null, "1/2");
+        assertThrows(DomainBadRequestException.class, () -> invalid.resolveVersion("1.2.0"));
+
+        Skill skill = new Skill(1L, "demo", "owner", SkillVisibility.PUBLIC);
+        skill.customizeDisplay("展示名称", null);
+        skill.refreshDisplay("demo", "Package");
+        defaults.applyDisplay(skill, new SkillMetadata("demo", "Package", "1.2.0", "", Map.of()));
+        skill.refreshDisplay("demo", "New description");
+        assertEquals("展示名称", skill.getDisplayName());
+        assertEquals("New description", skill.getSummary());
     }
 
     @Test

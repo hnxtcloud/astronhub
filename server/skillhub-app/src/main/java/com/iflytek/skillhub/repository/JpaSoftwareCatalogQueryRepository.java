@@ -158,7 +158,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
                 .toList();
 
         return new SoftwareAppDetailResponse(
-                app.getId(), app.getSlug(), app.getName(), app.getDescription(), authenticated ? app.getIconObjectKey() : null,
+                app.getId(), app.getSlug(), app.getName(), app.getDescription(), authenticated ? app.getIconObjectKey() : null, app.getIconVersion(),
                 app.getCategoryCode(), categoryName, app.getStatus().name(), app.getCliCommand(), app.getCreatedAt(),
                 releaseResponses
         );
@@ -228,7 +228,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
         String categoryName = categoryNameRow != null ? categoryNameRow
                 : (app.getCategoryCode() == null ? null : categoryNames.get(app.getCategoryCode()));
         return new SoftwareAppSummaryResponse(
-                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(),
+                app.getId(), app.getSlug(), app.getName(), app.getDescription(), app.getIconObjectKey(), app.getIconVersion(),
                 app.getCategoryCode(), categoryName, app.getCreatedAt()
         );
     }

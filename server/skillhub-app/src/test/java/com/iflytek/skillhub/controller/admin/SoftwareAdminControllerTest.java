@@ -89,7 +89,7 @@ class SoftwareAdminControllerTest {
                         .contentType("application/json").content(payload))
                 .andExpect(status().isUnauthorized());
         when(adminAppService.setCliCommand(eq(1L), eq("rtk"), eq("software-admin"), any()))
-                .thenReturn(new SoftwareAppAdminSummaryResponse(1L, "rtk-oss", "RTK", null, null, null,
+                .thenReturn(new SoftwareAppAdminSummaryResponse(1L, "rtk-oss", "RTK", null, null, null, null,
                         null, "PUBLISHED", false, "rtk", Instant.EPOCH, Instant.EPOCH));
         mockMvc.perform(put(path).with(authentication(softwareAdminAuth())).with(csrf())
                         .contentType("application/json").content(payload))
@@ -104,7 +104,7 @@ class SoftwareAdminControllerTest {
     void listApps_showsDraftAndTakenDownForSoftwareAdmin() throws Exception {
         when(catalogQueryRepository.searchAppsForAdmin(any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(new SoftwareAppAdminSummaryResponse(
-                        1L, "vscode", "VS Code", null, null, null, null, "DRAFT", false, null,
+                        1L, "vscode", "VS Code", null, null, null, null, null, "DRAFT", false, null,
                         Instant.parse("2026-09-29T00:00:00Z"), Instant.parse("2026-09-29T00:00:00Z"))),
                         PageRequest.of(0, 20), 1));
 

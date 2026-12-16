@@ -50,7 +50,7 @@ export function MarketItem({ item, returnTo = '/' }: { item: CapabilityCatalogIt
   return (
     <article className="market-card group relative flex min-w-0 flex-col gap-3 border bg-card p-5 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-3">
-        <ApplicationIcon type={item.type} slug={item.slug}/>
+        <ApplicationIcon type={item.type} slug={item.slug} appId={item.id} iconVersion={item.iconVersion}/>
         <div className="min-w-0">
           <h3 className="truncate text-base font-semibold">
             <a href={marketItemHref(item, returnTo)} title={item.displayName}

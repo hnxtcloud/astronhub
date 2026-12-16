@@ -1,5 +1,6 @@
 package com.iflytek.skillhub.search.event;
 
+import com.iflytek.skillhub.domain.event.SkillDisplayChangedEvent;
 import com.iflytek.skillhub.domain.event.SkillPublishedEvent;
 import com.iflytek.skillhub.domain.event.SkillStatusChangedEvent;
 import com.iflytek.skillhub.domain.skill.SkillStatus;
@@ -24,6 +25,12 @@ public class SearchIndexEventListener {
             SearchIndexService searchIndexService) {
         this.searchRebuildService = searchRebuildService;
         this.searchIndexService = searchIndexService;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Async("skillhubEventExecutor")
+    public void onSkillDisplayChanged(SkillDisplayChangedEvent event) {
+        searchRebuildService.rebuildBySkill(event.skillId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

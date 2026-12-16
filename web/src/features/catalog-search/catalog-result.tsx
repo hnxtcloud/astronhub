@@ -19,7 +19,7 @@ export function CatalogResult({ item, returnTo }: { item: CapabilityCatalogItem;
   return (
     <article className="grid min-w-0 gap-3 px-5 py-4 transition-colors [overflow-wrap:anywhere] hover:bg-[hsl(var(--xt-tint))] md:grid-cols-[minmax(0,7fr)_minmax(0,13fr)_minmax(0,4fr)] md:items-center md:gap-x-5">
       <div className="flex min-w-0 items-center gap-3">
-        <ApplicationIcon type={item.type} slug={item.slug} size="row"/>
+        <ApplicationIcon type={item.type} slug={item.slug} appId={item.id} iconVersion={item.iconVersion} size="row"/>
         <div className="min-w-0">
           <h3 className="text-base font-semibold text-foreground">
             <a href={marketItemHref(item, returnTo)} className={titleClassName}>{item.displayName}</a>

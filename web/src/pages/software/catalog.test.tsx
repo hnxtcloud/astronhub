@@ -61,6 +61,7 @@ const app = {
   name: 'Demo App',
   description: 'A demo application',
   iconObjectKey: null,
+  iconVersion: null,
   categoryCode: 'dev',
   categoryName: 'Development',
   createdAt: '2026-01-01T00:00:00Z',
