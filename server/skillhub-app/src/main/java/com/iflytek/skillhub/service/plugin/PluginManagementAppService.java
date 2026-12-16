@@ -201,6 +201,7 @@ public class PluginManagementAppService {
                             request.notes(),
                             request.runtimeTestResult(),
                             request.testEnvironment(),
+                            request.nativeChannels(),
                             actor,
                             direct));
         else

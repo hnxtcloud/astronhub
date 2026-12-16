@@ -1,5 +1,6 @@
 package com.iflytek.skillhub.domain.software;
 
+import com.iflytek.skillhub.domain.shared.exception.DomainConflictException;
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -8,7 +9,7 @@ import java.time.Instant;
 @Table(name = "software_asset_upload")
 public class SoftwareAssetUpload {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-    @Column(nullable = false) private Long releaseId;
+    private Long releaseId;
     @Column(nullable = false, length = 128) private String ownerUserId;
     @Column(nullable = false, length = 512) private String relativePath;
     @Column(nullable = false, length = 20) private String role;
@@ -29,6 +30,12 @@ public class SoftwareAssetUpload {
     public void complete() { state = "COMPLETED"; }
     public void requireCleanup() { state = "CLEANUP"; expiresAt = Instant.now(); }
     public void deleteUsedObject() { state = "DELETE_USED"; expiresAt = Instant.now(); }
+    /** Cleanup and accounting must survive draft deletion, including previously failed aborts. */
+    public void detachFromDeletedDraft() {
+        if ("RESERVED".equals(state)) throw new DomainConflictException("error.software.update.deleteUploadPending");
+        if ("COMPLETED".equals(state)) deleteUsedObject();
+        releaseId = null;
+    }
     public void cleaned() { state = "CLEANED"; }
     public Long getId() { return id; }
     public Long getReleaseId() { return releaseId; }

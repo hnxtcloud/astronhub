@@ -1,6 +1,6 @@
 {
   "name": "xthub-cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Manage enterprise software, developer environments and AI resources through xthub",
   "type": "module",
   "bin": { "xthub": "./bin/xthub.mjs", "xthub-cli": "./bin/xthub.mjs", "astronhub": "./bin/xthub.mjs" },

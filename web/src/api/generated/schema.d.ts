@@ -7790,7 +7790,7 @@ export interface paths {
         get: operations["get_4"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["deleteDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10250,6 +10250,7 @@ export interface components {
             yankedAt?: string;
             yankedBy?: string;
             yankReason?: string;
+            availableNativeChannels?: ("GIT" | "NPM")[];
         };
         PluginReviewView: {
             reviewerId?: string;
@@ -10264,6 +10265,7 @@ export interface components {
             notes: string;
             runtimeTestResult?: string;
             testEnvironment?: string;
+            nativeChannels?: ("GIT" | "NPM")[];
         };
         ApiResponseListChannelView: {
             /** Format: int32 */
@@ -27332,6 +27334,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSoftwareUpdateReleaseResponse"];
+                };
+            };
+        };
+    };
+    deleteDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };

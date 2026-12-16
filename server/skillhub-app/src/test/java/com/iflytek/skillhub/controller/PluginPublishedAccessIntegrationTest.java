@@ -391,7 +391,7 @@ class PluginPublishedAccessIntegrationTest {
         managed("/releases/" + id + "/submit", "{}", "govern-owner", "USER");
         managed(
                 "/releases/" + id + "/approve",
-                "{\"notes\":\"Reviewed\"}",
+                "{\"notes\":\"Reviewed\",\"nativeChannels\":[\"GIT\"]}",
                 "govern-admin",
                 "PLUGIN_ADMIN");
         var task =

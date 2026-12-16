@@ -195,10 +195,7 @@ public class PluginRecoveryAppService {
                                 .filter(d -> d.getRuntimeKey().equals("pi"))
                                 .findFirst()
                                 .orElseThrow();
-                if (!mapper.readTree(pi.getInventoryJson())
-                        .path("packaging")
-                        .asText()
-                        .equals("ORIGINAL_NPM_TGZ")) throw new IllegalArgumentException();
+                if (!PluginNativeChannel.hasOriginalNpmPackage(pi)) throw new IllegalArgumentException();
                 return mapper.writeValueAsString(
                         new PluginNpmPublicationAdapter.Snapshot(
                                 pi.getId(),

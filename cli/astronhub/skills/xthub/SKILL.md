@@ -1,6 +1,6 @@
 ---
 name: xthub
-description: Use xthub CLI to search the enterprise catalog and manage software, Agent Skills, plugins, MCP configuration and Node dependencies.
+description: Use xthub CLI to search the enterprise catalog and manage software, Agent Skills, plugins, MCP configuration, Node dependencies and intranet hosts mappings.
 ---
 
 # xthub-cli
@@ -13,6 +13,12 @@ description: Use xthub CLI to search the enterprise catalog and manage software,
 4. Run the requested operation with explicit targets and `--non-interactive --json`.
 5. Check the exit code and result. For dependencies, review package.json and the lockfile.
    For Skills, verify the installed files and reported target. Report partial failures.
+
+## CLI updates
+
+Use `xthub self-update --check --json` to check for a new CLI version.
+When asked to update a global npm installation, run `xthub self-update`
+and verify with `xthub --version`. Versions before 0.4.0 need a one-time npm upgrade.
 
 ## Catalog
 
@@ -128,6 +134,11 @@ and reviewer public keys. Confirm the reviewed digest with `--expected-digest`. 
 with `--dry-run` before using `--yes`. Keep signing keys outside the bundle.
 
 ## Configuration
+
+Run `xthub hosts list --json` to inspect intranet mappings. Preview syncing the bundled profile with
+`xthub hosts apply --dry-run --json`, or pass a hosts profile path after `apply` to use a custom profile.
+Use `--yes` for an authorized write. Preview removal with `xthub hosts remove --dry-run --json`.
+Writes to the system hosts file require administrator privileges. Read reported conflicts before changing existing mappings.
 
 Read `skillRegistry` from `xthub config --json` for the active xthub site and
 `defaultSkillRegistry` for the installation default. Run `xthub config fetch --json`

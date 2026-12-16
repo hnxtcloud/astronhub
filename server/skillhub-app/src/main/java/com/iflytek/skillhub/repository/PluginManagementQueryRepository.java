@@ -70,10 +70,11 @@ public class PluginManagementQueryRepository {
     public PluginReleaseView release(Long releaseId, PluginActor actor) {
         PluginRelease release = releases.findById(releaseId)
                 .orElseThrow(() -> new DomainNotFoundException("error.plugin.releaseNotFound"));
-        if (!workflow.canManageRead(workflow.requireProject(release.getProjectId()), actor)) {
+        PluginProject project = workflow.requireProject(release.getProjectId());
+        if (!workflow.canManageRead(project, actor)) {
             throw new DomainForbiddenException("error.plugin.permission");
         }
-        return releaseView(release);
+        return releaseView(release, project.getVisibility());
     }
 
     private PluginProjectView projectView(PluginProject project, PluginActor actor, boolean includeReleases) {
@@ -84,11 +85,13 @@ public class PluginManagementQueryRepository {
                 project.getDisplayName(), project.getSummary(), project.getOwnerId(), project.getVisibility(), project.getStatus(),
                 project.isHidden(), project.getLatestReleaseId(), canManage && namespace.getStatus() == NamespaceStatus.ACTIVE
                 && project.getStatus() == PluginProjectStatus.ACTIVE, actor.reviewer(), workflow.canManageRead(project, actor),
-                includeReleases ? releases.findByProjectIdOrderByCreatedAtDesc(project.getId()).stream().map(this::releaseView).toList() : List.of());
+                includeReleases ? releases.findByProjectIdOrderByCreatedAtDesc(project.getId()).stream()
+                        .map(r -> releaseView(r, project.getVisibility())).toList() : List.of());
     }
 
-    private PluginReleaseView releaseView(PluginRelease release) {
-        List<PluginDistributionView> artifacts = distributions.findByReleaseIdOrderByRuntimeKey(release.getId()).stream()
+    private PluginReleaseView releaseView(PluginRelease release, PluginVisibility visibility) {
+        var archives = distributions.findByReleaseIdOrderByRuntimeKey(release.getId());
+        List<PluginDistributionView> artifacts = archives.stream()
                 .map(d -> new PluginDistributionView(d.getId(), d.getRuntimeKey(), d.getNativeName(), d.getNativeVersion(),
                         d.getIntegrityDigest(), d.getCompatibilityEvidence(), d.getSecurityAssessment(), d.getInventoryJson(), d.getManifestJson())).toList();
         List<PluginReviewView> history = reviews.findByReleaseIdOrderByCreatedAtDesc(release.getId()).stream()
@@ -98,6 +101,8 @@ public class PluginManagementQueryRepository {
                 .map(t -> new PluginPublicationView(t.getId(), t.getStatus(), t.getRequiredChannels(), t.getCompletedChannels(),
                         t.getLastError(), t.getAttemptCount(), t.getCompletedAt())).orElse(null);
         return new PluginReleaseView(release.getId(), release.getProjectId(), release.getVersion(), release.getStatus(),
-                release.getChangelog(), release.getCreatedAt(), release.getPublishedAt(), artifacts, history, publication, release.getYankedAt(), release.getYankedBy(), release.getYankReason());
+                release.getChangelog(), release.getCreatedAt(), release.getPublishedAt(), artifacts, history, publication,
+                release.getYankedAt(), release.getYankedBy(), release.getYankReason(),
+                publication == null ? PluginNativeChannel.available(visibility, archives) : Set.of());
     }
 }

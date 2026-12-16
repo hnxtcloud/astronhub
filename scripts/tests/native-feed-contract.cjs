@@ -58,12 +58,18 @@ async function main() {
   assert.equal(semver.compare('1.0.0-beta.9007199254740992', '1.0.0-beta.9007199254740993'), 0)
 
   const { parseFeed } = require(path.resolve(baizeRoot, 'server/pi-update-feed.js'))
-  // Execute the exact pure comparator source without loading the application or its transports.
-  const serviceSource = fs.readFileSync(path.resolve(baizeRoot, 'server/pi-update-service.js'), 'utf8')
-  const compareStart = serviceSource.indexOf('function versionParts(value)')
-  const compareEnd = serviceSource.indexOf('function relation(', compareStart)
-  assert.ok(compareStart >= 0 && compareEnd > compareStart)
-  const baizeCompare = require('node:vm').runInNewContext(`${serviceSource.slice(compareStart, compareEnd)}; compareVersions`)
+  // Newer clients export the pure comparator separately. Older builds inline it in the service.
+  const versions = path.resolve(baizeRoot, 'server/pi-update-versions.js')
+  let baizeCompare
+  if (fs.existsSync(versions)) {
+    baizeCompare = require(versions).compareVersions
+  } else {
+    const serviceSource = fs.readFileSync(path.resolve(baizeRoot, 'server/pi-update-service.js'), 'utf8')
+    const compareStart = serviceSource.indexOf('function versionParts(value)')
+    const compareEnd = serviceSource.indexOf('function relation(', compareStart)
+    assert.ok(compareStart >= 0 && compareEnd > compareStart)
+    baizeCompare = require('node:vm').runInNewContext(`${serviceSource.slice(compareStart, compareEnd)}; compareVersions`)
+  }
   assert.equal(baizeCompare('1.2.3+' + 'x'.repeat(94), '1.2.3+' + 'x'.repeat(94)), 0)
   assert.equal(baizeCompare('1.2.3+' + 'x'.repeat(95), '1.2.3+' + 'x'.repeat(95)), null)
   const response = await fetch(baizeUrl, { redirect: 'manual' })

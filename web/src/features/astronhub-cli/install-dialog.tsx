@@ -40,6 +40,10 @@ function InstallInstructions() {
           />
         </li>
       </ol>
+      <div className="min-w-0 space-y-2">
+        <p className="text-sm font-medium">{t('landing.astronhubCli.selfUpdate')}</p>
+        <InstallCommand command="xthub self-update" label={t('landing.astronhubCli.copyUpdate')} />
+      </div>
       <div className="min-w-0 space-y-2 border-t border-border pt-4">
         <a className={buttonVariants({ variant: 'outline' })} href={archivePath} download>
           <Download className="h-4 w-4" aria-hidden="true" />

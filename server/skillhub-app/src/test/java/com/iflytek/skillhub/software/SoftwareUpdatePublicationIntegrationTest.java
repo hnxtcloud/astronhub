@@ -38,6 +38,8 @@ class SoftwareUpdatePublicationIntegrationTest {
     @Autowired SoftwareUploadAppService uploads;
     @Autowired SoftwareApplicationRepository applications;
     @Autowired SoftwareReleaseRepository releases;
+    @Autowired SoftwareUpdateReleaseRepository snapshots;
+    @Autowired SoftwareAssetUploadRepository assetUploads;
     @Autowired SoftwarePackageService packages;
     @Autowired SoftwareInspectionTaskService inspections;
     @Autowired SoftwarePolicyStateRepository policyState;
@@ -48,6 +50,76 @@ class SoftwareUpdatePublicationIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @org.springframework.boot.test.mock.mockito.SpyBean
     com.iflytek.skillhub.storage.software.SoftwareTransferStorage storage;
+
+    @Test
+    void pendingMetadataCannotOwnNewSnapshotsAndAnOldDraftCanBeRemovedToRecoverTheVersion() throws Exception {
+        long appId = applications.save(new SoftwareApplication("recover-" + System.nanoTime(), "Recovery",
+                null, null, null, "admin")).getId();
+        long pendingId = releases.save(new SoftwareRelease(appId, "__pending_metadata__old", null, "admin")).getId();
+        long catalogId = releases.save(new SoftwareRelease(appId, "1.4.3", null, "admin")).getId();
+        String base = "/api/v1/admin/software/update-releases";
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var misplaced = new SoftwareUpdateCreateRequest(pendingId, "1.4.3", "v1.4.3", "WINDOWS", "X86_64",
+                "stable", "default", "ELECTRON", null);
+        http.perform(post(base).with(authentication(auth("SOFTWARE_ADMIN"))).with(csrf())
+                        .contentType("application/json").content(mapper.writeValueAsBytes(misplaced)))
+                .andExpect(status().isBadRequest());
+        assertThat(updates.list(pendingId)).isEmpty();
+
+        // Reproduce a draft created on a temporary upload grouping before this check was introduced.
+        long id = snapshots.save(new SoftwareUpdateRelease(appId, pendingId, "1.4.3", "v1.4.3", "WINDOWS", "X86_64",
+                "stable", "default", "ELECTRON", null, null, "admin")).getId();
+        var request = new SoftwareUpdateCreateRequest(catalogId, "1.4.3", "v1.4.3", "WINDOWS", "X86_64",
+                "stable", "default", "ELECTRON", null);
+        http.perform(post(base).with(authentication(auth("SOFTWARE_ADMIN"))).with(csrf())
+                        .contentType("application/json").content(mapper.writeValueAsBytes(request)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("#" + pendingId)))
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("#" + id)))
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("__pending_metadata__"))));
+        String target = base + "/" + id;
+        http.perform(delete(target).with(authentication(auth("SKILL_ADMIN"))).with(csrf()))
+                .andExpect(status().isForbidden());
+        http.perform(delete(target).with(authentication(auth("SOFTWARE_ADMIN"))))
+                .andExpect(status().isUnauthorized());
+        http.perform(delete(target).with(authentication(auth("SOFTWARE_ADMIN"))).with(csrf()))
+                .andExpect(status().isOk());
+        http.perform(get(target).with(authentication(auth("SOFTWARE_ADMIN")))).andExpect(status().isNotFound());
+        assertThat(updates.create(request, "admin").catalogReleaseId()).isEqualTo(catalogId);
+    }
+
+    @Test
+    void deletingDraftRejectsActiveUploadsAndRetainsQuotaUntilObjectCleanupSucceeds() {
+        seed();
+        long appId = applications.save(new SoftwareApplication("discard-" + System.nanoTime(), "Discard",
+                null, null, null, "admin")).getId();
+        long catalogId = releases.save(new SoftwareRelease(appId, "Test", null, "admin")).getId();
+        var request = new SoftwareUpdateCreateRequest(catalogId, "1.4.3", "v1.4.3", "WINDOWS", "X86_64",
+                "stable", "default", "ELECTRON", null);
+        var draft = updates.create(request, "admin");
+        long initial = quota.totalCommittedBytes();
+        updates.uploadAsset(draft.id(), "notes.txt", "OTHER", 3, new ByteArrayInputStream(new byte[] {1, 2, 3}), "admin");
+        var active = assetUploads.save(new SoftwareAssetUpload(draft.id(), "admin", "latest.yml", "METADATA",
+                "active-" + draft.id(), 10, java.time.Instant.now().plusSeconds(3600)));
+        assertThatThrownBy(() -> updates.deleteDraft(draft.id(), "admin"))
+                .hasMessageContaining("error.software.update.deleteUploadPending");
+        assertThat(updates.get(draft.id()).assets()).hasSize(1);
+        jdbc.update("DELETE FROM software_asset_upload WHERE id=?", active.getId());
+        var completed = assetUploads.findByReleaseIdAndState(draft.id(), "COMPLETED").get(0);
+        org.mockito.Mockito.doThrow(new IllegalStateException("storage unavailable")).when(storage)
+                .deleteObject(completed.getObjectKey());
+        try {
+            updates.deleteDraft(draft.id(), "admin");
+            assertThat(updates.list(catalogId)).isEmpty();
+            assertThat(assetUploads.findById(completed.getId()).orElseThrow().getReleaseId()).isNull();
+            assertThat(quota.totalCommittedBytes()).isEqualTo(initial + 3);
+            assertThat(updates.create(request, "admin").id()).isNotEqualTo(draft.id());
+        } finally {
+            org.mockito.Mockito.doCallRealMethod().when(storage).deleteObject(completed.getObjectKey());
+        }
+        updates.cleanupExpiredUploads();
+        assertThat(quota.totalCommittedBytes()).isEqualTo(initial);
+    }
 
     @Test
     void windowsElectronInstallerRequiresAnExplicitNsisDeclaration() throws Exception {
@@ -137,6 +209,11 @@ class SoftwareUpdatePublicationIntegrationTest {
                 .andExpect(status().isBadRequest());
         http.perform(get(endpoint).with(authentication(auth("SOFTWARE_ADMIN"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DRAFT"));
+        updates.deleteDraft(draft.id(), "admin");
+        var replacement = updates.create(new SoftwareUpdateCreateRequest(catalogId, "1.0.0", "v1.0.0", "WINDOWS",
+                "X86_64", "stable", "portable", "BAIZE", "0.70.0"), "admin");
+        assertThat(updates.linkPackage(replacement.id(), packageId, "portable.zip", "admin").sha256())
+                .isEqualTo(installer.sha256());
     }
 
     @Test
@@ -176,9 +253,14 @@ class SoftwareUpdatePublicationIntegrationTest {
                 .hasMessageContaining("error.software.update.immutable");
         assertThatThrownBy(() -> updates.removeAsset(draft.id(), linked.id(), "admin"))
                 .hasMessageContaining("error.software.update.immutable");
+        assertThatThrownBy(() -> updates.deleteDraft(draft.id(), "admin"))
+                .hasMessageContaining("error.software.update.immutable");
         packages.takeDown(packageId);
         assertThatThrownBy(() -> updates.requireGovernedPackages(updates.requireRelease(draft.id())))
                 .hasMessageContaining("error.software.update.invalid");
+        updates.withdraw(draft.id(), "admin");
+        assertThatThrownBy(() -> updates.deleteDraft(draft.id(), "admin"))
+                .hasMessageContaining("error.software.update.immutable");
     }
 
     private void registerWorker(String worker) {
@@ -234,7 +316,8 @@ class SoftwareUpdatePublicationIntegrationTest {
         String alias = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(new SoftwareUpdateCreateRequest(
                 catalogId, "1.0.0", "1.0.0", "MACOS", "ARM64", "stable", "default", "ELECTRON", null));
         http.perform(post("/api/v1/admin/software/update-releases").with(authentication(auth("SOFTWARE_ADMIN"))).with(csrf())
-                .contentType("application/json").content(alias)).andExpect(status().isConflict());
+                .contentType("application/json").content(alias)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("Display Q4")));
     }
 
     @Test

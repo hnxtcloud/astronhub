@@ -195,7 +195,7 @@ class PluginGitManagementIntegrationTest {
         call("/releases/" + release + "/submit", "{}");
         call(
                 "/releases/" + release + "/approve",
-                "{\"notes\":\"Static review; runtime unverified\"}");
+                "{\"notes\":\"Static review; runtime unverified\",\"nativeChannels\":[\"GIT\"]}");
         call("/git/targets", config(other));
         mvc.perform(get("/api/v1/plugins/" + namespace + "/native-flow"))
                 .andExpect(status().isNotFound());
@@ -279,7 +279,7 @@ class PluginGitManagementIntegrationTest {
         call("/git/targets", config(remote));
         long release = importArchive(archive(false), null, "PUBLIC").path("releaseId").asLong();
         call("/releases/" + release + "/submit", "{}");
-        call("/releases/" + release + "/approve", "{\"notes\":\"Static review\"}");
+        call("/releases/" + release + "/approve", "{\"notes\":\"Static review\",\"nativeChannels\":[\"GIT\"]}");
         doAnswer(
                         invocation -> {
                             assertThat(
@@ -366,7 +366,7 @@ class PluginGitManagementIntegrationTest {
         }
         long release = importArchive(archive, null, "PUBLIC").path("releaseId").asLong();
         call("/releases/" + release + "/submit", "{}");
-        call("/releases/" + release + "/approve", "{\"notes\":\"Unverified fixture\"}");
+        call("/releases/" + release + "/approve", "{\"notes\":\"Unverified fixture\",\"nativeChannels\":[\"GIT\"]}");
         var channels = call("/releases/" + release + "/publish-channels", "{}");
         assertThat(channels.get(0).path("state").asText()).isEqualTo("FAILED");
         assertThat(channels.get(0).path("lastError").asText()).isEqualTo("GIT_METADATA_REJECTED");

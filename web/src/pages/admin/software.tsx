@@ -48,8 +48,10 @@ import {
   useSoftwareReleases,
 } from '@/features/software/use-software-queries'
 
-import type { SoftwareAppAdminSummary, SoftwarePackage, SoftwareRelease } from '@/api/types'
+import type { SoftwareAppAdminSummary, SoftwarePackage } from '@/api/types'
+import type { UpdateRelease } from '@/api/software-updates'
 import { SoftwareUpdateManager, SoftwareUpdateSourceManager } from '@/features/software/software-update-manager'
+import { useSoftwareUpdateCatalog } from '@/features/software/use-software-update-catalog'
 import { SoftwarePublisherManager } from '@/features/software/software-publisher-manager'
 import { withBasePath } from '@/shared/lib/base-path'
 
@@ -370,10 +372,10 @@ function AppReleaseManager(props: {
   const publishSearch = new URLSearchParams({ tab: 'SOFTWARE', appId: String(props.appId), slug: props.appSlug, name: props.appName })
   const setPackageStatus = useSetPackageStatus()
   const [createReleaseOpen, setCreateReleaseOpen] = useState(false)
-  const [uploadTarget, setUploadTarget] = useState<SoftwareRelease | 'new' | null>(null)
+  const [uploadTarget, setUploadTarget] = useState<{ id?: number; file?: File; snapshot?: UpdateRelease } | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<SoftwarePackage | null>(null)
 
-  const allReleases = releases.data ?? []
+  const catalog = useSoftwareUpdateCatalog(releases.data ?? [])
   const statusLabel = (status: string) => t(`softwareAdmin.status.${status}`, status)
 
   const afterPackageChange = () => {
@@ -389,7 +391,7 @@ function AppReleaseManager(props: {
         <a className="text-sm font-medium text-primary hover:underline" href={withBasePath(`/dashboard/publish?${publishSearch}`)}>
           {t('publication.update')}
         </a>
-        <Button variant="outline" onClick={() => setUploadTarget('new')}>{t('softwareAdmin.uploadPackage')}</Button>
+        <Button variant="outline" onClick={() => setUploadTarget({})}>{t('softwareAdmin.uploadPackage')}</Button>
           <Button size="sm" variant="outline" onClick={() => setCreateReleaseOpen(true)}>
           {t('softwareAdmin.createRelease')}
         </Button>
@@ -400,18 +402,20 @@ function AppReleaseManager(props: {
 
       {releases.isLoading ? (
         <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-      ) : allReleases.length === 0 ? (
+      ) : catalog.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('softwareAdmin.noReleases')}</p>
       ) : (
-        allReleases.map((release) => (
+        catalog.map((entry) => {
+          const { release, pendingMetadata } = entry
+          return (
           <div key={release.id} className="space-y-2 rounded-md border p-3">
             <div className="flex items-baseline justify-between">
-              <div className="font-medium">{release.displayVersion.startsWith('__pending_metadata__') ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
+              <div className="font-medium">{pendingMetadata ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
               <div className="text-xs text-muted-foreground">
                 {release.publishedAt ? props.formatDate(release.publishedAt) : ''}
               </div>
             </div>
-            <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>{t('softwareAdmin.uploadPackage')}</Button>
+            {!pendingMetadata && <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>{t('softwareAdmin.uploadPackage')}</Button>}
             <Table>
               <TableHeader>
                 <TableRow>
@@ -445,9 +449,9 @@ function AppReleaseManager(props: {
                       <TableCell className="text-sm">{statusLabel(pkg.status)}</TableCell>
                       <TableCell className="space-x-2 text-right">
                         <SoftwareDeletionControl packageId={pkg.id} status={pkg.status} />
-                        <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>
+                        {!pendingMetadata && <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>
                           {t('softwareAdmin.uploadPackage')}
-                        </Button>
+                        </Button>}
                         {pkg.status === 'DRAFT' && !pkg.confirmedBy ? (
                           <Button
                             size="sm"
@@ -509,9 +513,11 @@ function AppReleaseManager(props: {
                 )}
               </TableBody>
             </Table>
-            <SoftwareUpdateManager release={release} />
+            <SoftwareUpdateManager entry={entry} catalog={catalog}
+              onUploadInstaller={(file, snapshot) => setUploadTarget({ id: release.id, file, snapshot })} />
           </div>
-        ))
+          )
+        })
       )}
 
       <CreateReleaseDialog
@@ -526,7 +532,9 @@ function AppReleaseManager(props: {
 
       {uploadTarget ? (
         <UploadPackageDialog
-          releaseId={uploadTarget === 'new' ? undefined : uploadTarget.id}
+          releaseId={uploadTarget.id}
+          initialFile={uploadTarget.file}
+          snapshot={uploadTarget.snapshot}
           applicationId={props.appId}
           onClose={() => setUploadTarget(null)}
           onUploaded={afterPackageChange}
@@ -536,6 +544,8 @@ function AppReleaseManager(props: {
       {confirmTarget ? (
         <ConfirmPackageDialog
           pkg={confirmTarget}
+          displayVersion={catalog.find(entry => !entry.pendingMetadata && entry.snapshots.length &&
+            entry.release.packages.some(pkg => pkg.id === confirmTarget.id))?.release.displayVersion}
           pending={setPackageStatus.isPending}
           onClose={() => setConfirmTarget(null)}
           onConfirmed={() => { setConfirmTarget(null); afterPackageChange() }}
@@ -607,17 +617,19 @@ function CreateReleaseDialog(props: {
 
 function UploadPackageDialog(props: {
   releaseId?: number
+  initialFile?: File
+  snapshot?: UpdateRelease
   applicationId: number
   onClose: () => void
   onUploaded: () => void
 }) {
   const { t } = useTranslation()
-  const [file, setFile] = useState<File | null>(null)
+  const [file, setFile] = useState<File | null>(props.initialFile ?? null)
   const format = file?.name.toLowerCase().endsWith('.tar.gz') ? 'tar.gz' : file?.name.toLowerCase().endsWith('.tar.xz') ? 'tar.xz' : file?.name.split('.').pop()?.toLowerCase() ?? 'zip'
-  const targetOs = ''
-  const targetArch = ''
+  const targetOs = props.snapshot?.targetOs ?? ''
+  const targetArch = props.snapshot?.targetArch ?? ''
   const targetDistro = ''
-  const originalFullVersion = ''
+  const originalFullVersion = props.snapshot?.machineVersion ?? ''
   const applicabilityNote = ''
   const [progress, setProgress] = useState<{ uploaded: number; total: number } | null>(null)
   const [error, setError] = useState('')
@@ -682,14 +694,14 @@ function UploadPackageDialog(props: {
         </DialogHeader>
         <div className="space-y-4">
           {resumeId ? <p className="text-sm text-muted-foreground">{t('softwareAdmin.resumeHint', { id: resumeId })}</p> : null}
-          <div className="space-y-2">
+          {props.initialFile ? <p className="break-all text-sm">{props.initialFile.name}</p> : <div className="space-y-2">
             <Label htmlFor="software-upload-file">{t('softwareAdmin.file')}</Label>
             <Input
               id="software-upload-file"
               type="file"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
-          </div>
+          </div>}
           {busy && progress ? (
             <div className="space-y-1">
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -715,6 +727,7 @@ function UploadPackageDialog(props: {
 
 function ConfirmPackageDialog(props: {
   pkg: SoftwarePackage
+  displayVersion?: string
   pending: boolean
   onClose: () => void
   onConfirmed: () => void
@@ -731,7 +744,7 @@ function ConfirmPackageDialog(props: {
       ? `${raw.Epoch && raw.Epoch !== '0' ? `${raw.Epoch}:` : ''}${raw.Version}${raw.Release ? `-${raw.Release}` : ''}` : version
     const architecture = (raw.Architecture || raw.Arch || '').toUpperCase()
     const arch = ({ AMD64: 'X86_64', AARCH64: 'ARM64', ALL: 'NOARCH', I386: 'X86', I686: 'X86' } as Record<string, string>)[architecture] || architecture
-    setForm({ displayVersion: version,
+    setForm({ displayVersion: props.displayVersion ?? version,
       originalFullVersion: fullVersion || (props.pkg.originalFullVersion.startsWith('__pending_metadata__') ? '' : props.pkg.originalFullVersion),
       targetOs: ['MSI', 'EXE'].includes(props.pkg.format.toUpperCase()) ? 'WINDOWS' : ['DEB', 'RPM'].includes(props.pkg.format.toUpperCase()) ? 'LINUX' : props.pkg.targetOs === 'UNKNOWN' ? '' : props.pkg.targetOs,
       targetArch: TARGET_ARCHES.includes(arch) ? arch : props.pkg.targetArch === 'UNKNOWN' ? '' : props.pkg.targetArch,

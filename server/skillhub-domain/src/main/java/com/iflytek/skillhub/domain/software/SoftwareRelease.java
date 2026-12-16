@@ -80,6 +80,10 @@ public class SoftwareRelease {
         return displayVersion;
     }
 
+    public boolean isPendingMetadata() {
+        return displayVersion.startsWith("__pending_metadata__");
+    }
+
     public String getReleaseNotes() {
         return releaseNotes;
     }

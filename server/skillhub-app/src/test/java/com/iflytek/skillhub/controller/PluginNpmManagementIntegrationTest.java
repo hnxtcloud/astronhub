@@ -392,7 +392,7 @@ class PluginNpmManagementIntegrationTest {
                                 .with(authentication(auth("PLUGIN_ADMIN")))
                                 .with(csrf())
                                 .contentType("application/json")
-                                .content("{\"notes\":\"Static review only\"}"))
+                                .content("{\"notes\":\"Static review only\",\"nativeChannels\":[\"NPM\"]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
         mvc.perform(get("/api/v1/plugins/npm-flow/pi-flow")).andExpect(status().isNotFound());

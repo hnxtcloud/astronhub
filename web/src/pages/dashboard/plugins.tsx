@@ -134,8 +134,18 @@ function PluginReleasePanel({ release, canManage, canReview, canGovern, direct }
   const [changelog, setChangelog] = useState(release.changelog ?? '')
   const draft = release.status === 'DRAFT'
   const reviewable = release.status === 'PENDING_REVIEW' && !release.publication
+  const available = release.availableNativeChannels
+  const required = release.publication?.requiredChannels.split(',') ?? []
+  const hasPi = release.distributions.some(d => d.runtimeKey === 'pi')
   const reviewBody = { notes, runtimeTestResult: testResult, testEnvironment: environment || undefined }
   const action = (name: string, body?: PluginCommandBody) => command.mutate({ path: `/releases/${release.id}/${name}`, body })
+  function approve(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!available) return
+    const form = new FormData(event.currentTarget)
+    const nativeChannels = available.filter(channel => form.has(channel))
+    action(draft ? 'direct-publish' : 'approve', { ...reviewBody, nativeChannels })
+  }
   return <article className="rounded-lg border p-4"><details>
     <summary className="cursor-pointer font-semibold">{release.version}<span className="ml-3 text-sm font-normal">{t(`pluginManagement.status.${release.status}`)}{release.publication && <> · {t(`pluginManagement.publication.${release.publication.status}`)}</>}</span></summary>
     <div className="mt-4 space-y-4">
@@ -162,19 +172,31 @@ function PluginReleasePanel({ release, canManage, canReview, canGovern, direct }
       <PluginFileBrowser path={`/api/v1/plugin-management/releases/${release.id}`} runtime={distribution.runtimeKey} />
     </div>)}
     {draft && canManage && <Button disabled={command.isPending || release.distributions.length === 0} onClick={() => action('submit')}>{t('pluginManagement.submit')}</Button>}
-    {canReview && (reviewable || (draft && direct)) && <form className="space-y-3 border-t pt-4" onSubmit={e => { e.preventDefault(); action(draft ? 'direct-publish' : 'approve', reviewBody) }}>
+    {canReview && (reviewable || (draft && direct)) && <form className="space-y-3 border-t pt-4" onSubmit={approve}>
       <label className="block space-y-1 text-sm">{t('pluginManagement.reviewNotes')}<Textarea required maxLength={10000} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       <label className="block space-y-1 text-sm">{t('pluginManagement.runtimeTest')}<select className={selectClass} value={testResult} onChange={e => setTestResult(e.target.value)}>
         {['UNKNOWN', 'PASSED', 'FAILED'].map(value => <option key={value} value={value}>{t(`pluginManagement.testResult.${value}`)}</option>)}
       </select></label>
       {testResult !== 'UNKNOWN' && <label className="block space-y-1 text-sm">{t('pluginManagement.testEnvironment')}<Input required maxLength={10000} value={environment} onChange={e => setEnvironment(e.target.value)} /></label>}
-      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={command.isPending || release.distributions.length === 0}>{t(draft ? 'pluginManagement.directApprove' : 'pluginManagement.approve')}</Button>
+      {available ? <fieldset className="space-y-2 text-sm" disabled={command.isPending}>
+        <legend className="font-medium">{t('pluginManagement.channels.title')}</legend>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked disabled />
+          {t('pluginManagement.channels.HOSTED')}
+        </label>
+        {available.map(channel => <label key={channel} className="flex items-center gap-2">
+          <input type="checkbox" name={channel} className="accent-primary" />
+          {t(`pluginManagement.channels.${channel}`)}
+        </label>)}
+        {available.length > 0 && <p className="text-xs text-muted-foreground">{t('pluginManagement.channels.hint')}</p>}
+      </fieldset> : <p role="alert" className="text-sm text-destructive">{t('pluginManagement.channels.unavailable')}</p>}
+      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={!available || command.isPending || release.distributions.length === 0}>{t(draft ? 'pluginManagement.directApprove' : 'pluginManagement.approve')}</Button>
         {reviewable && <Button type="button" variant="destructive" disabled={command.isPending || !notes.trim() || (testResult !== 'UNKNOWN' && !environment.trim())} onClick={() => action('reject', reviewBody)}>{t('pluginManagement.reject')}</Button>}</div>
     </form>}
     {canReview && release.publication && release.publication.status !== 'SUCCEEDED' && !release.publication.completedChannels.includes('HOSTED') && <Button variant="outline" disabled={command.isPending} onClick={() => action('publish-hosted')}>{t('pluginManagement.retryHosted')}</Button>}
-    <PluginNpmReleasePanel releaseId={release.id} canManage={canManage} canReview={canReview} draft={draft} approved={release.publication != null} hasPi={release.distributions.some(d => d.runtimeKey === 'pi')} />
+    {(hasPi || required.includes('GIT')) && <PluginNpmReleasePanel releaseId={release.id} canManage={canManage} canReview={canReview} draft={draft && available?.includes('NPM')} approved={required.includes('GIT') || required.includes('NPM')} hasPi={hasPi} />}
     <PluginRecoveryPanel releaseId={release.id} canReview={canReview} approved={release.publication != null} />
-    {release.distributions.some(d => d.runtimeKey === 'claude-code' || d.runtimeKey === 'codex') && <PluginGitEvidencePanel releaseId={release.id} approved={release.publication != null} completed={release.publication?.status === 'SUCCEEDED'} />}
+    {required.includes('GIT') && <PluginGitEvidencePanel releaseId={release.id} approved completed={release.publication?.status === 'SUCCEEDED'} />}
     {release.reviews.map((review, index) => <p key={index} className="whitespace-pre-wrap text-sm text-muted-foreground">{review.reviewerId}: {review.notes} · {t(`pluginManagement.testResult.${review.runtimeTestResult}`)}{review.testEnvironment ? ` (${review.testEnvironment})` : ''}</p>)}
     {canGovern && <PluginReleaseGovernance release={release} />}
     {command.isPending && <p role="status" className="text-sm">{t('common.loading')}</p>}

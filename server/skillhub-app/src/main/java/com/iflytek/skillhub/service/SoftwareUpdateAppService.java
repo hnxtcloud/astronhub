@@ -63,25 +63,39 @@ public class SoftwareUpdateAppService {
                 request.channel(), request.variant(), request.protocol(), request.piVersion());
         try {
             return tx.execute(status -> {
-            var grouping = catalog.findById(request.catalogReleaseId()).orElseThrow(() -> missing("catalog release"));
-            releases.findByApplicationIdAndMachineVersionAndTargetOsAndTargetArchAndChannelAndVariant(grouping.getApplicationId(),
-                    request.machineVersion(), request.targetOs(), request.targetArch(), request.channel(), request.variant()).ifPresent(existing -> {
-                        throw new DomainConflictException("error.software.update.identityConflict");
-                    });
-            releases.findByApplicationIdAndTagAndTargetOsAndTargetArchAndChannelAndVariant(grouping.getApplicationId(),
-                    request.tag(), request.targetOs(), request.targetArch(), request.channel(), request.variant()).ifPresent(existing -> {
-                        throw new DomainConflictException("error.software.update.identityConflict");
-                    });
-            var release = releases.save(new SoftwareUpdateRelease(grouping.getApplicationId(), grouping.getId(),
-                    request.machineVersion(), request.tag(), request.targetOs(), request.targetArch(), request.channel(),
-                    request.variant(), request.protocol(), request.piVersion(), grouping.getReleaseNotes(), actor));
-            record("software.update.create", release.getId(), actor);
-            return queries.project(release);
+                var grouping = catalog.findById(request.catalogReleaseId()).orElseThrow(() -> missing("catalog release"));
+                if (grouping.isPendingMetadata()) {
+                    throw new DomainBadRequestException("error.software.update.pendingMetadata");
+                }
+                requireAvailableIdentity(grouping.getApplicationId(), request);
+                var release = releases.save(new SoftwareUpdateRelease(grouping.getApplicationId(), grouping.getId(),
+                        request.machineVersion(), request.tag(), request.targetOs(), request.targetArch(), request.channel(),
+                        request.variant(), request.protocol(), request.piVersion(), grouping.getReleaseNotes(), actor));
+                record("software.update.create", release.getId(), actor);
+                return queries.project(release);
             });
         } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
-            // The database unique constraint also serializes two simultaneous admissions of the same identity.
+            // Resolve a concurrent winner only after the failed insert transaction has rolled back.
+            catalog.findById(request.catalogReleaseId()).ifPresent(grouping ->
+                    requireAvailableIdentity(grouping.getApplicationId(), request));
             throw new DomainConflictException("error.software.update.identityConflict");
         }
+    }
+
+    private void requireAvailableIdentity(Long applicationId, SoftwareUpdateCreateRequest request) {
+        releases.findByApplicationIdAndMachineVersionAndTargetOsAndTargetArchAndChannelAndVariant(applicationId,
+                request.machineVersion(), request.targetOs(), request.targetArch(), request.channel(), request.variant())
+                .or(() -> releases.findByApplicationIdAndTagAndTargetOsAndTargetArchAndChannelAndVariant(applicationId,
+                        request.tag(), request.targetOs(), request.targetArch(), request.channel(), request.variant()))
+                .ifPresent(existing -> {
+                    var owner = catalog.findById(existing.getCatalogReleaseId()).orElseThrow(() -> missing("catalog release"));
+                    if (owner.isPendingMetadata()) {
+                        throw new DomainConflictException("error.software.update.identityConflict.pending",
+                                owner.getId().toString(), existing.getId().toString());
+                    }
+                    throw new DomainConflictException("error.software.update.identityConflict.existing",
+                            owner.getId().toString(), existing.getId().toString(), owner.getDisplayVersion());
+                });
     }
 
     public List<SoftwareUpdateReleaseResponse> list(Long catalogReleaseId) {
@@ -263,10 +277,30 @@ public class SoftwareUpdateAppService {
             record("software.update.asset.remove", id, actor);
             return pending;
         });
-        if (cleanupId != null) {
-            try { cleanupUpload(cleanupId); } catch (RuntimeException ex) {
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Detached update asset remains charged until cleanup succeeds: {}", cleanupId, ex);
+        if (cleanupId != null) cleanupDetachedUpload(cleanupId);
+    }
+
+    public void deleteDraft(Long id, String actor) {
+        List<Long> cleanupIds = tx.execute(status -> {
+            var release = locked(id);
+            release.requireDraft();
+            List<Long> pending = new ArrayList<>();
+            for (var upload : uploads.findLockedByReleaseIdOrderByIdAsc(id)) {
+                upload.detachFromDeletedDraft();
+                if (!"CLEANED".equals(upload.getState())) pending.add(upload.getId());
             }
+            // Only auxiliary uploads belong to the draft. Installer bytes belong to the package.
+            assets.findByReleaseIdOrderByIdAsc(id).forEach(assets::delete);
+            releases.delete(release);
+            record("software.update.draft.delete", id, actor);
+            return pending;
+        });
+        cleanupIds.forEach(this::cleanupDetachedUpload);
+    }
+
+    private void cleanupDetachedUpload(Long cleanupId) {
+        try { cleanupUpload(cleanupId); } catch (RuntimeException ex) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Detached update asset remains charged until cleanup succeeds: {}", cleanupId, ex);
         }
     }
 

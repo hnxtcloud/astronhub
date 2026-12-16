@@ -39,6 +39,11 @@ public class SoftwareUpdateAdminController extends BaseApiController {
     public ApiResponse<SoftwareUpdateReleaseResponse> get(@PathVariable Long id) {
         return ok("response.success.read", updates.get(id));
     }
+    @DeleteMapping("/update-releases/{id}")
+    public ApiResponse<Void> deleteDraft(@PathVariable Long id, @AuthenticationPrincipal PlatformPrincipal actor) {
+        updates.deleteDraft(id, actor.userId());
+        return ok("response.success.deleted", null);
+    }
     @PostMapping("/update-releases/{id}/package-assets")
     public ApiResponse<SoftwareReleaseAssetResponse> link(@PathVariable Long id,
             @Valid @RequestBody SoftwareUpdatePackageLinkRequest body, @AuthenticationPrincipal PlatformPrincipal actor) {

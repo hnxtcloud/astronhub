@@ -26,7 +26,7 @@ async function loginAs(page: Page, username: string, password: string) {
   expect(resp.ok(), `login as ${username} should succeed`).toBeTruthy()
 }
 
-async function createProject(page: Page, slug: string, displayName: string) {
+async function createProject(page: Page, slug: string, displayName: string, visibility: 'PUBLIC' | 'PRIVATE' = 'PRIVATE') {
   const createBox = page.locator('details', { has: page.getByText('Create project') }).first()
   await createBox.locator('summary').first().click()
   const nsSelect = createBox.getByRole('combobox', { name: 'Namespace', exact: true })
@@ -39,7 +39,7 @@ async function createProject(page: Page, slug: string, displayName: string) {
   await nsSelect.selectOption({ label: personal })
   await createBox.getByLabel('Slug').fill(slug)
   await createBox.getByLabel('Display name').fill(displayName)
-  await createBox.getByLabel('Visibility').selectOption('PRIVATE')
+  await createBox.getByLabel('Visibility').selectOption(visibility)
   await createBox.getByLabel('Description').fill(`${displayName} (${RUN_ID})`)
   await createBox.getByRole('button', { name: 'Create project' }).click()
   const item = page.locator('li', { hasText: slug }).first()
@@ -73,14 +73,14 @@ async function importAndSubmit(page: Page, version: string, zipPath: string) {
 }
 
 test.describe('Plugin HOSTED lifecycle (Real API)', () => {
-  test('author import -> review approve -> HOSTED publication -> catalog and download', async ({ page, browser }) => {
+  test('public plugin defaults to HOSTED publication and downloads the original ZIP', async ({ page, browser }) => {
     test.setTimeout(300_000)
     await setEnglishLocale(page)
     await registerSession(page, test.info())
 
     await page.goto('/dashboard/plugins')
     await expect(page.getByRole('heading', { name: 'Plugin management' })).toBeVisible()
-    const { nsSlug } = await createProject(page, SLUG, `${RUN_ID} plugin under test`)
+    const { nsSlug } = await createProject(page, SLUG, `${RUN_ID} plugin under test`, 'PUBLIC')
     await importAndSubmit(page, VERSION1, ZIP_V1)
 
     // reviewer (PLUGIN_ADMIN) approves from an independent session
@@ -95,6 +95,12 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     const reviewArticle = reviewerPage.locator('article', { hasText: VERSION1 }).first()
     await expect(reviewArticle.getByText('Submitted')).toBeVisible({ timeout: 30_000 })
     await reviewArticle.locator('summary').first().click()
+    const channels = reviewArticle.getByRole('group', { name: 'Publication channels' })
+    await expect(channels.getByLabel('xthub hosting (required)')).toBeChecked()
+    await expect(channels.getByLabel('xthub hosting (required)')).toBeDisabled()
+    await expect(channels.getByLabel(/Git marketplace/)).toBeVisible()
+    await expect(channels.getByLabel(/Git marketplace/)).not.toBeChecked()
+    await expect(channels.getByLabel(/npm registry/)).toHaveCount(0)
     await reviewArticle.getByLabel('Review notes').fill(`approved by ${PLUGIN_ADMIN_USER} for ${RUN_ID}`)
     await reviewArticle.getByRole('button', { name: 'Approve and queue publication' }).click()
 
@@ -104,6 +110,7 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
       .toMatch(/Publication complete|Publication failed/)
     const publicationText = await reviewArticle.locator('[role="status"]').first().textContent()
     expect(publicationText, 'HOSTED channel should succeed').toContain('Publication complete')
+    expect(publicationText).toContain('HOSTED / HOSTED')
 
     // author side: publication state, original ZIP download, catalog detail
     // (reload clears the selected project, so re-open it from the project list)
@@ -120,7 +127,7 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     const body = await download.body()
     const fs = await import('node:fs')
     const original = fs.readFileSync(ZIP_V1)
-    expect(body.length, 'downloaded bytes should match the imported archive').toBe(original.length)
+    expect(body.equals(original), 'downloaded bytes should match the imported archive').toBe(true)
 
     await page.goto(`/plugins/${encodeURIComponent(nsSlug)}/${SLUG}`)
     await expect(page.getByText(`${RUN_ID} plugin under test`).first()).toBeVisible({ timeout: 30_000 })

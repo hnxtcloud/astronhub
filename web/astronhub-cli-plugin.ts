@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -17,7 +18,9 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
   const filename = `${name}-${version}.tgz`
   const archivePath = `${archiveDirectory}/${filename}`
   const metadataPath = `${archiveDirectory}/${name}/latest.json`
-  const metadata = JSON.stringify({ version })
+  const metadata = (archive: Buffer) => JSON.stringify({
+    version, byteSize: archive.length, sha256: createHash('sha256').update(archive).digest('hex'),
+  })
 
   async function pack(): Promise<Buffer> {
     const directory = await mkdtemp(join(tmpdir(), `${name}-`))
@@ -38,8 +41,9 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
       define: { __ASTRONHUB_CLI_ARCHIVE_PATH__: JSON.stringify(`/${archivePath}`) },
     }),
     async generateBundle() {
-      this.emitFile({ type: 'asset', fileName: archivePath, source: await pack() })
-      this.emitFile({ type: 'asset', fileName: metadataPath, source: metadata })
+      const archive = await pack()
+      this.emitFile({ type: 'asset', fileName: archivePath, source: archive })
+      this.emitFile({ type: 'asset', fileName: metadataPath, source: metadata(archive) })
     },
     configureServer(server) {
       // Register after Vite's Host check and before the SPA's HTML fallback.
@@ -55,17 +59,18 @@ export function astronhubCliPlugin(cliRoot: string, basePath: string): Plugin {
             response.writeHead(405, { Allow: 'GET, HEAD' }).end()
             return
           }
-          if (pathname === `${basePath}${metadataPath}`) {
-            response.writeHead(200, {
-              'Content-Type': 'application/json',
-              'Content-Length': Buffer.byteLength(metadata),
-              'Cache-Control': 'no-store',
-            })
-            response.end(request.method === 'HEAD' ? undefined : metadata)
-            return
-          }
           try {
             const archive = await (devArchive ??= pack())
+            if (pathname === `${basePath}${metadataPath}`) {
+              const body = metadata(archive)
+              response.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(body),
+                'Cache-Control': 'no-store',
+              })
+              response.end(request.method === 'HEAD' ? undefined : body)
+              return
+            }
             response.writeHead(200, {
               'Content-Type': 'application/gzip',
               'Content-Disposition': `attachment; filename="${filename}"`,

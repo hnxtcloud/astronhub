@@ -38,6 +38,8 @@ import { accessCommand, accessOptions, type AccessOptions } from './astronhub/ac
 import { feedbackCommand } from './astronhub/feedback'
 import { organizationCommand, type OrganizationOptions } from './astronhub/organization'
 import { checkCliVersion } from './astronhub/version-check'
+import { selfUpdate, type SelfUpdateOptions } from './astronhub/self-update'
+import { hostsCommand } from './astronhub/hosts'
 import { version as packageVersion } from '../astronhub/package.json'
 
 declare const ASTRONHUB_VERSION: string
@@ -61,6 +63,26 @@ async function run(action: () => Promise<unknown>, jsonOutput = false) {
     process.exitCode = normalized.exitCode
   }
 }
+
+cli.command('self-update', 'Verify and update the global npm installation of xthub-cli')
+  .option('--check', 'Check for a newer version without installing')
+  .option('--dry-run', 'Alias for --check')
+  .option('--registry <url>', 'Use this xthub site for this update')
+  .option('--json', 'Output JSON')
+  .action((options: SelfUpdateOptions) => run(() => {
+    if (cli.args.length) throw new CliError('Use xthub self-update or xthub self-update --check', EXIT.usage)
+    return selfUpdate(version, options)
+  }, options.json))
+
+cli.command('hosts <action> [profile]', 'List, apply or remove local hosts mappings')
+  .option('--hosts-file <path>', 'Use this existing hosts file instead of the system file')
+  .option('--dry-run', 'Preview changes to the hosts file')
+  .option('-y, --yes', 'Confirm changes to the hosts file')
+  .option('--json', 'Output JSON')
+  .action((action: string, profile: string | undefined, options: Parameters<typeof hostsCommand>[2]) => run(() => {
+    if (cli.args.length > 2) throw new CliError('Specify at most one hosts profile', EXIT.usage)
+    return hostsCommand(action, profile, options)
+  }, options.json))
 
 cli.command('search [...query]', 'Search the xthub catalog')
   .option('--type <kind>', 'skill, plugin, mcp, software or all')
@@ -579,10 +601,11 @@ else {
     const usesInstalledProgram = (command === 'tool' || command === 'runtime') &&
       !['search', 'install'].includes(firstArgument)
     const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
+      || command === 'hosts'
       || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
       || (command === 'mcp' && firstArgument === 'serve')
       || usesInstalledProgram
-    checkForUpdates &&= !localOnly
+    checkForUpdates &&= !localOnly && command !== 'self-update'
     const installsNodeDependencies = command === 'node' || command === 'npm' ||
       (command === 'install' && !/^(software|tool|skill|plugin|mcp):/.test(firstArgument))
     const usesSiteOverride = !installsNodeDependencies && (command !== 'config' || configAction === 'fetch')

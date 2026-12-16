@@ -6,10 +6,12 @@ import type { SoftwarePackage } from '@/api/types'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { withBasePath } from '@/shared/lib/base-path'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
+import { UpdateArtifacts } from './update-artifacts'
+import { updateKey, type UpdateCatalog } from './use-software-update-catalog'
 
-const updateKey = ['software', 'updates'] as const
-const targets = ['WINDOWS', 'LINUX', 'MACOS']
-const arches = ['X86_64', 'ARM64', 'X86', 'UNIVERSAL']
+const targets = ['WINDOWS', 'MACOS']
+const arches = ['X86_64', 'ARM64', 'X86', 'NOARCH']
 
 export function SoftwareUpdateSourceManager({ appId, appSlug }: { appId: number; appSlug: string }) {
   const { t } = useTranslation()
@@ -64,73 +66,154 @@ export function SoftwareUpdateSourceManager({ appId, appSlug }: { appId: number;
   </section>
 }
 
-/** Original artifacts are frozen only after explicit validation and publication. */
-export function SoftwareUpdateManager({ release }: { release: { id: number; packages: SoftwarePackage[] } }) {
+/** Only prefill versions that can also form a valid v-prefixed update tag. */
+function machineVersion(value: string) {
+  const version = value.trim().replace(/^[vV]/, '')
+  if (version.length > 254) return ''
+  const number = '(?:0|[1-9][0-9]*)'
+  const pre = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+  const semver = new RegExp(`^${number}[.]${number}[.]${number}(?:-${pre}(?:[.]${pre})*)?(?:[+][0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*)?$`)
+  return semver.test(version) ? version : ''
+}
+
+function suggestedTarget(packages: SoftwarePackage[]) {
+  const targets = packages.flatMap(pkg => {
+    if (pkg.status !== 'PUBLISHED' || !pkg.confirmedBy) return []
+    const os = pkg.targetOs.toUpperCase()
+    const arch = pkg.targetArch.toUpperCase()
+    const format = pkg.format.toUpperCase()
+    if (!arches.includes(arch)) return []
+    if (os === 'WINDOWS' && arch === 'X86_64' && format === 'ZIP') return [{ os, arch, protocol: 'BAIZE' }]
+    if ((os === 'WINDOWS' && format === 'EXE') || (os === 'MACOS' && ['ZIP', 'DMG'].includes(format))) {
+      return [{ os, arch, protocol: 'ELECTRON' }]
+    }
+    return []
+  })
+  const first = targets[0]
+  return first && targets.every(item => item.os === first.os && item.arch === first.arch && item.protocol === first.protocol)
+    ? first : { os: 'WINDOWS', arch: 'X86_64', protocol: 'ELECTRON' }
+}
+
+export function SoftwareUpdateManager({ entry, catalog, onUploadInstaller }: {
+  entry: UpdateCatalog[number]
+  catalog: UpdateCatalog
+  onUploadInstaller?: (file: File, snapshot: UpdateRelease) => void
+}) {
   const { t } = useTranslation()
-  const cache = useQueryClient()
-  const [version, setVersion] = useState('')
-  const [os, setOs] = useState('WINDOWS')
-  const [arch, setArch] = useState('X86_64')
-  const [channel, setChannel] = useState('stable')
-  const [variant, setVariant] = useState('default')
-  const [protocol, setProtocol] = useState('ELECTRON')
-  const [piVersion, setPiVersion] = useState('')
-  const drafts = useQuery({ queryKey: [...updateKey, release.id], queryFn: () => softwareUpdates.list(release.id) })
-  const create = useMutation({ mutationFn: () => softwareUpdates.create({ catalogReleaseId: release.id, machineVersion: version, tag: `v${version}`, targetOs: os, targetArch: arch, channel, variant, protocol, piVersion: piVersion || undefined }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: updateKey }) })
-  const select = (label: string, value: string, values: string[], change: (value: string) => void) => <label className="space-y-1 text-sm">{t(`softwareUpdates.${label}`)}<select className="block w-full rounded border bg-background p-2" value={value} onChange={event => change(event.target.value)}>{values.map(item => <option key={item}>{item}</option>)}</select></label>
+  const { release, snapshots, pendingMetadata, error } = entry
+  if (pendingMetadata && !snapshots.length && !error) return null
   return <section className="space-y-3 border-t pt-3">
     <h3 className="font-medium">{t('softwareUpdates.title')}</h3>
-    <p className="text-sm text-muted-foreground">{t('softwareUpdates.immutableHint')}</p>
-    <p className="text-sm text-muted-foreground">{t('softwareUpdates.nativeFormats')}</p>
-    <div className="grid gap-3 sm:grid-cols-3">
-      <label className="text-sm">{t('softwareUpdates.machineVersion')}<Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.2.3" /></label>
-      {select('os', os, targets, setOs)}{select('arch', arch, arches, setArch)}
-      {select('channel', channel, ['stable', 'preview'], setChannel)}
-      <label className="text-sm">{t('softwareUpdates.variant')}<Input value={variant} onChange={event => setVariant(event.target.value)} /></label>
-      {select('protocol', protocol, ['ELECTRON', 'BAIZE'], setProtocol)}
-      {protocol === 'BAIZE' && <label className="text-sm">{t('softwareUpdates.piVersion')}<Input value={piVersion} onChange={event => setPiVersion(event.target.value)} /></label>}
-    </div>
-    <Button size="sm" disabled={create.isPending || !version} onClick={() => create.mutate()}>{t('softwareUpdates.create')}</Button>
-    {(create.error || drafts.error) && <p role="alert" className="text-sm text-destructive">{(create.error || drafts.error)?.message}</p>}
-    {drafts.data?.map(snapshot => <Snapshot key={snapshot.id} snapshot={snapshot} packages={release.packages} />)}
+    {pendingMetadata
+      ? <p className="text-sm text-muted-foreground">{t('softwareUpdates.pendingDraft')}</p>
+      : <CreateUpdateDraft entry={entry} catalog={catalog} />}
+    {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
+    {snapshots.map(snapshot => <Snapshot key={snapshot.id} snapshot={snapshot} packages={release.packages}
+      pendingMetadata={pendingMetadata} onUploadInstaller={onUploadInstaller && (file => onUploadInstaller(file, snapshot))} />)}
   </section>
 }
 
-function Snapshot({ snapshot, packages }: { snapshot: UpdateRelease; packages: SoftwarePackage[] }) {
+function CreateUpdateDraft({ entry, catalog }: { entry: UpdateCatalog[number]; catalog: UpdateCatalog }) {
   const { t } = useTranslation()
   const cache = useQueryClient()
-  const [packageId, setPackageId] = useState('')
-  const [nsisConfirmed, setNsisConfirmed] = useState(false)
-  const requiresNsis = snapshot.protocol === 'ELECTRON' && snapshot.targetOs === 'WINDOWS'
-  const [path, setPath] = useState('')
-  const [role, setRole] = useState('METADATA')
-  const [files, setFiles] = useState<File[]>([])
+  const { release } = entry
+  const [version, setVersion] = useState(() => machineVersion(release.displayVersion))
+  const [target, setTarget] = useState<ReturnType<typeof suggestedTarget>>()
+  const { os, arch, protocol } = target ?? suggestedTarget(release.packages)
+  const [channel, setChannel] = useState(() => version.split('+')[0].includes('-') ? 'preview' : 'stable')
+  const [variant, setVariant] = useState('default')
+  const [piVersion, setPiVersion] = useState('')
+  const identity = { machineVersion: version, targetOs: os, targetArch: arch, channel, variant }
+  const conflict = catalog.flatMap(owner => owner.snapshots.map(snapshot => ({ owner, snapshot })))
+    .find(({ snapshot }) => snapshot.machineVersion === version && snapshot.targetOs === os &&
+      snapshot.targetArch === arch && snapshot.channel === channel && snapshot.variant === variant)
+  const create = useMutation({
+    mutationFn: () => softwareUpdates.create({
+      catalogReleaseId: release.id, ...identity, tag: `v${version}`, protocol,
+      piVersion: protocol === 'BAIZE' ? piVersion : undefined,
+    }),
+    onSettled: () => cache.invalidateQueries({ queryKey: updateKey }),
+  })
+  const select = (label: string, value: string, values: string[], change: (value: string) => void) => (
+    <label className="space-y-1 text-sm">{t(`softwareUpdates.${label}`)}
+      <select className="block w-full rounded border bg-background p-2" value={value} onChange={event => change(event.target.value)}>
+        {values.map(item => <option key={item}>{item}</option>)}
+      </select>
+    </label>
+  )
+  return <>
+    <p className="text-sm text-muted-foreground">{t('softwareUpdates.immutableHint')}</p>
+    <p className="text-sm text-muted-foreground">{t('softwareUpdates.nativeFormats')}</p>
+    <fieldset disabled={create.isPending} onChange={() => create.reset()} className="grid min-w-0 gap-3 sm:grid-cols-3">
+      <label className="text-sm">{t('softwareUpdates.machineVersion')}<Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.2.3" /></label>
+      {select('os', os, protocol === 'BAIZE' ? ['WINDOWS'] : targets, os => setTarget({ os, arch, protocol }))}
+      {select('arch', arch, protocol === 'BAIZE' ? ['X86_64'] : arches, arch => setTarget({ os, arch, protocol }))}
+      {select('channel', channel, ['stable', 'preview'], setChannel)}
+      <label className="text-sm">{t('softwareUpdates.variant')}<Input value={variant} onChange={event => setVariant(event.target.value)} /></label>
+      {select('protocol', protocol, ['ELECTRON', 'BAIZE'], protocol => setTarget(protocol === 'BAIZE'
+        ? { os: 'WINDOWS', arch: 'X86_64', protocol } : { os, arch, protocol }))}
+      {protocol === 'BAIZE' && <label className="text-sm">{t('softwareUpdates.piVersion')}<Input value={piVersion} onChange={event => setPiVersion(event.target.value)} /></label>}
+    </fieldset>
+    {conflict ? (
+      <a className="block break-words text-sm text-primary underline" href={`#update-snapshot-${conflict.snapshot.id}`}>
+        {t('softwareUpdates.showConflict', {
+          version: conflict.owner.pendingMetadata ? t('softwareAdmin.pendingMetadata') : conflict.owner.release.displayVersion,
+          id: conflict.snapshot.id, status: t(`publicationLabels.states.${conflict.snapshot.status}`),
+        })}
+      </a>
+    ) : <>
+      <Button size="sm" disabled={create.isPending || !version || !variant || (protocol === 'BAIZE' && !piVersion)} onClick={() => create.mutate()}>
+        {t('softwareUpdates.create')}
+      </Button>
+      {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
+    </>}
+  </>
+}
+
+function Snapshot({ snapshot, packages, pendingMetadata, onUploadInstaller }: {
+  snapshot: UpdateRelease
+  packages: SoftwarePackage[]
+  pendingMetadata: boolean
+  onUploadInstaller?: (file: File) => void
+}) {
+  const { t } = useTranslation()
+  const cache = useQueryClient()
   const [validatedAssetIds, setValidatedAssetIds] = useState<string | null>(null)
   const assetIds = snapshot.assets.map(asset => asset.id).join(',')
-  const refresh = () => cache.invalidateQueries({ queryKey: updateKey })
-  const mutation = useMutation({ mutationFn: async (operation: () => Promise<unknown>) => operation(), onSuccess: refresh })
+  const mutation = useMutation({
+    mutationFn: (operation: () => Promise<unknown>) => operation(),
+    onSettled: () => cache.invalidateQueries({ queryKey: updateKey }),
+  })
   const draft = snapshot.status === 'DRAFT'
-  const applicable = packages.filter(pkg => pkg.status === 'PUBLISHED' && pkg.confirmedBy && pkg.targetOs.toUpperCase() === snapshot.targetOs && pkg.targetArch.toUpperCase() === snapshot.targetArch)
-  return <article className="space-y-3 rounded border p-3">
-    <div className="flex flex-wrap gap-3 text-sm"><strong>{snapshot.tag}</strong><span>{snapshot.targetOs}/{snapshot.targetArch} · {snapshot.channel} · {snapshot.variant}</span><span>{t(`publicationLabels.states.${snapshot.status}`)}</span></div>
-    <ul className="space-y-1 text-sm">{snapshot.assets.map(asset => <li key={asset.id} className="flex flex-wrap items-center gap-2"><code>{asset.relativePath}</code><span>{t(`publicationLabels.roles.${asset.role}`)} · {asset.byteSize} {t('publicationLabels.bytes')}</span>{asset.confirmedInstallerFamily === 'NSIS' && <span>{t('softwareUpdates.nsisConfirmedBy', { actor: asset.installerFamilyConfirmedBy, at: asset.installerFamilyConfirmedAt })}</span>}{draft && <Button size="sm" variant="ghost" disabled={mutation.isPending} onClick={() => mutation.mutate(() => softwareUpdates.remove(snapshot.id, asset.id))}>{t('softwareUpdates.remove')}</Button>}</li>)}</ul>
-    {draft && <>
-      <div className="flex flex-wrap gap-2">
-        <label className="text-sm">{t('softwareUpdates.path')}<Input value={path} onChange={event => setPath(event.target.value)} placeholder="dist/app.zip" /></label>
-        <label className="text-sm">{t('softwareUpdates.installer')}<select className="block rounded border bg-background p-2" value={packageId} onChange={event => { setPackageId(event.target.value); setNsisConfirmed(false) }}><option value="">{t('softwareUpdates.chooseInstaller')}</option>{applicable.map(pkg => <option key={pkg.id} value={pkg.id}>{pkg.fileName} (#{pkg.id})</option>)}</select></label>
-        <Button size="sm" disabled={mutation.isPending || !packageId || !path || (requiresNsis && !nsisConfirmed)} onClick={() => mutation.mutate(async () => { await softwareUpdates.link(snapshot.id, Number(packageId), path, requiresNsis && nsisConfirmed ? 'NSIS' : undefined); setNsisConfirmed(false); setPath('') })}>{t('softwareUpdates.link')}</Button>
-      </div>
-      {requiresNsis && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={nsisConfirmed} onChange={event => setNsisConfirmed(event.currentTarget.checked)} />{t('softwareUpdates.confirmNsis')}</label>}
-      <p className="text-xs text-muted-foreground">{t('softwareUpdates.uploadHint')}</p>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">{t('softwareUpdates.role')}<select className="block rounded border bg-background p-2" value={role} onChange={event => setRole(event.target.value)}>{['METADATA', 'BLOCKMAP', 'CHECKSUM', 'SIGNATURE', 'OTHER'].map(value => <option key={value} value={value}>{t(`publicationLabels.roles.${value}`)}</option>)}</select></label>
-        <label className="text-sm">{t('softwareUpdates.files')}<input type="file" multiple onChange={event => setFiles(Array.from(event.target.files ?? []))} className="block max-w-xs text-sm" /></label>
-        <Button size="sm" disabled={mutation.isPending || !files.length} onClick={() => mutation.mutate(async () => {
-          for (const file of files) await softwareUpdates.upload(snapshot.id, files.length === 1 && path ? path : `${path ? `${path.replace(/\/$/, '')}/` : ''}${file.name}`, role, file)
-          setFiles([])
-        })}>{t('softwareUpdates.upload')}</Button>
-      </div>
+  return <article id={`update-snapshot-${snapshot.id}`} tabIndex={-1} className="scroll-mt-20 space-y-3 rounded border p-3 target:border-primary">
+    <div className="flex flex-wrap items-center gap-3 break-all text-sm">
+      <strong>{snapshot.tag}</strong>
+      <span>#{snapshot.id} · {snapshot.targetOs}/{snapshot.targetArch} · {snapshot.channel} · {snapshot.variant} · {snapshot.protocol}</span>
+      <span>{t(`publicationLabels.states.${snapshot.status}`)}</span>
+      {draft && <Dialog>
+        <DialogTrigger asChild><Button size="sm" variant="ghost" disabled={mutation.isPending} className="ms-auto text-destructive">{t('softwareUpdates.deleteDraft')}</Button></DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('softwareUpdates.deleteDraft')}</DialogTitle>
+            <DialogDescription>{t('softwareUpdates.deleteDescription', { tag: snapshot.tag, id: snapshot.id })}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">{t('common.cancel')}</Button></DialogClose>
+            <DialogClose asChild><Button variant="destructive" disabled={mutation.isPending} onClick={() => mutation.mutate(() => softwareUpdates.deleteDraft(snapshot.id))}>{t('softwareUpdates.confirmDelete')}</Button></DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>}
+    </div>
+    <ul className="space-y-1 text-sm">{snapshot.assets.map(asset => (
+      <li key={asset.id} className="flex flex-wrap items-center gap-2">
+        <code className="break-all">{asset.relativePath}</code>
+        <span>{t(`publicationLabels.roles.${asset.role}`)} · {asset.byteSize} {t('publicationLabels.bytes')}</span>
+        {asset.confirmedInstallerFamily === 'NSIS' && <span>{t('softwareUpdates.nsisConfirmedBy', { actor: asset.installerFamilyConfirmedBy, at: asset.installerFamilyConfirmedAt })}</span>}
+        {draft && <Button size="sm" variant="ghost" disabled={mutation.isPending} onClick={() => mutation.mutate(() => softwareUpdates.remove(snapshot.id, asset.id))}>{t('softwareUpdates.remove')}</Button>}
+      </li>
+    ))}</ul>
+    {draft && !pendingMetadata && <>
+      <UpdateArtifacts snapshot={snapshot} packages={packages} pending={mutation.isPending} run={mutation.mutate} onUploadInstaller={onUploadInstaller} />
       <Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate(async () => { await softwareUpdates.action(snapshot.id, 'validate'); setValidatedAssetIds(assetIds) })}>{t('softwareUpdates.validate')}</Button>{' '}
       <Button size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate(() => softwareUpdates.action(snapshot.id, 'publish'))}>{t('softwareUpdates.publish')}</Button>
       {validatedAssetIds === assetIds && <p role="status" className="text-sm">{t('softwareUpdates.valid')}</p>}

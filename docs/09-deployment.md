@@ -272,7 +272,7 @@ docker compose --env-file .env.release -f compose.release.yml up -d --force-recr
 
 1. 检出代码
 2. 登录 GHCR
-3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`。Web 镜像使用仓库根目录作为构建上下文（`docker build -f web/Dockerfile .`），同时打包首页分发的 `xthub-cli`。
+3. 分别构建 `server/Dockerfile` 与 `web/Dockerfile`。Web 镜像使用仓库根目录作为构建上下文（`docker build -f web/Dockerfile .`），同时打包首页分发的 `xthub-cli`。从 CLI 0.4.0 起，`xthub self-update` 使用站点的 `registry/cli/xthub-cli/latest.json`。请将元数据（`version`、`byteSize` 和 `sha256`）与同一次构建的 `registry/cli/xthub-cli-{version}.tgz` 一起部署，避免缓存旧元数据。可用 `xthub self-update --check --registry https://hub.example/internal/` 检查带路径前缀的站点。
 4. 推送镜像：
    - `ghcr.io/iflytek/skillhub-server`
    - `ghcr.io/iflytek/skillhub-web`

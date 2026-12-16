@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { setEnglishLocale } from './helpers/auth-fixtures'
@@ -44,7 +45,7 @@ test.describe('Landing Navigation (Real API)', () => {
     expect(archiveUrl.href.startsWith(siteUrl.href)).toBe(true)
     const latest = await page.request.get(new URL('registry/cli/xthub-cli/latest.json', siteUrl).href)
     expect(latest.ok()).toBe(true)
-    const { version } = await latest.json()
+    const { version, byteSize, sha256 } = await latest.json()
     expect(archiveUrl.pathname.endsWith(`/xthub-cli-${version}.tgz`)).toBe(true)
 
     const downloadEvent = page.waitForEvent('download')
@@ -53,6 +54,8 @@ test.describe('Landing Navigation (Real API)', () => {
     expect(download.suggestedFilename()).toMatch(/^xthub-cli-.+\.tgz$/)
     const archive = await readFile(await download.path())
     expect([...archive.subarray(0, 2)]).toEqual([0x1f, 0x8b])
+    expect(archive.byteLength).toBe(byteSize)
+    expect(createHash('sha256').update(archive).digest('hex')).toBe(sha256)
 
     const guideButton = page.getByRole('button', { name: 'Install guide' })
     await guideButton.click()
@@ -68,6 +71,8 @@ test.describe('Landing Navigation (Real API)', () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
       `xthub config set skillRegistry "${siteUrl.href}"`,
     )
+    await dialog.getByRole('button', { name: 'Copy self-update command' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('xthub self-update')
 
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 

@@ -6,6 +6,7 @@ import com.iflytek.skillhub.domain.namespace.NamespaceStatus;
 import com.iflytek.skillhub.domain.plugin.PluginCompatibilityEvidence;
 import com.iflytek.skillhub.domain.plugin.PluginDistribution;
 import com.iflytek.skillhub.domain.plugin.PluginDistributionRepository;
+import com.iflytek.skillhub.domain.plugin.PluginNativeChannel;
 import com.iflytek.skillhub.domain.plugin.PluginProject;
 import com.iflytek.skillhub.domain.plugin.PluginProjectRepository;
 import com.iflytek.skillhub.domain.plugin.PluginProjectStatus;
@@ -306,6 +307,7 @@ public class PluginReleaseWorkflow {
             String notes,
             String testResult,
             String environment,
+            Set<PluginNativeChannel> nativeChannels,
             PluginActor actor,
             boolean direct) {
         if (!actor.reviewer() || (direct && !actor.superAdmin())) {
@@ -316,9 +318,12 @@ public class PluginReleaseWorkflow {
                 projects.findByIdForUpdate(release.getProjectId())
                         .orElseThrow(() -> new DomainNotFoundException("error.plugin.notFound"));
         requireActive(project);
-        requireValidated(release);
+        List<PluginDistribution> archives = requireValidated(release);
         if (tasks.findByReleaseId(releaseId).isPresent()) {
             throw new DomainBadRequestException("error.plugin.alreadyApproved");
+        }
+        if (!PluginNativeChannel.available(project.getVisibility(), archives).containsAll(nativeChannels)) {
+            throw new DomainBadRequestException("error.plugin.nativeChannels");
         }
         if (direct) {
             release.submit();
@@ -334,15 +339,9 @@ public class PluginReleaseWorkflow {
                 notes,
                 testResult,
                 environment);
-        List<PluginDistribution> archives =
-                distributions.findByReleaseIdOrderByRuntimeKey(releaseId);
         Set<String> channels = new TreeSet<>();
         channels.add("HOSTED");
-        if (project.getVisibility() == PluginVisibility.PUBLIC) {
-            for (PluginDistribution archive : archives) {
-                channels.add("pi".equals(archive.getRuntimeKey()) ? "NPM" : "GIT");
-            }
-        }
+        nativeChannels.forEach(channel -> channels.add(channel.name()));
         String snapshot =
                 archives.stream()
                         .map(a -> a.getRuntimeKey() + ":" + a.getIntegrityDigest())
@@ -414,7 +413,7 @@ public class PluginReleaseWorkflow {
                 .orElseThrow(() -> new DomainNotFoundException("error.plugin.releaseNotFound"));
     }
 
-    private void requireValidated(PluginRelease release) {
+    private List<PluginDistribution> requireValidated(PluginRelease release) {
         List<PluginDistribution> archives =
                 distributions.findByReleaseIdOrderByRuntimeKey(release.getId());
         if (archives.isEmpty()
@@ -429,5 +428,6 @@ public class PluginReleaseWorkflow {
                                                 || !"HOSTED_ARCHIVE".equals(d.getSourceType()))) {
             throw new DomainBadRequestException("error.plugin.validationRequired");
         }
+        return archives;
     }
 }

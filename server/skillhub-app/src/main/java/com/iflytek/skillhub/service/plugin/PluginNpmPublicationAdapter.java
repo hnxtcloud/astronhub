@@ -3,6 +3,7 @@ package com.iflytek.skillhub.service.plugin;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.config.PluginPublicationProperties;
 import com.iflytek.skillhub.domain.plugin.PluginDistribution;
+import com.iflytek.skillhub.domain.plugin.PluginNativeChannel;
 import com.iflytek.skillhub.domain.plugin.PluginNpmRegistry;
 import com.iflytek.skillhub.domain.plugin.PluginNpmRegistryRepository;
 import com.iflytek.skillhub.domain.plugin.PluginNpmSelectionRepository;
@@ -77,10 +78,7 @@ public class PluginNpmPublicationAdapter implements PluginPublicationChannelAdap
                         .orElseThrow();
         if (registry == null || !properties.available(registry.getCredentialRef())) return null;
         try {
-            if (!mapper.readTree(pi.getInventoryJson())
-                    .path("packaging")
-                    .asText()
-                    .equals("ORIGINAL_NPM_TGZ")) return null;
+            if (!PluginNativeChannel.hasOriginalNpmPackage(pi)) return null;
             return mapper.writeValueAsString(
                     new Snapshot(
                             pi.getId(),

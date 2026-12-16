@@ -2,7 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useSoftwareUpdateCatalog } from './use-software-update-catalog'
+import type { SoftwarePackage } from '@/api/types'
 import { SoftwareUpdateManager, SoftwareUpdateSourceManager } from './software-update-manager'
+
+function Manager({ release }: { release: { id: number; packages: SoftwarePackage[]; displayVersion?: string } }) {
+  const catalog = useSoftwareUpdateCatalog([{ displayVersion: 'Release', ...release }])
+  return <SoftwareUpdateManager entry={catalog[0]} catalog={catalog} />
+}
 
 vi.mock('react-i18next', async () => ({ ...await vi.importActual<typeof import('react-i18next')>('react-i18next'), useTranslation: () => ({ t: (key: string) => key }) }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -16,7 +23,7 @@ it('requires a fresh human NSIS confirmation before linking a Windows Electron i
     return new Response(JSON.stringify({ code: 0, data: init?.method === 'POST' ? {} : [draft] }))
   }))
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <SoftwareUpdateManager release={{ id: 7, packages: [{ id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'EXE', originalFullVersion: '1.2.3', fileName: 'setup.exe', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin', targetDistro: null, applicabilityNote: null, confirmedAt: '2026-10-15T00:00:00Z', publishedAt: '2026-10-15T00:00:00Z' }] }} />
+    <Manager release={{ id: 7, packages: [{ id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'EXE', originalFullVersion: '1.2.3', fileName: 'setup.exe', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin', targetDistro: null, applicabilityNote: null, confirmedAt: '2026-10-15T00:00:00Z', publishedAt: '2026-10-15T00:00:00Z' }] }} />
   </QueryClientProvider>)
   await screen.findByText('v1.2.3')
   fireEvent.change(screen.getByLabelText('softwareUpdates.installer'), { target: { value: '9' } })
@@ -77,7 +84,7 @@ it('creates a snapshot from an empty release and presents server validation fail
   }))
   document.cookie = 'XSRF-TOKEN=test'
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <SoftwareUpdateManager release={{ id: 7, packages: [] }} />
+    <Manager release={{ id: 7, packages: [] }} />
   </QueryClientProvider>)
   fireEvent.change(screen.getByLabelText('softwareUpdates.machineVersion'), { target: { value: '1.2.3' } })
   fireEvent.click(screen.getByRole('button', { name: 'softwareUpdates.create' }))
@@ -110,8 +117,41 @@ it('keeps anonymous reads off until the application administrator explicitly ena
 
 it('offers withdrawal and hides existing-file mutations for a published snapshot', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: [{ id: 5, tag: 'v1.2.3', status: 'PUBLISHED', assets: [], targetOs: 'WINDOWS', targetArch: 'X86_64', channel: 'stable', variant: 'default' }] }))))
-  render(<QueryClientProvider client={new QueryClient()}><SoftwareUpdateManager release={{ id: 7, packages: [] }} /></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient()}><Manager release={{ id: 7, packages: [] }} /></QueryClientProvider>)
   await screen.findByRole('button', { name: 'softwareUpdates.withdraw' })
   expect(screen.queryByRole('button', { name: 'softwareUpdates.upload' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'softwareUpdates.link' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'softwareUpdates.deleteDraft' })).toBeNull()
+})
+
+it('prefills a SemVer and the only compatible target while leaving Pi version for explicit input', () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: [] }))))
+  const pkg: SoftwarePackage = {
+    id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'ZIP',
+    originalFullVersion: '1.4.3', fileName: 'app.zip', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin',
+    targetDistro: null, applicabilityNote: null, confirmedAt: null, publishedAt: null,
+  }
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Manager release={{ id: 7, displayVersion: 'v1.4.3-rc.1', packages: [pkg] }} />
+  </QueryClientProvider>)
+  const value = (key: string) => (screen.getByLabelText(`softwareUpdates.${key}`) as HTMLInputElement).value
+  expect(value('machineVersion')).toBe('1.4.3-rc.1')
+  expect(value('channel')).toBe('preview')
+  expect(value('protocol')).toBe('BAIZE')
+  expect(value('piVersion')).toBe('')
+  expect((screen.getByRole('button', { name: 'softwareUpdates.create' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('leaves a business label blank and derives the Mac platform from the package', () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: [] }))))
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Manager release={{ id: 7, displayVersion: 'Autumn 2026', packages: [{
+      id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'MACOS', targetArch: 'ARM64', format: 'ZIP',
+      originalFullVersion: '1.4.3', fileName: 'app.zip', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin',
+      targetDistro: null, applicabilityNote: null, confirmedAt: null, publishedAt: null,
+    }] }} />
+  </QueryClientProvider>)
+  expect((screen.getByLabelText('softwareUpdates.machineVersion') as HTMLInputElement).value).toBe('')
+  expect((screen.getByLabelText('softwareUpdates.os') as HTMLSelectElement).value).toBe('MACOS')
+  expect((screen.getByLabelText('softwareUpdates.arch') as HTMLSelectElement).value).toBe('ARM64')
 })

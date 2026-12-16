@@ -7,6 +7,7 @@ public interface SoftwareAssetUploadRepository {
     SoftwareAssetUpload save(SoftwareAssetUpload upload);
     Optional<SoftwareAssetUpload> findById(Long id);
     Optional<SoftwareAssetUpload> findLockedById(Long id);
+    List<SoftwareAssetUpload> findLockedByReleaseIdOrderByIdAsc(Long releaseId);
     Optional<SoftwareAssetUpload> findByObjectKey(String objectKey);
     long countByOwnerUserIdAndState(String ownerUserId, String state);
     List<SoftwareAssetUpload> findByReleaseIdAndState(Long releaseId, String state);

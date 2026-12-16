@@ -1,0 +1,15 @@
+22.56.110.66 cloud.xt.com
+22.56.110.66 fe.xt.com
+22.56.110.66 xt.design
+22.56.110.66 xt.design.pro
+22.56.110.66 map.xt.com
+22.56.110.66 charts.xt.com
+22.56.110.66 wiki.xt.com
+22.56.110.66 mobile.xt.com
+22.56.110.82 chat.xt.com
+22.56.110.66 visual.xt.com
+22.56.110.61 npm.xt.com
+22.56.110.25 gitlab.xt.com
+22.56.110.66 auth.xt.com
+22.56.110.66 xthub.xt.com
+22.56.110.66 ai.xt.com

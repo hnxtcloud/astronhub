@@ -4,15 +4,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.domain.namespace.*;
+import com.iflytek.skillhub.domain.plugin.PluginDistribution;
 import com.iflytek.skillhub.domain.user.UserAccount;
 import com.iflytek.skillhub.storage.ObjectStorageService;
 import jakarta.persistence.EntityManager;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.zip.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -128,10 +132,90 @@ class PluginManagementIntegrationTest {
     }
 
     @Test
-    void publicReleaseWaitsForGitAndApprovalCannotBeOverwritten() throws Exception {
+    void publicMultiRuntimeReleaseDefaultsToHostedAndAllowsAuthenticatedDownloads() throws Exception {
+        long id = multiRuntimeDraft("ORIGINAL_NPM_TGZ");
+        JsonNode submitted = call("/releases/" + id + "/submit", "{}", "plugin-owner", "USER");
+        assertThat(submitted.path("availableNativeChannels").toString()).isEqualTo("[\"GIT\",\"NPM\"]");
+        JsonNode approved = call("/releases/" + id + "/approve", "{\"notes\":\"Reviewed\"}", "plugin-reviewer", "PLUGIN_ADMIN");
+        assertThat(approved.at("/publication/requiredChannels").asText()).isEqualTo("HOSTED");
+        JsonNode published = call("/releases/" + id + "/publish-hosted", "{}", "plugin-reviewer", "PLUGIN_ADMIN");
+        assertThat(published.path("status").asText()).isEqualTo("PUBLISHED");
+        assertThat(published.at("/publication/status").asText()).isEqualTo("SUCCEEDED");
+        String versions = "/api/v1/plugins/plugin-http/sample/versions";
+        mvc.perform(get(versions)).andExpect(status().isOk()).andExpect(jsonPath("$.data.latestReleaseId").value(id));
+        String path = versions + "/1.0.0";
+        mvc.perform(get(path + "/download")).andExpect(status().isForbidden());
+        for (String runtime : List.of("claude-code", "codex", "pi")) {
+            mvc.perform(get(path + "/download").param("runtime", runtime)
+                            .with(authentication(auth("plugin-outsider", "USER"))))
+                    .andExpect(status().isOk()).andExpect(content().bytes(objects.get(runtime)));
+            mvc.perform(get(path + "/install").param("runtime", runtime)
+                            .with(authentication(auth("plugin-outsider", "USER"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.preparation").value(
+                            runtime.equals("claude-code") ? "CLAUDE_LOCAL" : runtime.toUpperCase(Locale.ROOT) + "_LOCAL"));
+        }
+    }
+
+    @Test
+    void directApprovalFreezesOnlySelectedNativeChannels() throws Exception {
+        long id = multiRuntimeDraft("ORIGINAL_NPM_TGZ");
+        JsonNode approved = call("/releases/" + id + "/direct-publish",
+                "{\"notes\":\"Reviewed\",\"nativeChannels\":[\"NPM\"]}", "plugin-owner", "SUPER_ADMIN");
+        assertThat(approved.at("/publication/requiredChannels").asText()).isEqualTo("HOSTED,NPM");
+        JsonNode result = call("/releases/" + id + "/publish-hosted", "{}", "plugin-reviewer", "PLUGIN_ADMIN");
+        assertThat(result.path("status").asText()).isEqualTo("PENDING_REVIEW");
+    }
+
+    @Test
+    void derivedPiCannotBeSentToNpmAndInvalidApprovalLeavesDraftIntact() throws Exception {
+        long id = multiRuntimeDraft("DERIVED_FROM_ARCHIVE");
+        mvc.perform(post(base() + "/releases/" + id + "/direct-publish")
+                        .with(authentication(auth("plugin-owner", "SUPER_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("{\"notes\":\"Reviewed\",\"nativeChannels\":[\"NPM\"]}"))
+                .andExpect(status().isBadRequest());
+        JsonNode result = call("/releases/" + id + "/direct-publish",
+                "{\"notes\":\"Reviewed\",\"nativeChannels\":[]}", "plugin-owner", "SUPER_ADMIN");
+        assertThat(result.at("/publication/requiredChannels").asText()).isEqualTo("HOSTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PRIVATE", "NAMESPACE_ONLY"})
+    void restrictedReleaseCannotRequestNativePublication(String visibility) throws Exception {
+        long id = importAndSubmit(createProject(visibility));
+        mvc.perform(post(base() + "/releases/" + id + "/approve")
+                        .with(authentication(auth("plugin-reviewer", "PLUGIN_ADMIN"))).with(csrf())
+                        .contentType("application/json").content("{\"notes\":\"Reviewed\",\"nativeChannels\":[\"GIT\"]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void unknownOrIncompatibleChannelsCannotCreateAnApproval() throws Exception {
+        long id = importAndSubmit(createProject("PUBLIC"));
+        for (String channel : List.of("\"NPM\"", "\"UNKNOWN\"", "null", "0")) {
+            mvc.perform(post(base() + "/releases/" + id + "/approve")
+                            .with(authentication(auth("plugin-reviewer", "PLUGIN_ADMIN"))).with(csrf())
+                            .contentType("application/json").content("{\"notes\":\"Reviewed\",\"nativeChannels\":[" + channel + "]}"))
+                    .andExpect(status().isBadRequest());
+        }
+        JsonNode approved = call("/releases/" + id + "/approve", "{\"notes\":\"Reviewed\"}", "plugin-reviewer", "PLUGIN_ADMIN");
+        assertThat(approved.path("reviews").size()).isEqualTo(1);
+    }
+
+    @Test
+    void allSelectedChannelsAreRequiredForMultiRuntimeRelease() throws Exception {
+        long id = multiRuntimeDraft("ORIGINAL_NPM_TGZ");
+        call("/releases/" + id + "/submit", "{}", "plugin-owner", "USER");
+        JsonNode approved = call("/releases/" + id + "/approve",
+                "{\"notes\":\"Reviewed\",\"nativeChannels\":[\"NPM\",\"GIT\"]}", "plugin-reviewer", "PLUGIN_ADMIN");
+        assertThat(approved.at("/publication/requiredChannels").asText()).isEqualTo("GIT,HOSTED,NPM");
+    }
+
+    @Test
+    void publicReleaseWaitsForSelectedGitAndApprovalCannotBeOverwritten() throws Exception {
         long project = createProject("PUBLIC");
         long release = importAndSubmit(project);
-        call("/releases/" + release + "/approve", "{\"notes\":\"Approved\"}", "plugin-reviewer", "PLUGIN_ADMIN");
+        call("/releases/" + release + "/approve", "{\"notes\":\"Approved\",\"nativeChannels\":[\"GIT\"]}", "plugin-reviewer", "PLUGIN_ADMIN");
         JsonNode result = call("/releases/" + release + "/publish-hosted", "{}", "plugin-reviewer", "PLUGIN_ADMIN");
         assertThat(result.path("status").asText()).isEqualTo("PENDING_REVIEW");
         assertThat(result.path("publication").path("requiredChannels").asText()).isEqualTo("GIT,HOSTED");
@@ -161,6 +245,20 @@ class PluginManagementIntegrationTest {
         return call("/projects", mapper.writeValueAsString(Map.of("namespaceId", namespaceId, "slug", "sample",
                 "displayName", "Sample", "visibility", visibility)), "plugin-owner", "USER").path("id").asLong();
     }
+    private long multiRuntimeDraft(String packaging) throws Exception {
+        long project = createProject("PUBLIC");
+        long id = call("/projects/" + project + "/releases", "{\"version\":\"1.0.0\"}", "plugin-owner", "USER").path("id").asLong();
+        for (String runtime : List.of("claude-code", "codex", "pi")) {
+            byte[] bytes = runtime.getBytes(StandardCharsets.UTF_8);
+            objects.put(runtime, bytes);
+            entities.persist(PluginDistribution.hostedArchive(id, runtime, runtime,
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),
+                    "sample", "1.0.0", runtime.equals("pi") ? "{\"packaging\":\"" + packaging + "\"}" : "{}", "{}"));
+        }
+        entities.flush();
+        return id;
+    }
+
     private long importAndSubmit(long project) throws Exception {
         long id = call("/projects/" + project + "/releases", "{\"version\":\"1.0.0\"}", "plugin-owner", "USER").path("id").asLong();
         mvc.perform(post(base() + "/releases/" + id + "/archive").with(authentication(auth("plugin-owner", "USER")))

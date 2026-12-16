@@ -42,7 +42,7 @@ export async function savePackage(response: Response, file: string, expected: { 
 
 // Only regular files and directories in a fresh staging directory. Apply the
 // same portable path rules to both formats, including Windows device names.
-function archiveValidator() {
+function archiveValidator(maxBytes: number) {
   let total = 0
   const seen = new Set<string>()
   return (path: string, size: number) => {
@@ -52,7 +52,7 @@ function archiveValidator() {
     if (parts.some(p => !p || p === '.' || p === '..' || /[\\:]|[. ]$/.test(p) || /\p{Cc}/u.test(p) ||
         /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(p)) ||
         seen.has(name.toLowerCase()) || !Number.isSafeInteger(size) || size < 0 ||
-        total > 16 * 1024 ** 3 || seen.size >= 200_000) {
+        total > maxBytes || seen.size >= 200_000) {
       throw new CliError('Unsafe, duplicate or oversized software archive entry', EXIT.validation)
     }
     seen.add(name.toLowerCase())
@@ -60,8 +60,8 @@ function archiveValidator() {
   }
 }
 
-export async function unpackSoftware(file: string, target: string, format: string) {
-  const validate = archiveValidator()
+export async function unpackSoftware(file: string, target: string, format: string, maxBytes = 16 * 1024 ** 3) {
+  const validate = archiveValidator(maxBytes)
   await mkdir(target)
   if (format === 'TAR_GZ' || format === 'TAR_XZ') {
     const archive = extract()

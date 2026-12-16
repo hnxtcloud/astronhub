@@ -6,7 +6,7 @@ CLI 自身的 JavaScript 依赖已经打包，发布包没有需要额外下载�
 
 ## 在内网直接试用
 
-在解压目录执行 `node cli/dist/xthub-cli/bin/xthub.mjs --help`。也可以使用 `npm install -g ./xthub-cli-0.3.0.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
+在解压目录执行 `node cli/dist/xthub-cli/bin/xthub.mjs --help`。也可以使用 `npm install -g ./xthub-cli-0.4.0.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
 
 [CLI 使用说明](cli/astronhub/README.md)涵盖常用命令。组织功能需要配套的 xthub 服务端和 V94 至 V96 迁移。参考[组织配置](docs/31-environment-profiles.md)、[审批与委托](docs/32-environment-access.md)、[离线分发](docs/33-offline-distribution.md)和[用量反馈](docs/34-environment-feedback.md)。
 
@@ -53,7 +53,7 @@ node publish.mjs --registry="http://22.56.110.101:19080/repository/npm-hosted/"
 也可以在核对 SHA256SUMS 后直接使用 npm 上传安装包（文件名以 release.json 为准）：
 
 ```text
-npm publish ./xthub-cli-0.3.0.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
+npm publish ./xthub-cli-0.4.0.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
 ```
 
 本机的预览验证不代表已上传到真实内网仓库；以实际发布成功和下述查询结果为准。
@@ -63,20 +63,20 @@ npm publish ./xthub-cli-0.3.0.tgz --registry="http://22.56.110.101:19080/reposit
 确认 npm-public 分组已包含上述 hosted 仓库后，查询：
 
 ```text
-npm view xthub-cli@0.3.0 version --registry="http://22.56.110.101:19080/repository/npm-public/"
+npm view xthub-cli@0.4.0 version --registry="http://22.56.110.101:19080/repository/npm-public/"
 ```
 
-返回 `0.3.0` 后，可以通过以下任一方式使用。
+返回 `0.4.0` 后，可以通过以下任一方式使用。
 
 全局安装（无需修改默认 registry）：
 
 ```text
-npm install -g xthub-cli@0.3.0 --registry="http://22.56.110.101:19080/repository/npm-public/"
+npm install -g xthub-cli@0.4.0 --registry="http://22.56.110.101:19080/repository/npm-public/"
 xthub config set cliNpmRegistry "http://22.56.110.101:19080/repository/npm-public/"
 xthub --version
 ```
 
-保存 CLI 发布仓库后，每次运行 `xthub` 都会检查该仓库的 `latest` 版本，发现新版时提示更新。读取版本元数据需要认证时，可通过 `ASTRONHUB_CLI_NPM_TOKEN` 提供只读 token。
+保存 CLI 发布仓库后，运行 `xthub self-update --check` 检查新版，运行 `xthub self-update` 校验并更新 npm 全局安装。0.3.0 及更早版本先按上方命令全局安装一次。仓库需在 `latest` 中提供同一仓库前缀下的 `dist.tarball` 和 SHA-512 或 SHA-256 的 `dist.integrity`。读取元数据和安装包需要认证时，可通过 `ASTRONHUB_CLI_NPM_TOKEN` 提供只读 token。
 
 进入需要添加依赖的项目目录：
 
@@ -88,8 +88,8 @@ xthub install @types/node@26.6.5 -D --pm pnpm
 临时运行，无需全局安装：
 
 ```text
-npx --registry="http://22.56.110.101:19080/repository/npm-public/" xthub-cli@0.3.0 --help
-pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx xthub-cli@0.3.0 --help
+npx --registry="http://22.56.110.101:19080/repository/npm-public/" xthub-cli@0.4.0 --help
+pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx xthub-cli@0.4.0 --help
 ```
 
 上面的 registry 用于下载 CLI 自身。项目依赖使用超级管理员在 xthub「系统配置 → CLI 依赖源」保存的地址。
@@ -99,7 +99,7 @@ CLI 默认连接 `http://xthub.xt.com`，可运行 `xthub config show` 检查生
 ## 没有上传权限时本地试用
 
 ```text
-npm install -g ./xthub-cli-0.3.0.tgz --ignore-scripts --no-audit --no-fund
+npm install -g ./xthub-cli-0.4.0.tgz --ignore-scripts --no-audit --no-fund
 xthub --version
 ```
 

@@ -54,6 +54,7 @@ vi.mock('@/shared/ui/label', () => ({
 }))
 
 vi.mock('@tanstack/react-query', () => ({
+  useQueries: ({ queries }: { queries: unknown[] }) => queries.map(() => ({ data: [] })),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }))
 

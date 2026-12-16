@@ -40,7 +40,7 @@ class PluginLifecycleServiceTest {
         PluginReleaseWorkflow workflow = new PluginReleaseWorkflow(namespaces, projects, releases, distributions,
                 reviews, tasks);
         workflow.submit(20L, new PluginActor("owner", Map.of(7L, NamespaceRole.MEMBER), Set.of()));
-        PluginPublicationTask task = workflow.approve(20L, "Reviewed", null, null,
+        PluginPublicationTask task = workflow.approve(20L, "Reviewed", null, null, Set.of(),
                 new PluginActor("reviewer", Map.of(), Set.of("PLUGIN_ADMIN")), false);
         assertThat(task.getStatus()).isEqualTo("QUEUED");
         assertThat(task.getRequiredChannels()).isEqualTo("HOSTED");

@@ -29,9 +29,23 @@ xthub uninstall tool:rtk
 
 支持 ZIP、TAR.GZ 和 TAR.XZ 中的独立可执行文件。文件名应与 CLI 命令名一致，Windows 添加 `.exe`，Unix 需保留执行权限。可放在根目录、`bin/` 或唯一一层外部目录下的相同位置。CLI 校验包大小和 SHA-256，只将指定文件硬链接至用户命令目录，因此文件系统需支持硬链接，工具应能脱离同目录动态库独立执行。已有同名命令时不会覆盖。
 
-## CLI 版本检查
+## CLI 自更新
 
-通常运行 `xthub`（含 `--help` 和 `--version`）时会查询发布来源提供的 CLI 版本。离线操作、已安装运行时和工具的本地操作、`mcp serve` 和 `--quiet` 跳过查询。发现新版时，CLI 在 stderr 提示当前版本、新版本和更新地址，由用户决定是否安装。查询超时、站点离线或旧站点没有版本信息时，命令照常运行。使用 `--json` 时，stdout 保留命令结果，失败时 stderr 保留原来的 JSON 错误格式。
+从 0.4.0 起，使用 npm 全局安装的 xthub-cli 可以直接更新。
+
+```sh
+xthub self-update
+```
+
+使用 `xthub self-update --check` 只检查版本，`--dry-run` 效果相同。添加 `--json` 可读取当前版本、最新版本和是否已更新。追加 `--registry https://hub.example/internal/` 可为本次更新指定 xthub 站点，包含部署前缀。更新完成后执行 `xthub --version` 查看版本。已是最新版或当前版本更高时不会重新安装。
+
+0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.4.0.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
+
+更新从站点读取 `registry/cli/xthub-cli/latest.json`，核对包大小和 SHA-256。使用 CLI 专用 npm 仓库时，读取 `xthub-cli/latest`，校验同一仓库内的 `dist.tarball` 和 `dist.integrity`（SHA-512 或 SHA-256）。请使用可信的发布源，优先选择 HTTPS。摘要来自同一发布源，无法替代发布者签名。CLI 会核对包名、版本、命令入口，再让 npm 离线安装已校验的包并禁用安装脚本。缺少摘要或校验不通过时停止，保留当前版本。
+
+### 版本检查
+
+通常运行 `xthub`（含 `--help` 和 `--version`）时会查询发布来源提供的 CLI 版本。离线操作、已安装运行时和工具的本地操作、`hosts`、`mcp serve` 和 `--quiet` 跳过查询。发现新版时，CLI 在 stderr 提示当前版本、新版本和更新地址，由用户决定是否安装。查询超时、站点离线或旧站点没有版本信息时，命令照常运行。使用 `--json` 时，stdout 保留命令结果，失败时 stderr 保留原来的 JSON 错误格式。
 
 通过内网 npm 私服安装时，可长期保存 CLI 发布仓库的地址，也可通过 `ASTRONHUB_CLI_NPM_REGISTRY` 临时指定：
 
@@ -40,6 +54,22 @@ xthub config set cliNpmRegistry https://npm.example.internal/repository/npm-publ
 ```
 
 版本检查依次使用 `ASTRONHUB_CLI_NPM_REGISTRY`、本地 `cliNpmRegistry`、显式指定或构建时预置的 xthub 站点、npm 调用环境的 `npm_config_registry`，最后使用默认站点 `http://xthub.xt.com`。如果 npm 私服读取 `latest` 元数据需要认证，显式设置 CLI 发布仓库并通过 `ASTRONHUB_CLI_NPM_TOKEN` 提供该仓库的只读 token。
+
+## 管理内网 hosts
+
+`xthub hosts` 使用随 CLI 打包的内网映射清单，包含 `auth.xt.com`、`xthub.xt.com` 和 `ai.xt.com`。命令可以离线运行。
+
+```sh
+xthub hosts list
+xthub hosts apply --dry-run
+xthub hosts apply --yes
+xthub hosts remove --dry-run
+xthub hosts remove --yes
+```
+
+默认读取 Windows 的 `%SystemRoot%\System32\drivers\etc\hosts`，或 macOS、Linux 的 `/etc/hosts`。写入系统文件时，在 Windows 使用管理员终端，在 macOS、Linux 使用 `sudo`。可以用 `--hosts-file <path>` 对一个已有的副本试用。
+
+`apply` 同步 `# BEGIN xthub hosts` 到 `# END xthub hosts` 之间的条目，`remove` 移除整个区段。区段外已有的相同映射会直接复用。同一域名在区段外映射到了其他地址时，CLI 会报告冲突并停止写入。可传入自己的 hosts 格式清单，例如 `xthub hosts apply ./team-hosts.txt --dry-run --json`。该清单将作为这次同步的完整映射来源。
 
 ## 本地构建与试用
 
@@ -56,7 +86,7 @@ npm pack ./dist/xthub-cli --pack-destination ./dist
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.3.0.tgz
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.4.0.tgz
 xthub --version
 ```
 
@@ -64,7 +94,7 @@ xthub --version
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
 制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
-产物为 `dist/xthub-cli-intranet-0.3.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+产物为 `dist/xthub-cli-intranet-0.4.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
 ## 查看和修改配置

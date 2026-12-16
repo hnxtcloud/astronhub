@@ -7,6 +7,57 @@ import { PluginManagementPage } from './plugins'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+it.each([
+  { draft: false, available: ['GIT', 'NPM'], selected: [], action: 'approve' },
+  { draft: false, available: ['GIT', 'NPM'], selected: ['NPM'], action: 'approve' },
+  { draft: true, available: ['GIT', 'NPM'], selected: ['GIT', 'NPM'], action: 'direct-publish' },
+  { draft: false, available: [], selected: [], action: 'approve' },
+  { draft: false, available: ['GIT'], selected: ['GIT'], action: 'reject' },
+])('sends only the chosen channels for $action with $selected from $available', async ({ draft, available, selected, action }) => {
+  await i18n.changeLanguage('en')
+  const writes: unknown[] = []
+  const project = {
+    id: 10, namespace: 'global', slug: 'sample', displayName: 'Sample',
+    visibility: available.length ? 'PUBLIC' : 'PRIVATE', canReview: true,
+    releases: [{
+      id: 11, version: '1.2.0', status: draft ? 'DRAFT' : 'PENDING_REVIEW', reviews: [],
+      availableNativeChannels: available,
+      distributions: [{ id: 1, runtimeKey: 'codex' }, { id: 2, runtimeKey: 'pi' }],
+    }],
+  }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    let data: unknown = []
+    if (url.includes('/auth/me')) data = { id: 'reviewer', platformRoles: [draft ? 'SUPER_ADMIN' : 'PLUGIN_ADMIN'] }
+    else if (init?.method === 'POST') writes.push({ url, body: JSON.parse(String(init.body)) })
+    else if (url.endsWith('/projects/10')) data = project
+    else if (url.includes('/projects?')) data = { items: [project], total: 1 }
+    else if (url.includes('/files?')) data = { files: [] }
+    else if (url.endsWith('/settings')) data = {}
+    return Response.json({ code: 0, data, msg: 'ok' })
+  }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(<QueryClientProvider client={client}><PluginManagementPage /></QueryClientProvider>)
+  fireEvent.click(await screen.findByText('@global/sample'))
+  fireEvent.click(await screen.findByText('1.2.0', { selector: 'summary' }))
+  const hosted = await screen.findByLabelText('xthub hosting (required)')
+  expect(hosted).toMatchObject({ checked: true, disabled: true })
+  for (const [channel, label] of [['GIT', /Git marketplace/], ['NPM', /npm registry \(Pi\)/]] as const) {
+    const input = screen.queryByLabelText(label)
+    if (available.includes(channel)) expect(input).toMatchObject({ checked: false })
+    else expect(input).toBeNull()
+    if (selected.includes(channel)) fireEvent.click(input!)
+  }
+  fireEvent.change(screen.getByLabelText('Review notes'), { target: { value: 'Reviewed' } })
+  const submit = action === 'reject' ? 'Reject' : draft ? 'Approve draft directly' : 'Approve and queue publication'
+  fireEvent.click(screen.getByRole('button', { name: submit }))
+  await waitFor(() => expect(writes).toEqual([{
+    url: expect.stringContaining('/releases/11/' + action),
+    body: { notes: 'Reviewed', runtimeTestResult: 'UNKNOWN', ...(action === 'reject' ? {} : { nativeChannels: selected }) },
+  }]))
+  client.clear()
+})
+
 it('creates a namespace plugin draft through the management form', async () => {
   await i18n.changeLanguage('en')
   const writes: unknown[] = []
