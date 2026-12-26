@@ -869,6 +869,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system-config/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read hosts profile settings */
+        get: operations["getHosts"];
+        /** Update the hosts profile used by xthub-cli */
+        put: operations["updateHosts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system-config/auth/local": {
         parameters: {
             query?: never;
@@ -7716,6 +7734,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cli/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover the hosts profile for xthub-cli */
+        get: operations["discoverHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -9240,6 +9275,27 @@ export interface components {
             goProxy: string;
             /** Format: int64 */
             version: number;
+        };
+        HostsUpdateRequest: {
+            content: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ApiResponseHostsResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["HostsResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        HostsResponse: {
+            content: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
         };
         SystemAuthSettingsUpdateRequest: {
             passwordLoginEnabled: boolean;
@@ -27319,6 +27375,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseEnvironmentAccessCheck"];
+                };
+            };
+        };
+    };
+    discoverHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
+                };
+            };
+        };
+    };
+    getHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
+                };
+            };
+        };
+    };
+    updateHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
                 };
             };
         };

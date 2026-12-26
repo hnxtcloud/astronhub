@@ -513,8 +513,9 @@ export function SkillDetailPage() {
     return status ? (map[status] ?? status) : ''
   }
 
-  const canDeleteVersion = (status?: string) => status === 'DRAFT' || status === 'REJECTED' || status === 'SCAN_FAILED' || status === 'UPLOADED'
-  const isLastVersion = versions?.length === 1
+  // Published versions can be removed by the skill owner so a corrected package can
+  // reuse the same version coordinate, including when it is the only version.
+  const canDeleteVersion = (status?: string) => status === 'DRAFT' || status === 'REJECTED' || status === 'SCAN_FAILED' || status === 'UPLOADED' || status === 'PUBLISHED'
   const canWithdrawVersion = (status?: string) => status === 'PENDING_REVIEW'
   const canRereleaseVersion = (status?: string) => status === 'PUBLISHED'
   const isNotFoundError = skillError instanceof ApiError
@@ -1092,7 +1093,7 @@ export function SkillDetailPage() {
                               </Button>
                             </>
                           )}
-                          {skill.canManageLifecycle && canDeleteVersion(version.status) && !isLastVersion && (
+                          {skill.canManageLifecycle && canDeleteVersion(version.status) && (
                             <Button
                               size="sm"
                               variant="outline"

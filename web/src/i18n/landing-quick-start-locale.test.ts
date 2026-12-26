@@ -16,15 +16,15 @@ describe('landing quick start locales', () => {
     expect(ru.landing.quickStart.agent.commandTemplate).toBe('Прочитайте {{url}} и следуйте инструкциям для настройки xthub Skills Registry')
   })
 
-  it('names the SkillHub CLI used by the quick-start install command', () => {
+  it('names xthub-cli used by the quick-start install command', () => {
     expect(zh.landing.quickStart.tabs.cli).toBe('CLI')
-    expect(zh.landing.quickStart.cli.command).toBe('npm i -g @astron-team/skillhub')
-    expect(zh.landing.quickStart.cli.description).toContain('SkillHub CLI')
+    expect(zh.landing.quickStart.cli.command).toBe('npm i -g xthub-cli')
+    expect(zh.landing.quickStart.cli.description).toContain('xthub-cli')
     expect(en.landing.quickStart.tabs.cli).toBe('CLI')
-    expect(en.landing.quickStart.cli.command).toBe('npm i -g @astron-team/skillhub')
-    expect(en.landing.quickStart.cli.description).toContain('SkillHub CLI')
+    expect(en.landing.quickStart.cli.command).toBe('npm i -g xthub-cli')
+    expect(en.landing.quickStart.cli.description).toContain('xthub-cli')
     expect(ru.landing.quickStart.tabs.cli).toBe('CLI')
-    expect(ru.landing.quickStart.cli.command).toBe('npm i -g @astron-team/skillhub')
-    expect(ru.landing.quickStart.cli.description).toContain('SkillHub CLI')
+    expect(ru.landing.quickStart.cli.command).toBe('npm i -g xthub-cli')
+    expect(ru.landing.quickStart.cli.description).toContain('xthub-cli')
   })
 })

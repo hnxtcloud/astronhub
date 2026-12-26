@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="./web/public/favicon.svg" alt="xthub" width="100" height="100" />
-  <h1>xthub</h1>
+  <img src="./web/public/xthub-logo.svg" alt="xthub" width="320" height="80" />
   <p>Self-hosted marketplace for software, skills, plugins and MCP servers.</p>
 </div>
 

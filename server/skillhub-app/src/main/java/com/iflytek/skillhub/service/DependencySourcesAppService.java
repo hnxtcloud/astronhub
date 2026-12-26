@@ -41,6 +41,17 @@ public class DependencySourcesAppService {
         return toResponse(loadSetting());
     }
 
+    public String source(String source) {
+        DependencySourcesSettingsResponse current = current();
+        return switch (source) {
+            case "npm" -> current.npmRegistry();
+            case "maven" -> current.mavenRepository();
+            case "pypi" -> current.pypiIndex();
+            case "go" -> current.goProxy();
+            default -> throw new IllegalArgumentException("Unknown dependency source: " + source);
+        };
+    }
+
     @Transactional
     public DependencySourcesSettingsResponse update(DependencySourcesUpdateRequest request,
                                                      String actorUserId,

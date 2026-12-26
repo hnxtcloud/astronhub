@@ -39,7 +39,7 @@ export function SuiteDetailPage() {
   const returnTo = `${suitePath}?version=${encodeURIComponent(suite.version)}`
   const entryMember = suite.members.find(member => member.entry)
   const command = isPortableSkillVersion(suite.version)
-    ? `skillhub suite install @${suite.namespace}/${suite.slug} --version ${suite.version} --registry ${registryUrl}`
+    ? `xthub suite install @${suite.namespace}/${suite.slug} --version ${suite.version} --registry ${registryUrl}`
     : ''
 
   const copyCommand = async () => {

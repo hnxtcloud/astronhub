@@ -352,6 +352,12 @@ describe('SkillDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'skillDetail.editDisplay' })).toBeNull()
   })
 
+  it('offers deletion for the only published version', () => {
+    render(<SkillDetailPage />)
+    fireEvent.click(screen.getByRole('tab', { name: 'skillDetail.tabVersions' }))
+    expect(screen.getByRole('button', { name: 'skillDetail.deleteVersion' })).toBeTruthy()
+  })
+
   it('offers a published team version for review against the current global version', async () => {
     routeParams.namespace = 'team-ai'
     useSkillDetailMock.mockReturnValue({

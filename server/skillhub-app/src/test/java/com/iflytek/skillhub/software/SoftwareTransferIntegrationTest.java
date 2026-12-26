@@ -232,6 +232,39 @@ class SoftwareTransferIntegrationTest {
                 .hasMessageContaining("error.software.package.notFound");
     }
 
+    @Test
+    void deletedPackageHashCanBeUploadedAgain() throws Exception {
+        seedPolicyAndAccount();
+        Long releaseId = createRelease(createPublishedApp());
+        byte[] bytes = "abc".getBytes(StandardCharsets.UTF_8);
+
+        var first = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                releaseId, "replace.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", bytes.length), "admin-1");
+        uploadAppService.putChunk(first.id(), 1, bytes.length, new ByteArrayInputStream(bytes), "admin-1");
+        Long firstId = uploadAppService.complete(first.id(), "admin-1").packageRevisionId();
+        var firstRevision = packageRepository.findById(firstId).orElseThrow();
+        firstRevision.confirm("admin-1");
+        firstRevision.publish();
+        packageRepository.save(firstRevision);
+
+        assertThat(deletionService.request(firstId, "super-admin", "replace", null).status())
+                .isEqualTo("PENDING");
+        deletionService.process(firstId);
+        assertThat(deletionService.status(firstId).status()).isEqualTo("COMPLETED");
+        assertThat(packageRepository.findById(firstId).orElseThrow().getStatus())
+                .isEqualTo(SoftwarePackageStatus.DELETED);
+
+        var replacement = uploadAppService.createSession(new SoftwareUploadSessionCreateRequest(
+                releaseId, "replace-new.msi", "MSI", "WINDOWS", "X86_64", null, null, "1", bytes.length), "admin-1");
+        uploadAppService.putChunk(replacement.id(), 1, bytes.length,
+                new ByteArrayInputStream(bytes), "admin-1");
+        Long replacementId = uploadAppService.complete(replacement.id(), "admin-1").packageRevisionId();
+
+        assertThat(replacementId).isNotEqualTo(firstId);
+        assertThat(packageRepository.findById(replacementId).orElseThrow().getSha256())
+                .isEqualTo(firstRevision.getSha256());
+    }
+
     private static final Instant NOW = Instant.parse("2026-09-29T00:00:00Z");
 
     @Test

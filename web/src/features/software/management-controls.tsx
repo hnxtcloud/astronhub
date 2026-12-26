@@ -30,7 +30,7 @@ export function SoftwareDeletionControl({ packageId, status }: { packageId: numb
       {deletion.isError ? <p className="text-destructive">{t('apiError.serverError')}</p> : null}
     </div>
   }
-  if (!['DRAFT', 'TAKEN_DOWN'].includes(status)) return null
+  if (!['DRAFT', 'PUBLISHED', 'TAKEN_DOWN'].includes(status)) return null
   return editing ? <div className="space-y-2 text-left">
     <Label htmlFor={`delete-reason-${packageId}`}>{t('softwareAdmin.deleteReason')}</Label>
     <Input id={`delete-reason-${packageId}`} value={reason} onChange={event => setReason(event.target.value)} />

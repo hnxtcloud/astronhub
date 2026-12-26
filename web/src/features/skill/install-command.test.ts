@@ -59,28 +59,28 @@ describe('install-command', () => {
   it('uses the plain slug for the global namespace', () => {
     expect(buildInstallTarget('global', 'my-skill')).toBe('my-skill')
     expect(buildInstallCommand('global', 'my-skill', 'https://skill.xfyun.cn')).toBe(
-      'npx clawhub install my-skill --registry https://skill.xfyun.cn',
+      'xthub install @global/my-skill --registry https://skill.xfyun.cn',
     )
   })
 
   it('prefixes non-global namespaces in the install target', () => {
     expect(buildInstallTarget('team-alpha', 'my-skill')).toBe('team-alpha--my-skill')
     expect(buildInstallCommand('team-alpha', 'my-skill', 'https://skill.xfyun.cn')).toBe(
-      'npx clawhub install team-alpha--my-skill --registry https://skill.xfyun.cn',
+      'xthub install @team-alpha/my-skill --registry https://skill.xfyun.cn',
     )
   })
 
-  it('builds a one-line SkillHub npx command for the global namespace', () => {
+  it('builds a one-line xthub command for the global namespace', () => {
     expect(buildSkillhubCoordinate('global', 'my-skill')).toBe('@global/my-skill')
     expect(buildSkillhubInstallCommand('global', 'my-skill', 'https://skill.xfyun.cn', '1.2.3')).toBe(
-      'npx @astron-team/skillhub@latest install @global/my-skill --version 1.2.3 --registry https://skill.xfyun.cn',
+      'xthub install @global/my-skill --version 1.2.3 --registry https://skill.xfyun.cn',
     )
   })
 
-  it('builds a one-line SkillHub npx command with namespace for team skills', () => {
+  it('builds a one-line xthub command with namespace for team skills', () => {
     expect(buildSkillhubCoordinate('team-alpha', 'my-skill')).toBe('@team-alpha/my-skill')
     expect(buildSkillhubInstallCommand('team-alpha', 'my-skill', 'https://skill.xfyun.cn')).toBe(
-      'npx @astron-team/skillhub@latest install @team-alpha/my-skill --registry https://skill.xfyun.cn',
+      'xthub install @team-alpha/my-skill --registry https://skill.xfyun.cn',
     )
   })
 
@@ -127,7 +127,7 @@ describe('install-command', () => {
     expect(html).toContain('break-all')
   })
 
-  it('renders install method tabs with only a short active underline', () => {
+  it('renders a compact xthub-cli command block', () => {
     setMockWindow('https://app.example.com')
 
     const html = renderToStaticMarkup(createElement(InstallCommand, {
@@ -135,13 +135,11 @@ describe('install-command', () => {
       slug: 'meeting-minutes-generator',
     }))
 
-    expect(html).toContain('after:w-6')
-    expect(html).toContain('after:h-0.5')
-    expect(html).not.toContain('rounded-lg border bg-background/80 p-1')
-    expect(html).not.toContain('flex-1 rounded-md')
+    expect(html).toContain('px-4 py-3')
+    expect(html).toContain('xthub install')
   })
 
-  it('renders xthub CLI as the default install method', () => {
+  it('renders only xthub-cli as the install method', () => {
     setMockWindow('https://app.example.com')
 
     const html = renderToStaticMarkup(createElement(InstallCommand, {
@@ -150,10 +148,7 @@ describe('install-command', () => {
       version: '2.0.0',
     }))
 
-    expect(html).toContain('skillDetail.installMethodClawhub')
-    expect(html).toContain('skillDetail.installMethodSkillhub')
-    expect(html).toContain('aria-selected="true"')
-    expect(html).toContain('npx @astron-team/skillhub@latest install @team-alpha/meeting-minutes-generator --version 2.0.0 --registry https://app.example.com')
-    expect(html).not.toContain('npx clawhub install team-alpha--meeting-minutes-generator --registry https://app.example.com')
+    expect(html).toContain('xthub install @team-alpha/meeting-minutes-generator --version 2.0.0 --registry https://app.example.com')
+    expect(html).not.toContain('clawhub')
   })
 })

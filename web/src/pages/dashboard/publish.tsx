@@ -58,7 +58,8 @@ export function PublishPage() {
           </p>}
         <PublicationEditor key={requestedTab} type={activeTab} taskId={search.task}
           prefill={Object.keys(prefill).length ? prefill : undefined}
-          onTaskChange={taskId => { void navigate({ to: '/dashboard/publish', search: { ...search, task: taskId }, replace: true }) }} />
+          onTaskChange={taskId => { void navigate({ to: '/dashboard/publish', search: { ...search, task: taskId }, replace: true }) }}
+          onNew={() => { void navigate({ to: '/dashboard/publish', search: { tab: activeTab } }) }} />
         {activeTab === 'PLUGIN' && <Link to="/dashboard/plugins" search={{ projectId: search.projectId }}
           className="inline-block text-sm font-medium text-primary hover:underline">{t('pluginManagement.title')}</Link>}
       </TabsContent>}

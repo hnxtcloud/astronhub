@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="./web/public/favicon.svg" alt="xthub" width="100" height="100" />
-  <h1>xthub</h1>
+  <img src="./web/public/xthub-logo.svg" alt="xthub" width="320" height="80" />
   <p>面向组织的自托管应用市场，统一发现和获取软件、技能、插件与 MCP 服务。</p>
 </div>
 

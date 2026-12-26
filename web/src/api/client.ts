@@ -36,6 +36,7 @@ import type {
   AuthMethod,
   LocalAuthCapabilities,
   SystemAuthSettings,
+  HostsProfile,
   ExternalRoleGrantRule,
   PlatformRole,
   OAuthProvider,
@@ -65,7 +66,9 @@ import type {
   SoftwareServiceNode,
   SoftwareInspectorHealth,
   SoftwareAppCreate,
+  SoftwareAppUpdate,
   SoftwareReleaseCreate,
+  SoftwareReleaseUpdate,
   SoftwareAppSummary,
   SoftwareAppAdminSummary,
   SoftwareAppDetail,
@@ -561,6 +564,18 @@ export const systemConfigApi = {
 
   updateLocalAuth(request: Pick<SystemAuthSettings, 'passwordLoginEnabled' | 'selfRegistrationEnabled' | 'version'>): Promise<SystemAuthSettings> {
     return fetchJson<SystemAuthSettings>('/api/v1/admin/system-config/auth/local', {
+      method: 'PUT',
+      headers: getCsrfHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(request),
+    })
+  },
+
+  getHostsProfile(): Promise<HostsProfile> {
+    return fetchJson<HostsProfile>('/api/v1/admin/system-config/hosts')
+  },
+
+  updateHostsProfile(request: Pick<HostsProfile, 'content' | 'version'>): Promise<HostsProfile> {
+    return fetchJson<HostsProfile>('/api/v1/admin/system-config/hosts', {
       method: 'PUT',
       headers: getCsrfHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(request),
@@ -1917,6 +1932,14 @@ export const softwareApi = {
     const { data, error, response } = await client.POST('/api/v1/admin/software/apps', { body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
     return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
   },
+  async updateApp(id: number, request: SoftwareAppUpdate): Promise<SoftwareAppAdminSummary> {
+    const { data, error, response } = await client.PUT('/api/v1/admin/software/apps/{id}', {
+      params: { path: { id } },
+      body: request,
+      headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
+    })
+    return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
+  },
   async setAppStatus(appId: number, action: 'publish' | 'takedown' | 'restore'): Promise<void> {
     const { data, error, response } = await client.POST(`/api/v1/admin/software/apps/{id}/${action}`, { params: { path: { id: appId } }, headers: await ensureCsrfHeaders() })
     unwrapOpenApiResponse(data, error, response)
@@ -1927,6 +1950,10 @@ export const softwareApi = {
   },
   async createRelease(appId: number, request: SoftwareReleaseCreate): Promise<SoftwareRelease> {
     const { data, error, response } = await client.POST('/api/v1/admin/software/apps/{appId}/releases', { params: { path: { appId } }, body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
+    return unwrapOpenApiResponse<SoftwareRelease>(data, error, response)
+  },
+  async updateRelease(releaseId: number, request: SoftwareReleaseUpdate): Promise<SoftwareRelease> {
+    const { data, error, response } = await client.PUT('/api/v1/admin/software/releases/{id}', { params: { path: { id: releaseId } }, body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
     return unwrapOpenApiResponse<SoftwareRelease>(data, error, response)
   },
   async setPackageStatus(packageId: number, action: 'confirm' | 'publish' | 'takedown' | 'restore'): Promise<void> {

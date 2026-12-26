@@ -15,6 +15,9 @@ import { publicationApi, publicationKey, usePublicationTask, usePublicationApps,
 import { PublicationResults } from './publication-results'
 import { softwarePackagePrefill } from './software-package-prefill'
 import { publicationTab, type PackagePublicationType } from './publication-type'
+import { extractWindowsSoftwareIcon } from '@/features/software/windows-exe-icon'
+import { softwareApi } from '@/api/client'
+import { toast } from '@/shared/lib/toast'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 const softwareArchitectures = ['x86_64', 'arm64', 'x86', 'noarch']
@@ -33,15 +36,17 @@ interface EditorProps {
   taskId?: string
   prefill?: PublicationDraft
   onTaskChange: (id: string) => void
+  onNew?: () => void
 }
 
-export function PublicationEditor({ type, taskId, prefill, onTaskChange }: EditorProps) {
+export function PublicationEditor({ type, taskId, prefill, onTaskChange, onNew }: EditorProps) {
   const { t } = useTranslation()
   const { hasRole, isLoading: authLoading } = useAuth()
   const canPublishSoftware = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
   const cache = useQueryClient()
   const query = usePublicationTask(taskId)
   const [replacing, setReplacing] = useState(false)
+  const [softwareIcon, setSoftwareIcon] = useState<File | null>(null)
   const stopUpload = useRef(false)
   const activeUploadId = useRef(taskId)
   const uploading = useRef<Promise<PublicationTask> | undefined>(undefined)
@@ -58,6 +63,10 @@ export function PublicationEditor({ type, taskId, prefill, onTaskChange }: Edito
   }
   const upload = useMutation({ mutationFn: async (file: File) => {
     stopUpload.current = false
+    setSoftwareIcon(null)
+    if (/\.(exe|zip)$/i.test(file.name)) {
+      try { setSoftwareIcon(await extractWindowsSoftwareIcon(file)) } catch { setSoftwareIcon(null) }
+    }
     let task = query.data ?? await publicationApi.create()
     remember(task)
     uploading.current = publicationApi.material(task, file, remember, () => stopUpload.current)
@@ -105,6 +114,12 @@ export function PublicationEditor({ type, taskId, prefill, onTaskChange }: Edito
       } catch (failure) { setFolderError(failure instanceof Error ? failure.message : t('publication.failed')) }
     }
   }
+  // Clears the finished task so the next upload creates its own task instead of reusing the stale id.
+  function startNew() {
+    activeUploadId.current = undefined
+    upload.reset(); setReplacing(false); setFolderError('')
+    onNew?.()
+  }
   return <div className="space-y-7">
     {canReplace && (!task?.materialReady || replacing) && <section className="rounded-xl border border-dashed p-6 sm:p-8"
       onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!busy && event.dataTransfer.files[0]) upload.mutate(event.dataTransfer.files[0]) }}>
@@ -123,13 +138,14 @@ export function PublicationEditor({ type, taskId, prefill, onTaskChange }: Edito
     </section>}
     {(upload.error || folderError) && <p role="alert" className="text-sm text-destructive">{upload.error?.message ?? folderError}</p>}
     {canReplace && task?.materialReady && !replacing && <Button variant="ghost" size="sm" onClick={() => setReplacing(true)}>{t('publication.replaceMaterial')}</Button>}
-    {task && !upload.isPending && (task.materialReady || ['COMPLETE', 'CANCELLED'].includes(task.status)) && <PublicationForm key={task.id} task={task} />}
+    {task && !upload.isPending && (task.materialReady || ['COMPLETE', 'CANCELLED'].includes(task.status)) &&
+      <PublicationForm key={task.id} task={task} softwareIcon={softwareIcon} onNew={onNew ? startNew : undefined} />}
     {task && !task.materialReady && !busy && !['COMPLETE', 'CANCELLED'].includes(task.status) &&
       <p className="text-sm text-muted-foreground">{t('publication.incompleteUpload')}</p>}
   </div>
 }
 
-function PublicationForm({ task }: { task: PublicationTask }) {
+function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask; softwareIcon: File | null; onNew?: () => void }) {
   const { t } = useTranslation()
   const cache = useQueryClient()
   const { hasRole } = useAuth()
@@ -150,6 +166,7 @@ function PublicationForm({ task }: { task: PublicationTask }) {
   const stop = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const running = useRef<Promise<void> | undefined>(undefined)
+  const softwareIconApplied = useRef(false)
   const canPublishSoftware = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
   const apps = usePublicationApps(draft.type === 'SOFTWARE' && canPublishSoftware, appSearch || draft.slug || '')
   const matchedApp = !draft.appId && apps.data?.items.find(app => app.slug === draft.slug)
@@ -205,6 +222,22 @@ function PublicationForm({ task }: { task: PublicationTask }) {
         void cache.invalidateQueries({ queryKey: ['skills'] })
         void cache.invalidateQueries({ queryKey: ['capability-catalog'] })
         void cache.invalidateQueries({ queryKey: ['publications', 'skill-target'] })
+      }
+      if (next.draft.type === 'SOFTWARE' && next.status === 'COMPLETE' && softwareIcon && !softwareIconApplied.current) {
+        const result = next.progress.results.find(row => row.type === 'SOFTWARE' && row.resourceId && row.status !== 'FAILED')
+        if (result?.resourceId) {
+          try {
+            const apps = await softwareApi.listAdminApps({ keyword: result.slug ?? next.draft.slug, page: 0, size: 100 })
+            const app = apps.items.find(item => item.id === result.resourceId)
+            if (app) {
+              await softwareApi.setIcon(app.id, softwareIcon)
+              softwareIconApplied.current = true
+              toast.success(t('softwareAdmin.iconAutoSaved'))
+            }
+          } catch {
+            toast.error(t('softwareAdmin.iconAutoSaveFailed'))
+          }
+        }
       }
       void cache.invalidateQueries({ queryKey: ['publications', 'content'] })
       void cache.invalidateQueries({ queryKey: ['publications', 'tasks'] })
@@ -394,6 +427,7 @@ function PublicationForm({ task }: { task: PublicationTask }) {
       <Button variant="ghost" disabled={save.isPending} onClick={() => void cancel()}>{t('publication.cancel')}</Button>
       {busy && <span role="status" className="text-sm text-muted-foreground">{t(`publication.phases.${task.progress.phase}`, { defaultValue: t('publication.processing') })}</span>}
     </div> : <div className="flex flex-wrap items-center gap-4 border-t pt-5"><p role="status" className="text-sm">{t(task.status === 'COMPLETE' ? 'publication.submitted' : 'publication.cancelled')}</p>
+      {onNew && <Button onClick={onNew}>{t('publication.publishAnother')}</Button>}
       <a className="text-sm font-medium text-primary hover:underline" href={withBasePath('/dashboard/publications')}>{t('publication.mine')}</a></div>}
   </div>
 }

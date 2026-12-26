@@ -196,7 +196,7 @@
       },
       "cliFirst": {
         "title": "CLI 优先",
-        "description": "原生 REST API，兼容现有 ClawHub CLI 工具，无需客户端改动。"
+        "description": "原生 REST API，兼容现有 xthub-cli 工具，无需客户端改动。"
       }
     },
     "ctaTitle": "准备好开始了吗？",
@@ -215,7 +215,7 @@
       "discovery": "自动发现示例",
       "discoveryExample": "以查询天气为例，Agent 可以搜索技能库，匹配 @global/weather 等可用技能，再请你确认安装。",
       "webGuide": "在应用目录按用途搜索，打开详情后可安装技能或插件、复制 MCP 配置，或选择软件安装包。",
-      "cliExample": "也可用 npx 直接运行。以下以天气技能为例，安装前请替换为目录中实际可用的技能坐标。",
+      "cliExample": "也可直接运行 xthub 命令。以下以天气技能为例，安装前请替换为目录中实际可用的技能坐标。",
       "cliDocs": "CLI 文档",
       "tabs": {
         "agent": "Agent 接入",
@@ -223,8 +223,8 @@
         "cli": "CLI"
       },
       "cli": {
-        "description": "安装 SkillHub CLI 后，可以搜索并安装本站的技能。",
-        "command": "npm i -g @astron-team/skillhub"
+        "description": "安装 xthub-cli 后，可以搜索并安装本站的技能。",
+        "command": "npm i -g xthub-cli"
       },
       "agent": {
         "description": "发送提示词给你的 Agent，以设置 xthub Registry",
@@ -233,23 +233,23 @@
       },
       "human": {
         "description": "使用 xthub CLI 搜索和安装技能",
-        "command": "npx @astron-team/skillhub@latest search <keyword> --registry https://www.example.com",
-        "commandTemplate": "npx @astron-team/skillhub@latest search <keyword> --registry {{url}}"
+        "command": "xthub search <keyword> --registry https://www.example.com",
+        "commandTemplate": "xthub search <keyword> --registry {{url}}"
       },
       "steps": {
         "configureEnv": {
           "title": "1. 配置环境变量",
-          "description": "设置 ClawHub CLI 连接到 xthub"
+          "description": "设置 xthub-cli 连接到 xthub"
         },
         "installSkills": {
           "title": "2. 安装技能",
           "description": "搜索并安装你需要的技能",
-          "code": "# 搜索技能\nclawhub search <keyword>\n\n# 安装技能\nclawhub install <skill>"
+          "code": "# 搜索技能\nxthub search <keyword>\n\n# 安装技能\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. 发布技能",
           "description": "分享你的技能给团队使用",
-          "code": "# 发布技能\nclawhub publish\n\n# 或使用网页界面\n# 点击\"发布技能\""
+          "code": "# 发布技能\nxthub publish\n\n# 或使用网页界面\n# 点击\"发布技能\""
         }
       }
     },
@@ -410,17 +410,17 @@
       "steps": {
         "configureEnv": {
           "title": "1. 配置环境变量",
-          "description": "设置 ClawHub CLI 连接到 xthub"
+          "description": "设置 xthub-cli 连接到 xthub"
         },
         "installSkills": {
           "title": "2. 安装技能",
           "description": "搜索并安装你需要的技能",
-          "code": "# 搜索技能\nclawhub search <keyword>\n\n# 安装技能\nclawhub install <skill>"
+          "code": "# 搜索技能\nxthub search <keyword>\n\n# 安装技能\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. 发布技能",
           "description": "分享你的技能给团队使用",
-          "code": "# 发布技能\nclawhub publish\n\n# 或使用网页界面\n# 点击\"发布技能\""
+          "code": "# 发布技能\nxthub publish\n\n# 或使用网页界面\n# 点击\"发布技能\""
         }
       }
     }
@@ -1232,8 +1232,6 @@
     "suiteMembershipOmitted": "另有 {{count}} 个可见成员未展开",
     "suiteMembershipMore": "已显示 {{shown}} 个，共 {{total}} 个所属套件；其余结果可通过分页接口读取。",
     "suiteMembershipUnavailable": "当前不可安装",
-    "installMethodClawhub": "ClawHub CLI",
-    "installMethodSkillhub": "xthub CLI",
     "installCommandUnsafeVersion": "该版本号无法安全地生成跨平台命令，请联系发布者修正版本号。",
     "download": "下载",
     "labelsSectionTitle": "标签管理",
@@ -1826,11 +1824,18 @@
     "intro": "管理 CLI 依赖源、登录方式和外部账号的初始角色授权。",
     "dependencySources": {
       "title": "CLI 依赖源",
-      "help": "xthub-cli 可以读取这两个默认地址。清除某个地址时，将对应字段留空并保存。",
+      "help": "xthub-cli 通过 xthub 中转访问这些依赖源，用户无需直连内网地址。清除某个地址时，将对应字段留空并保存。",
       "npmRegistry": "npm 私服地址",
       "mavenRepository": "Maven 仓库地址",
+      "pypiIndex": "PyPI Simple Index 地址",
+      "goProxy": "Go 模块代理地址",
       "save": "保存依赖源"
     },
+    "hostsTitle": "内网 hosts 配置",
+    "hostsHelp": "xthub-cli 应用默认 hosts 映射时会读取这里的配置，保存后下次应用时生效。",
+    "hostsLabel": "Hosts 映射",
+    "hostsFormat": "每行一条 hosts 格式映射，例如 192.0.2.10 service.example。最多 64 KiB。",
+    "hostsSave": "保存 hosts 配置",
     "passwordLoginHelp": "关闭后，所有本地账号都不能再用密码重新登录。已有会话按原有效期继续使用。",
     "selfRegistrationHelp": "关闭后，访客不能自行创建本地账号；已有账号不受影响。",
     "unsaved": "有未保存的修改",
@@ -2269,6 +2274,10 @@
     "iconHint": "支持 PNG、JPEG，最大 2 MB，宽高均不超过 2048 像素。建议使用正方形图片。",
     "invalidIcon": "图片无效或超出限制，请重新选择。",
     "iconSaved": "软件图标已更新",
+    "iconExtracting": "正在从 Windows 安装包提取图标…",
+    "iconAutoDetected": "已从 Windows 安装包提取图标，上传成功后会自动使用。",
+    "iconAutoSaved": "已从 Windows 安装包自动设置软件图标",
+    "iconAutoSaveFailed": "安装包已上传，但自动设置图标失败，请稍后手动上传。",
     "cliCommand": "CLI 命令名",
     "cliHint": "填写压缩包中的可执行文件名，省略 .exe。支持 ZIP、TAR.GZ 和 TAR.XZ。留空可关闭命令行安装。",
     "cliInvalid": "用小写字母开头，只能包含小写字母、数字、连字符和下划线。请避开系统保留名和 xthub 命令。",
@@ -2296,12 +2305,17 @@
     "slug": "标识（slug）",
     "name": "名称",
     "description": "描述",
+    "noDescription": "暂无描述",
+    "editDescription": "编辑说明",
+    "editDescriptionDescription": "修改 {{name}} 在软件目录中展示的说明。",
     "noCategory": "未分类",
     "releasesOf": "{{name}} 的版本",
     "createRelease": "新建版本",
     "createReleaseDescription": "将多个包构建归入同一个展示版本。",
     "displayVersion": "展示版本号",
     "releaseNotes": "发布说明",
+    "editReleaseNotes": "编辑发布说明",
+    "editReleaseNotesDescription": "修改版本 {{version}} 的发布说明。",
     "noReleases": "暂无版本",
     "file": "文件",
     "platform": "平台",
@@ -3417,6 +3431,7 @@
     "update": "发布新版本",
     "manage": "管理",
     "new": "发布内容",
+    "publishAnother": "再发布一个",
     "legacy": "此页面保留已有管理操作，新内容请通过统一发布流程提交。",
     "allTypes": "全部类型",
     "allTasks": "全部任务",

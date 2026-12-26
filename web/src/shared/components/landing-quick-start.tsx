@@ -55,7 +55,7 @@ function Command({ text }: { text: string }) {
   )
 }
 
-const cli = 'npx -y @astron-team/skillhub@0.1.12'
+const cli = 'xthub'
 const methods = ['agent', 'human', 'cli'] as const
 
 export function LandingQuickStartSection() {
@@ -102,7 +102,7 @@ export function LandingQuickStartSection() {
             <Command text={`${cli} --version`} />
             <Command text={`${cli} search weather --registry ${baseUrl}`} />
             <Command text={`${cli} install @global/weather --registry ${baseUrl}`} />
-            <a className="inline-block text-primary hover:underline" href="https://github.com/iflytek/skillhub/tree/main/cli">
+            <a className="inline-block text-primary hover:underline" href="https://github.com/iflytek/skillhub/tree/main/cli/astronhub">
               {t('landing.quickStart.cliDocs')}
             </a>
           </TabsContent>

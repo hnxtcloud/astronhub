@@ -43,6 +43,46 @@ class OfflinePluginScannerTest {
     }
 
     @Test
+    void unrelatedFilesAndNestedPluginsPreventPreservingTheWholeTgzAsPi() throws Exception {
+        for (String extra : java.util.List.of("outside.txt", "package/child/.claude-plugin/plugin.json")) {
+            Path source = temp.resolve("mixed.tgz");
+            try (var gzip = new GZIPOutputStream(Files.newOutputStream(source));
+                    var tar = new org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(gzip)) {
+                for (String path : java.util.List.of("package/package.json", extra)) {
+                    var entry = new org.apache.commons.compress.archivers.tar.TarArchiveEntry(path);
+                    byte[] manifest = "{\"name\":\"shared\",\"version\":\"1.0.0\",\"pi\":{}}"
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    entry.setSize(manifest.length);
+                    tar.putArchiveEntry(entry);
+                    tar.write(manifest);
+                    tar.closeArchiveEntry();
+                }
+            }
+            try (var scan = new OfflinePluginScanner().scan(source, "TGZ", PluginImportLimits.defaults())) {
+                var pi = scan.candidates().stream().filter(c -> c.runtime().equals("pi")).findFirst().orElseThrow();
+                assertThat(pi.inventoryJson()).contains("DERIVED_FROM_ARCHIVE").doesNotContain(extra);
+                assertThat(pi.sha256()).isNotEqualTo(OfflinePluginScanner.sha256(source));
+            }
+        }
+    }
+
+    @Test
+    void directoryReferenceRequiresDescendantsNotAnEquallyNamedFileOrSibling() throws Exception {
+        Path source = temp.resolve("directory.zip");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(source))) {
+            entry(zip, ".codex-plugin/plugin.json",
+                    """
+                    {"name":"example","version":"1.0.0","skills":"./skills/"}
+                    """);
+            entry(zip, "skills", "not a directory");
+            entry(zip, "skills-other/shared/SKILL.md", "not under skills/");
+        }
+        try (var scan = new OfflinePluginScanner().scan(source, "ZIP", PluginImportLimits.defaults())) {
+            assertThat(scan.candidates().getFirst().error()).isEqualTo("missingResource");
+        }
+    }
+
+    @Test
     void rejectsHiddenTarEntriesAfterEndOfArchiveInsteadOfPreservingAmbiguousNativeBytes()
             throws Exception {
         Path source = temp.resolve("hidden.tgz");

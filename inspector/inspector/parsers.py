@@ -206,7 +206,10 @@ def _parse_version_resource(path: str, max_bytes: int) -> dict[str, str]:
             if entry[:8].rstrip(b"\x00") != b".rsrc":
                 continue
             raw_size, raw_pointer = struct.unpack_from("<II", entry, 16)
-            if raw_size > min(max_bytes, 16 * 1024 * 1024):
+            # The claim-time inspection policy is the resource-size boundary.
+            # Keep this limit configurable so valid installers with larger
+            # embedded resources are not rejected by an unrelated fixed cap.
+            if raw_size > max_bytes:
                 raise BasicValidationError("validation.metadataTooLarge")
             exe.seek(raw_pointer)
             resource = exe.read(raw_size)

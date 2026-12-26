@@ -5,6 +5,8 @@ import { lock } from 'proper-lockfile'
 import defaultProfile from '../../astronhub/hosts.txt' with { type: 'text' }
 import { EXIT } from '../shared/constants'
 import { CliError } from '../shared/errors'
+import { CredentialsStore } from '../stores/credentials-store'
+import { readConfig, registryUrl, resolveSkillRegistry } from './config'
 import { readOptional, writeAtomic } from './local-files'
 
 const start = '# BEGIN xthub hosts'
@@ -14,6 +16,7 @@ const windows = process.platform === 'win32'
 
 interface HostsOptions {
   hostsFile?: string
+  registry?: string
   dryRun?: boolean
   yes?: boolean
   json?: boolean
@@ -43,8 +46,39 @@ function mappings(text: string, strict = false) {
 
 function hostname(alias: string) { return alias.toLowerCase().replace(/\.$/, '') }
 
-async function readProfile(path: string | undefined) {
-  if (path === undefined) return defaultProfile
+async function readRemoteProfile(registryOverride: string | undefined): Promise<string | undefined> {
+  let site: string
+  try {
+    site = registryUrl(resolveSkillRegistry(await readConfig(), registryOverride)).slice(0, -1)
+  } catch {
+    return undefined
+  }
+  let token: string | undefined
+  try {
+    token = process.env.ASTRONHUB_TOKEN?.trim() || await new CredentialsStore().getToken(site)
+  } catch {
+    token = undefined
+  }
+  try {
+    const response = await fetch(`${site}/api/v1/cli/hosts`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(1000),
+      redirect: 'error'
+    })
+    if (!response.ok) return undefined
+    const body: unknown = await response.json()
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+    const envelope = body as Record<string, unknown>
+    const data = typeof envelope.data === 'object' && envelope.data !== null && !Array.isArray(envelope.data)
+      ? envelope.data as Record<string, unknown> : envelope
+    return typeof data.content === 'string' && data.content.trim() ? data.content : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function readProfile(path: string | undefined, registryOverride: string | undefined, useRemote: boolean) {
+  if (path === undefined) return (useRemote ? await readRemoteProfile(registryOverride) : undefined) ?? defaultProfile
   try { return await readFile(path, 'utf8') }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code
@@ -85,7 +119,8 @@ export async function hostsCommand(action: string, profile: string | undefined, 
   let release: Awaited<ReturnType<typeof lock>> | undefined
   try {
     const path = join(await realpath(dirname(target)), basename(target))
-    const desired = action === 'remove' ? new Map<string, Set<string>>() : mappings(await readProfile(profile), true)
+    const desired = action === 'remove' ? new Map<string, Set<string>>() :
+      mappings(await readProfile(profile, options.registry, action === 'apply'), true)
     if (action !== 'remove' && !desired.size) throw new CliError('Hosts profile contains no mappings', EXIT.validation)
     if (write) release = await lock(path, { realpath: false, retries: { retries: 5, minTimeout: 25 } })
     const raw = await readOptional(path, 'latin1')

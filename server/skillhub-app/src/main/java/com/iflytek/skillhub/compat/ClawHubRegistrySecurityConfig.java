@@ -26,7 +26,8 @@ public class ClawHubRegistrySecurityConfig {
                 .securityMatcher(
                         new OrRequestMatcher(
                                 new AntPathRequestMatcher("/api/v1/labels", HttpMethod.GET.name()),
-                                new AntPathRequestMatcher("/api/web/labels", HttpMethod.GET.name())
+                                new AntPathRequestMatcher("/api/web/labels", HttpMethod.GET.name()),
+                                new AntPathRequestMatcher("/api/v1/cli/hosts", HttpMethod.GET.name())
                         )
                 )
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())

@@ -12,8 +12,11 @@ DEV_SCANNER_URL := http://localhost:8000
 STAGING_API_URL := http://localhost:8080
 STAGING_WEB_URL := http://localhost
 STAGING_SERVER_IMAGE := skillhub-server:staging
-XTHUB_VERSION ?= 1.5
+XTHUB_VERSION ?= 1.9
 XTHUB_IMAGE_PLATFORM ?= linux/amd64
+XTHUB_CACHE_VERSION ?= 1.8
+XTHUB_BUILD_COMPONENTS ?= server,web,scanner,inspector
+XTHUB_USE_CACHED_RUNTIME ?= auto
 DEV_PROCESS := bash scripts/dev-process.sh
 DEV_SERVER_PREPARE := true
 DEV_SERVER_CMD := ./scripts/run-dev-app.sh
@@ -215,7 +218,7 @@ build: build-backend build-frontend ## 完整构建前后端
 build-builtin-skills: ## 校验并确定性打包官方内置 Skills
 	python3 scripts/build-builtin-skills.py
 
-test: test-backend test-frontend ## 运行前后端完整单元测试
+test: test-backend test-frontend test-cli ## 运行前后端和 CLI 完整单元测试
 
 test-builtin-skills: ## 验证内置 Skills 清单、打包结果和安全边界
 	bash scripts/tests/build-builtin-skills-test.sh
@@ -285,7 +288,7 @@ build-cli: ## 构建 CLI
 	cd cli && bun run build
 
 test-cli: ## 运行 CLI 单元测试
-	cd cli && bun test
+	cd cli && bun run test
 
 lint-cli: ## CLI 代码检查
 	cd cli && bun run lint
@@ -311,10 +314,11 @@ validate-release-config: ## 校验发布环境变量文件（默认 .env.release
 	./scripts/validate-release-config.sh .env.release
 
 build-images: ## 构建 XTHub 离线发布镜像（可指定 XTHUB_VERSION 和 XTHUB_IMAGE_PLATFORM）
-	docker build --platform "$(XTHUB_IMAGE_PLATFORM)" -t "xthub:$(XTHUB_VERSION)" -f server/Dockerfile server
-	docker build --platform "$(XTHUB_IMAGE_PLATFORM)" -t "xthub-web:$(XTHUB_VERSION)" -f web/Dockerfile .
-	docker build --platform "$(XTHUB_IMAGE_PLATFORM)" -t "xthub-scanner:$(XTHUB_VERSION)" scanner
-	docker build --platform "$(XTHUB_IMAGE_PLATFORM)" -t "xthub-inspector:$(XTHUB_VERSION)" inspector
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-images.ps1 -Version "$(XTHUB_VERSION)" -Platform "$(XTHUB_IMAGE_PLATFORM)" -CacheVersion "$(XTHUB_CACHE_VERSION)" -Components "$(XTHUB_BUILD_COMPONENTS)" -UseCachedRuntime "$(XTHUB_USE_CACHED_RUNTIME)"
+else
+	XTHUB_VERSION="$(XTHUB_VERSION)" XTHUB_IMAGE_PLATFORM="$(XTHUB_IMAGE_PLATFORM)" XTHUB_CACHE_VERSION="$(XTHUB_CACHE_VERSION)" XTHUB_BUILD_COMPONENTS="$(XTHUB_BUILD_COMPONENTS)" XTHUB_USE_CACHED_RUNTIME="$(XTHUB_USE_CACHED_RUNTIME)" bash scripts/build-images.sh
+endif
 
 staging: ## 构建并启动 staging 环境，运行 smoke test（混合模式：后端镜像 + 前端静态文件）
 	@echo "=== [1/5] Building backend JAR and Docker image ==="

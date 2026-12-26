@@ -147,6 +147,74 @@ class OfflinePluginImportIntegrationTest {
     }
 
     @Test
+    void oneNpmPackageImportsThreeHostsIntoOneReviewableRelease() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var gzip = new GZIPOutputStream(bytes);
+                var tar = new org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(gzip)) {
+            tarFile(tar, "package/.claude-plugin/plugin.json",
+                    """
+                    {"name":"shared","version":"1.2.0"}
+                    """);
+            tarFile(tar, "package/.codex-plugin/plugin.json",
+                    """
+                    {"name":"shared","version":"1.2.0","skills":["./skills/","./codex/skills/"],"hooks":"./hooks/codex.json"}
+                    """);
+            tarFile(tar, "package/package.json",
+                    """
+                    {"name":"shared","version":"1.2.0","pi":{"skills":["./skills"],"extensions":["./pi/index.js"]}}
+                    """);
+            tarFile(tar, "package/skills/shared/SKILL.md", "Shared");
+            tarFile(tar, "package/codex/skills/init/SKILL.md", "Init");
+            tarFile(tar, "package/hooks/codex.json", "{}");
+            tarFile(tar, "package/pi/index.js", "throw new Error('never execute')");
+            tarFile(tar, "package/templates/scripts/package.json", "{\"type\":\"commonjs\"}");
+        }
+        var owner = auth("plugin-owner", "USER");
+        var response = mvc.perform(post(base() + "/imports")
+                        .param("namespaceId", Long.toString(namespaceId))
+                        .param("format", "TGZ").param("repository", "false")
+                        .with(authentication(owner)).with(csrf())
+                        .contentType("application/octet-stream").content(bytes.toByteArray()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var preview = mapper.readTree(response.getContentAsByteArray()).path("data");
+        var candidates = preview.path("candidates");
+        assertThat(candidates.findValuesAsText("runtime"))
+                .containsExactlyInAnyOrder("claude-code", "codex", "pi");
+        var request = mapper.createObjectNode();
+        var selections = request.putArray("selections");
+        for (var candidate : candidates) {
+            assertThat(candidate.path("status").asText()).isEqualTo("NEW_PLUGIN");
+            assertThat(candidate.path("suggestedSlug").asText()).isEqualTo("shared");
+            selections.addObject().put("candidateId", candidate.path("id").asText())
+                    .put("visibility", "PUBLIC");
+        }
+        var results = call("/imports/" + preview.path("id").asText() + "/apply",
+                request.toString(), "plugin-owner", "USER").path("results");
+        assertThat(results.findValuesAsText("status")).containsExactly("IMPORTED", "IMPORTED", "IMPORTED");
+        assertThat(results.findValuesAsText("releaseId")).containsOnly(results.get(0).path("releaseId").asText());
+        String path = "/releases/" + results.get(0).path("releaseId").asLong();
+        var release = call(path + "/submit", "{}", "plugin-owner", "USER");
+        assertThat(release.path("status").asText()).isEqualTo("PENDING_REVIEW");
+        assertThat(release.path("distributions").findValuesAsText("runtimeKey"))
+                .containsExactlyInAnyOrder("claude-code", "codex", "pi");
+        assertThat(release.path("availableNativeChannels").toString()).contains("GIT", "NPM");
+        mvc.perform(get(base() + path + "/archive?runtime=pi").with(authentication(owner)))
+                .andExpect(status().isOk()).andExpect(content().bytes(bytes.toByteArray()));
+        for (String runtime : List.of("claude-code", "codex")) {
+            var archive = mvc.perform(get(base() + path + "/archive").param("runtime", runtime)
+                            .with(authentication(owner)))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+                var names = new ArrayList<String>();
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) names.add(entry.getName());
+                assertThat(names).contains(".claude-plugin/plugin.json", ".codex-plugin/plugin.json",
+                        "skills/shared/SKILL.md", "codex/skills/init/SKILL.md", "hooks/codex.json",
+                        "templates/scripts/package.json");
+            }
+        }
+    }
+
+    @Test
     void repositoryPermissionAndSelectionIsolationProtectNamespaceAndOtherUsersPreviews()
             throws Exception {
         byte[] source = repositoryZip();

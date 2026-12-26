@@ -23,8 +23,6 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "software_package_revision", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_software_package_app_sha256",
-                columnNames = {"application_id", "sha256"}),
         @UniqueConstraint(name = "uk_software_package_revision_no",
                 columnNames = {"release_id", "target_os", "target_arch", "target_distro",
                         "original_full_version", "revision_no"})

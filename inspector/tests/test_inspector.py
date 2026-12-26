@@ -67,11 +67,12 @@ def fake_runner(stdout: str = "", returncode: int = 0, stderr: str = ""):
     return run
 
 
-def ctx(package, runner, fmt_timeout: int = 60) -> ParseContext:
+def ctx(package, runner, fmt_timeout: int = 60,
+        max_bytes: int = 10 * 1024 * 1024) -> ParseContext:
     return ParseContext(
         path=str(package),
         subprocess_timeout_seconds=fmt_timeout,
-        max_extracted_bytes=10 * 1024 * 1024,
+        max_extracted_bytes=max_bytes,
         max_extracted_entries=10_000,
         runner=runner,
     )
@@ -204,6 +205,29 @@ def test_exe_with_version_strings_succeeds(tmp_path):
     verdict = inspect("EXE", ctx(package, fake_runner()))
     assert verdict.outcome == "SUCCEEDED"
     assert verdict.raw_version_fields is not None
+    assert verdict.raw_version_fields["ProductVersion"] == "9.9.9"
+
+
+def test_exe_with_resource_section_above_16_mib_uses_policy_limit(tmp_path):
+    blob = bytearray(pe_bytes(section_count=1))
+    section_table = 0x80 + 4 + 20 + 224
+    resource = bytearray(b"\x00" * (16 * 1024 * 1024 + 1))
+    resource[:len("ProductVersion".encode("utf-16-le"))] = "ProductVersion".encode("utf-16-le")
+    resource[len("ProductVersion".encode("utf-16-le")) : len("ProductVersion".encode("utf-16-le")) + 2] = b"\x00\x00"
+    version = "9.9.9".encode("utf-16-le") + b"\x00\x00"
+    value_start = len("ProductVersion".encode("utf-16-le")) + 2
+    resource[value_start : value_start + len(version)] = version
+    entry = section_table
+    blob[entry:entry + 8] = b".rsrc\x00\x00\x00"
+    struct.pack_into("<I", blob, entry + 16, len(resource))
+    struct.pack_into("<I", blob, entry + 20, len(blob))
+    blob += resource
+    package = tmp_path / "p.exe"
+    package.write_bytes(bytes(blob))
+
+    verdict = inspect("EXE", ctx(package, fake_runner(), max_bytes=32 * 1024 * 1024))
+
+    assert verdict.outcome == "SUCCEEDED"
     assert verdict.raw_version_fields["ProductVersion"] == "9.9.9"
 
 

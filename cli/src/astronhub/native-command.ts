@@ -15,6 +15,8 @@ export const runNative: Command = async (file, args, params = {}, showWindow = f
     PATH: process.platform === 'win32' ? `${process.env.SystemRoot}\\System32;${process.env.SystemRoot}` : '/usr/sbin:/usr/bin:/sbin:/bin',
     LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive'
   }
+  // nvm-windows finds the active Node through PATH. Expose only its configured link, not the caller's PATH.
+  if (process.platform === 'win32' && params.NVM_SYMLINK) env.PATH += ';' + params.NVM_SYMLINK
   for (const name of [
     'HOME', 'USER', 'LOGNAME', 'TMP', 'TEMP', 'TMPDIR', 'SystemRoot', 'windir', 'USERPROFILE',
     'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'CommonProgramFiles',

@@ -316,7 +316,6 @@ class SkillGovernanceServiceTest {
         SkillVersion otherVersion = new SkillVersion(2L, "2.0.0", "owner");
         setField(otherVersion, "id", 3L);
         otherVersion.setStatus(SkillVersionStatus.PUBLISHED);
-        given(skillVersionRepository.findBySkillId(1L)).willReturn(java.util.List.of(version, otherVersion));
         SkillFile readme = new SkillFile(version.getId(), "README.md", 10L, "text/markdown", "sha1", "skills/demo/readme");
         SkillFile icon = new SkillFile(version.getId(), "icon.png", 20L, "image/png", "sha2", "skills/demo/icon");
         given(skillFileRepository.findByVersionId(version.getId())).willReturn(java.util.List.of(readme, icon));
@@ -344,8 +343,6 @@ class SkillGovernanceServiceTest {
         SkillVersion otherVersion = new SkillVersion(1L, "2.0.0", "owner");
         setField(otherVersion, "id", 3L);
         otherVersion.setStatus(SkillVersionStatus.DRAFT);
-        given(skillVersionRepository.findBySkillId(1L))
-                .willReturn(java.util.List.of(rejectedVersion, otherVersion));
         given(skillFileRepository.findByVersionId(2L)).willReturn(java.util.List.of());
 
         service.deleteVersion(
@@ -373,7 +370,6 @@ class SkillGovernanceServiceTest {
         SkillVersion otherVersion = new SkillVersion(2L, "2.0.0", "owner");
         setField(otherVersion, "id", 3L);
         otherVersion.setStatus(SkillVersionStatus.PUBLISHED);
-        given(skillVersionRepository.findBySkillId(1L)).willReturn(java.util.List.of(version, otherVersion));
         SkillFile readme = new SkillFile(version.getId(), "README.md", 10L, "text/markdown", "sha1", "skills/demo/readme");
         SkillFile icon = new SkillFile(version.getId(), "icon.png", 20L, "image/png", "sha2", "skills/demo/icon");
         given(skillFileRepository.findByVersionId(version.getId())).willReturn(java.util.List.of(readme, icon));
@@ -405,7 +401,6 @@ class SkillGovernanceServiceTest {
         SkillVersion otherVersion = new SkillVersion(2L, "2.0.0", "owner");
         setField(otherVersion, "id", 3L);
         otherVersion.setStatus(SkillVersionStatus.PUBLISHED);
-        given(skillVersionRepository.findBySkillId(1L)).willReturn(java.util.List.of(version, otherVersion));
         SkillFile readme = new SkillFile(version.getId(), "README.md", 10L, "text/markdown", "sha1", "skills/demo/readme");
         SkillFile icon = new SkillFile(version.getId(), "icon.png", 20L, "image/png", "sha2", "skills/demo/icon");
         given(skillFileRepository.findByVersionId(version.getId())).willReturn(java.util.List.of(readme, icon));
@@ -433,19 +428,43 @@ class SkillGovernanceServiceTest {
     }
 
     @Test
-    void deleteVersion_rejectsPublishedVersion() {
+    void deleteVersion_removesPublishedVersion() {
         Skill skill = new Skill(1L, "demo", "owner", com.iflytek.skillhub.domain.skill.SkillVisibility.PUBLIC);
         setField(skill, "id", 1L);
         SkillVersion version = new SkillVersion(2L, "1.0.0", "owner");
         setField(version, "id", 2L);
         version.setStatus(SkillVersionStatus.PUBLISHED);
 
-        assertThrows(DomainBadRequestException.class,
-                () -> service.deleteVersion(skill, version, "owner", Map.of(), "127.0.0.1", "JUnit", "test-ns"));
+        service.deleteVersion(skill, version, "owner", Map.of(), "127.0.0.1", "JUnit", "test-ns");
 
-        verify(reviewTaskRepository, never()).deleteBySkillVersionIdIn(anyList());
-        verify(skillVersionRepository, never()).delete(any());
-        verify(objectStorageService, never()).deleteObject(any());
+        verify(reviewTaskRepository).deleteBySkillVersionIdIn(java.util.List.of(2L));
+        verify(skillFileRepository).deleteByVersionId(2L);
+        verify(securityScanService).softDeleteByVersionId(2L);
+        verify(skillVersionRepository).delete(version);
+    }
+
+    @Test
+    void deleteVersion_recalculatesLatestWhenDeletingPublishedVersion() {
+        Skill skill = new Skill(1L, "demo", "owner", com.iflytek.skillhub.domain.skill.SkillVisibility.PUBLIC);
+        setField(skill, "id", 1L);
+        skill.setLatestVersionId(2L);
+        SkillVersion version = new SkillVersion(1L, "1.0.0", "owner");
+        setField(version, "id", 2L);
+        version.setStatus(SkillVersionStatus.PUBLISHED);
+        version.setPublishedAt(Instant.parse("2026-03-18T10:00:00Z"));
+        SkillVersion fallback = new SkillVersion(1L, "0.9.0", "owner");
+        setField(fallback, "id", 3L);
+        fallback.setStatus(SkillVersionStatus.PUBLISHED);
+        fallback.setPublishedAt(Instant.parse("2026-03-17T10:00:00Z"));
+        given(skillVersionRepository.findBySkillIdAndStatus(1L, SkillVersionStatus.PUBLISHED))
+                .willReturn(java.util.List.of(version, fallback));
+        given(skillRepository.save(skill)).willReturn(skill);
+
+        service.deleteVersion(skill, version, "owner", Map.of(), "127.0.0.1", "JUnit", "test-ns");
+
+        assertThat(skill.getLatestVersionId()).isEqualTo(3L);
+        verify(skillRepository).flush();
+        verify(skillVersionRepository).delete(version);
     }
 
     @Test
@@ -474,20 +493,17 @@ class SkillGovernanceServiceTest {
     }
 
     @Test
-    void deleteVersion_rejectsLastRemainingVersion() {
+    void deleteVersion_allowsDeletingLastRemainingVersion() {
         Skill skill = new Skill(1L, "demo", "owner", com.iflytek.skillhub.domain.skill.SkillVisibility.PUBLIC);
         setField(skill, "id", 1L);
         SkillVersion version = new SkillVersion(2L, "1.0.0", "owner");
         setField(version, "id", 2L);
         version.setStatus(SkillVersionStatus.DRAFT);
-        given(skillVersionRepository.findBySkillId(1L)).willReturn(java.util.List.of(version));
 
-        DomainBadRequestException ex = assertThrows(DomainBadRequestException.class,
-                () -> service.deleteVersion(skill, version, "owner", Map.of(), "127.0.0.1", "JUnit", "test-ns"));
-        assertThat(ex.messageCode()).isEqualTo("error.skill.version.delete.lastVersion");
+        service.deleteVersion(skill, version, "owner", Map.of(), "127.0.0.1", "JUnit", "test-ns");
 
-        verify(reviewTaskRepository, never()).deleteBySkillVersionIdIn(anyList());
-        verify(skillVersionRepository, never()).delete(any());
+        verify(reviewTaskRepository).deleteBySkillVersionIdIn(java.util.List.of(2L));
+        verify(skillVersionRepository).delete(version);
     }
 
     @Test
@@ -506,7 +522,6 @@ class SkillGovernanceServiceTest {
         publishedVersion.setStatus(SkillVersionStatus.PUBLISHED);
         publishedVersion.setPublishedAt(Instant.parse("2026-03-17T10:00:00Z"));
 
-        given(skillVersionRepository.findBySkillId(1L)).willReturn(java.util.List.of(draftVersion, publishedVersion));
         given(skillVersionRepository.findBySkillIdAndStatus(1L, SkillVersionStatus.PUBLISHED))
                 .willReturn(java.util.List.of(publishedVersion));
         given(skillRepository.save(skill)).willReturn(skill);

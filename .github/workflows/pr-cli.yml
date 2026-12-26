@@ -30,7 +30,7 @@ jobs:
         working-directory: cli
       - run: bun run typecheck
         working-directory: cli
-      - run: bun test
+      - run: bun run test
         working-directory: cli
       - run: bun run build
         working-directory: cli

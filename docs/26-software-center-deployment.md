@@ -220,8 +220,9 @@ manual retry extends the auto-budget horizon instead of resetting the counter, s
   (`uploadIdleTimeoutMinutes`).
 - Cancelling a session marks it `CANCELLED`; completing it afterwards fails.
 - Identical bytes (same SHA-256) re-uploaded to the same application return
-  `409 duplicateSha256` — that is the crash-recovery signal that the previous
-  revision already exists; do not treat it as an error to retry blindly.
+  `409 duplicateSha256` while an active package revision still exists. After a
+  package is permanently deleted and reaches `DELETED`, its audit tombstone no
+  longer reserves the hash and the same installer can be uploaded again.
 - In unified publishing, re-uploading the original file for the same version and
   platform can resume the publisher's unconfirmed package. If its storage object
   is missing, SkillHub restores it from the new upload after verifying the size

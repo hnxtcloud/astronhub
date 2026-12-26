@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
   updateDependencySources: vi.fn(),
   getLocalAuth: vi.fn(),
   updateLocalAuth: vi.fn(),
+  getHostsProfile: vi.fn(),
+  updateHostsProfile: vi.fn(),
   listRoles: vi.fn(),
   listRoleGrants: vi.fn(),
   createRoleGrant: vi.fn(),
@@ -34,8 +36,9 @@ describe('SystemConfigPage', () => {
   })
 
   function setup(ruleList: unknown[] = []) {
-    api.getDependencySources.mockResolvedValue({ npmRegistry: '', mavenRepository: '', version: 0 })
+    api.getDependencySources.mockResolvedValue({ npmRegistry: '', mavenRepository: '', pypiIndex: '', goProxy: '', version: 0 })
     api.getLocalAuth.mockResolvedValue({ passwordLoginEnabled: true, selfRegistrationEnabled: true, version: 3 })
+    api.getHostsProfile.mockResolvedValue({ content: '127.0.0.1 xthub.local\n', version: 0, updatedAt: '2026-01-01T00:00:00Z' })
     api.listRoles.mockResolvedValue([{ code: 'SUPER_ADMIN', name: 'Super Admin' }, { code: 'USER', name: 'User' }])
     api.listRoleGrants.mockResolvedValue(ruleList)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -46,8 +49,8 @@ describe('SystemConfigPage', () => {
   it('saves both default sources and clears Maven independently using the displayed version', async () => {
     const npmRegistry = 'http://registry.example.test/repository/npm/'
     const mavenRepository = 'http://registry.example.test/repository/maven-public/'
-    api.updateDependencySources.mockResolvedValueOnce({ npmRegistry, mavenRepository, version: 1 })
-      .mockResolvedValueOnce({ npmRegistry, mavenRepository: '', version: 2 })
+    api.updateDependencySources.mockResolvedValueOnce({ npmRegistry, mavenRepository, pypiIndex: '', goProxy: '', version: 1 })
+      .mockResolvedValueOnce({ npmRegistry, mavenRepository: '', pypiIndex: '', goProxy: '', version: 2 })
     setup()
     const npmInput = await screen.findByLabelText('systemConfig.dependencySources.npmRegistry')
     const mavenInput = screen.getByLabelText('systemConfig.dependencySources.mavenRepository')
@@ -57,10 +60,10 @@ describe('SystemConfigPage', () => {
     expect(api.updateDependencySources).not.toHaveBeenCalled()
     fireEvent.click(save)
     await screen.findByText('systemConfig.saved')
-    expect(api.updateDependencySources.mock.calls[0]?.[0]).toEqual({ npmRegistry, mavenRepository, version: 0 })
+    expect(api.updateDependencySources.mock.calls[0]?.[0]).toEqual({ npmRegistry, mavenRepository, pypiIndex: '', goProxy: '', version: 0 })
     fireEvent.change(mavenInput, { target: { value: '' } })
     fireEvent.click(save)
-    await waitFor(() => expect(api.updateDependencySources.mock.calls[1]?.[0]).toEqual({ npmRegistry, mavenRepository: '', version: 1 }))
+    await waitFor(() => expect(api.updateDependencySources.mock.calls[1]?.[0]).toEqual({ npmRegistry, mavenRepository: '', pypiIndex: '', goProxy: '', version: 1 }))
   })
 
   it('stages changes, allows discard, and confirms lockout before saving the observed version', async () => {
@@ -69,7 +72,7 @@ describe('SystemConfigPage', () => {
     const checkbox = await screen.findByRole('checkbox', { name: 'systemConfig.passwordLogin' })
     fireEvent.click(checkbox)
     expect(api.updateLocalAuth).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'systemConfig.discard' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'systemConfig.discard' }).at(-1)!)
     expect((checkbox as HTMLInputElement).checked).toBe(true)
     fireEvent.click(checkbox)
     fireEvent.click(screen.getByRole('button', { name: 'systemConfig.saveChanges' }))

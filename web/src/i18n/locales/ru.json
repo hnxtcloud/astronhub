@@ -196,7 +196,7 @@
       },
       "cliFirst": {
         "title": "CLI в приоритете",
-        "description": "Нативный REST API, совместимость с существующими инструментами ClawHub CLI — без изменений на стороне клиента."
+        "description": "Нативный REST API, совместимость с существующими инструментами xthub-cli — без изменений на стороне клиента."
       }
     },
     "ctaTitle": "Готовы начать?",
@@ -215,7 +215,7 @@
       "discovery": "Пример автоматического поиска",
       "discoveryExample": "По запросу о погоде агент может найти в реестре подходящий навык, например @global/weather, и запросить подтверждение установки.",
       "webGuide": "Найдите приложение в каталоге и откройте его, чтобы установить навык или плагин, скопировать настройки MCP или выбрать пакет программы.",
-      "cliExample": "Можно запустить npx напрямую. Перед установкой замените пример с погодой на доступный навык из вашего реестра.",
+      "cliExample": "Можно запустить xthub напрямую. Перед установкой замените пример с погодой на доступный навык из вашего реестра.",
       "cliDocs": "Документация CLI",
       "tabs": {
         "agent": "Подключение Agent",
@@ -223,8 +223,8 @@
         "cli": "CLI"
       },
       "cli": {
-        "description": "Установите SkillHub CLI, чтобы искать и устанавливать навыки из этого реестра.",
-        "command": "npm i -g @astron-team/skillhub"
+        "description": "Установите xthub-cli, чтобы искать и устанавливать навыки из этого реестра.",
+        "command": "npm i -g xthub-cli"
       },
       "agent": {
         "description": "Отправьте промпт своему Agent, чтобы настроить xthub Registry",
@@ -233,23 +233,23 @@
       },
       "human": {
         "description": "Используйте xthub CLI для поиска и установки Skills",
-        "command": "npx @astron-team/skillhub@latest search <keyword> --registry https://www.example.com",
-        "commandTemplate": "npx @astron-team/skillhub@latest search <keyword> --registry {{url}}"
+        "command": "xthub search <keyword> --registry https://www.example.com",
+        "commandTemplate": "xthub search <keyword> --registry {{url}}"
       },
       "steps": {
         "configureEnv": {
           "title": "1. Настройте переменные окружения",
-          "description": "Настройте ClawHub CLI для подключения к xthub"
+          "description": "Настройте xthub-cli для подключения к xthub"
         },
         "installSkills": {
           "title": "2. Установите скиллы",
           "description": "Найдите и установите нужные скиллы",
-          "code": "# Поиск скиллов\nclawhub search <keyword>\n\n# Установить скилл\nclawhub install <skill>"
+          "code": "# Поиск скиллов\nxthub search <keyword>\n\n# Установить скилл\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. Опубликуйте скиллы",
           "description": "Делитесь скиллами с командой",
-          "code": "# Опубликовать скилл\nclawhub publish\n\n# Или через веб-интерфейс\n# Нажмите «Опубликовать скилл»"
+          "code": "# Опубликовать скилл\nxthub publish\n\n# Или через веб-интерфейс\n# Нажмите «Опубликовать скилл»"
         }
       }
     },
@@ -410,17 +410,17 @@
       "steps": {
         "configureEnv": {
           "title": "1. Настройте переменные окружения",
-          "description": "Настройте ClawHub CLI для подключения к xthub"
+          "description": "Настройте xthub-cli для подключения к xthub"
         },
         "installSkills": {
           "title": "2. Установите скиллы",
           "description": "Найдите и установите нужные скиллы",
-          "code": "# Поиск скиллов\nclawhub search <keyword>\n\n# Установить скилл\nclawhub install <skill>"
+          "code": "# Поиск скиллов\nxthub search <keyword>\n\n# Установить скилл\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. Опубликуйте скиллы",
           "description": "Делитесь скиллами с командой",
-          "code": "# Опубликовать скилл\nclawhub publish\n\n# Или через веб-интерфейс\n# Нажмите «Опубликовать скилл»"
+          "code": "# Опубликовать скилл\nxthub publish\n\n# Или через веб-интерфейс\n# Нажмите «Опубликовать скилл»"
         }
       }
     }
@@ -1297,8 +1297,6 @@
     "suiteMembershipOmitted": "Ещё доступных участников: {{count}}",
     "suiteMembershipMore": "Показано {{shown}} из {{total}} наборов. Остальные результаты доступны через API с пагинацией.",
     "suiteMembershipUnavailable": "Сейчас недоступно",
-    "installMethodClawhub": "ClawHub CLI",
-    "installMethodSkillhub": "xthub CLI",
     "installCommandUnsafeVersion": "Номер этой версии нельзя безопасно использовать в кроссплатформенной команде. Попросите автора исправить его.",
     "download": "Скачать",
     "labelsSectionTitle": "Метки",
@@ -2154,11 +2152,18 @@
     "intro": "Настройте источники зависимостей CLI, способы входа и роли для новых внешних учётных записей.",
     "dependencySources": {
       "title": "Источники зависимостей CLI",
-      "help": "xthub-cli может получить оба адреса по умолчанию. Чтобы удалить адрес, оставьте его поле пустым и сохраните изменения.",
+      "help": "xthub-cli обращается к этим источникам через прокси xthub, поэтому пользователям не нужен прямой доступ. Чтобы удалить адрес, оставьте поле пустым и сохраните изменения.",
       "npmRegistry": "Адрес частного реестра npm",
       "mavenRepository": "Адрес репозитория Maven",
+      "pypiIndex": "Адрес Simple Index PyPI",
+      "goProxy": "Адрес прокси модулей Go",
       "save": "Сохранить источники зависимостей"
     },
+    "hostsTitle": "Профиль hosts для интрасети",
+    "hostsHelp": "xthub-cli использует этот профиль при применении стандартных сопоставлений hosts. Изменения вступают в силу при следующем применении.",
+    "hostsLabel": "Сопоставления hosts",
+    "hostsFormat": "Одна запись hosts в строке, например 192.0.2.10 service.example. Максимум 64 КиБ.",
+    "hostsSave": "Сохранить профиль hosts",
     "passwordLoginHelp": "После отключения локальные учётные записи не смогут снова войти по паролю. Текущие сеансы действуют до истечения срока.",
     "selfRegistrationHelp": "После отключения посетители не смогут создавать локальные учётные записи. Существующие записи не затронуты.",
     "unsaved": "Есть несохранённые изменения",
@@ -2773,6 +2778,10 @@
     "iconHint": "PNG или JPEG до 2 МБ, не более 2048 × 2048 пикселей. Лучше использовать квадратное изображение.",
     "invalidIcon": "Файл повреждён или слишком велик. Выберите другой.",
     "iconSaved": "Значок обновлён",
+    "iconExtracting": "Извлечение значка из установщика Windows…",
+    "iconAutoDetected": "Значок извлечён из установщика Windows и будет применён после загрузки пакета.",
+    "iconAutoSaved": "Значок приложения установлен из установщика Windows",
+    "iconAutoSaveFailed": "Пакет загружен, но значок не удалось сохранить автоматически. Загрузите его вручную позже.",
     "cliCommand": "Имя команды CLI",
     "cliHint": "Введите имя исполняемого файла без .exe для ZIP, TAR.GZ или TAR.XZ. Оставьте поле пустым, чтобы отключить установку через CLI.",
     "cliInvalid": "Начните со строчной латинской буквы. Допускаются строчные латинские буквы, цифры, дефисы и подчёркивания. Не используйте зарезервированные имена системы и xthub.",
@@ -2800,12 +2809,17 @@
     "slug": "Слаг",
     "name": "Название",
     "description": "Описание",
+    "noDescription": "Описание отсутствует",
+    "editDescription": "Изменить описание",
+    "editDescriptionDescription": "Обновите описание приложения {{name}} в каталоге программ.",
     "noCategory": "Без категории",
     "releasesOf": "Версии «{{name}}»",
     "createRelease": "Новая версия",
     "createReleaseDescription": "Объедините сборки пакетов под одной отображаемой версией.",
     "displayVersion": "Отображаемая версия",
     "releaseNotes": "Примечания к версии",
+    "editReleaseNotes": "Изменить примечания к версии",
+    "editReleaseNotesDescription": "Изменить примечания к версии {{version}}.",
     "noReleases": "Версий пока нет",
     "file": "Файл",
     "platform": "Платформа",
@@ -3420,6 +3434,7 @@
     "update": "Новая версия",
     "manage": "Управление",
     "new": "Опубликовать",
+    "publishAnother": "Опубликовать ещё",
     "legacy": "Страница доступна для существующих операций управления. Новые публикации используют единый процесс.",
     "allTypes": "Все типы",
     "allTasks": "Все задачи",

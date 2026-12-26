@@ -182,16 +182,15 @@ public class SkillGovernanceService {
                               String userAgent,
                               String namespaceSlug) {
         assertCanManageLifecycle(skill, actorUserId, userNamespaceRoles);
+        // Owners and namespace administrators may permanently remove a release when they need
+        // to correct a package and publish the same version coordinate again. Versions still
+        // being reviewed or scanned must finish (or be withdrawn) before they can be deleted.
         if (version.getStatus() != SkillVersionStatus.DRAFT
                 && version.getStatus() != SkillVersionStatus.REJECTED
                 && version.getStatus() != SkillVersionStatus.SCAN_FAILED
-                && version.getStatus() != SkillVersionStatus.UPLOADED) {
+                && version.getStatus() != SkillVersionStatus.UPLOADED
+                && version.getStatus() != SkillVersionStatus.PUBLISHED) {
             throw new DomainBadRequestException("error.skill.version.delete.unsupported", version.getVersion());
-        }
-
-        long versionCount = skillVersionRepository.findBySkillId(skill.getId()).size();
-        if (versionCount <= 1) {
-            throw new DomainBadRequestException("error.skill.version.delete.lastVersion", version.getVersion());
         }
 
         // Rejected versions retain terminal review history whose FK must not outlive the version.
@@ -206,15 +205,23 @@ public class SkillGovernanceService {
         deleteStorageAfterCommit(skill, namespaceSlug, storageKeys);
         skillFileRepository.deleteByVersionId(version.getId());
         securityScanService.softDeleteByVersionId(version.getId());
+        boolean wasPublished = version.getStatus() == SkillVersionStatus.PUBLISHED;
         // FK 约束 fk_skill_latest_version 阻止删除 skill_version 当 skill.latest_version_id 还指向它。
         // 必须先解开引用并 flush，让 PG 在 delete 时看不到引用。
         if (version.getId().equals(skill.getLatestVersionId())) {
-            skill.setLatestVersionId(findLatestPublishedVersionId(skill.getId()));
+            // Exclude the version being deleted.  A published version is still returned by the
+            // status query until the delete is flushed, so selecting without this exclusion would
+            // leave latest_version_id pointing at a row that no longer exists.
+            skill.setLatestVersionId(findLatestPublishedVersionId(skill.getId(), version.getId()));
             skill.setUpdatedBy(actorUserId);
             skillRepository.save(skill);
             skillRepository.flush();
         }
         skillVersionRepository.delete(version);
+        if (wasPublished) {
+            // Rebuild the skill search projection after removing a publicly visible version.
+            eventPublisher.publishEvent(new SkillDisplayChangedEvent(skill.getId()));
+        }
         auditLogService.record(
                 actorUserId,
                 "DELETE_SKILL_VERSION",
@@ -334,7 +341,12 @@ public class SkillGovernanceService {
     }
 
     private Long findLatestPublishedVersionId(Long skillId) {
+        return findLatestPublishedVersionId(skillId, null);
+    }
+
+    private Long findLatestPublishedVersionId(Long skillId, Long excludedVersionId) {
         return skillVersionRepository.findBySkillIdAndStatus(skillId, SkillVersionStatus.PUBLISHED).stream()
+                .filter(candidate -> !java.util.Objects.equals(candidate.getId(), excludedVersionId))
                 .max(java.util.Comparator
                         .comparing(SkillVersion::getPublishedAt, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
                         .thenComparing(SkillVersion::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))

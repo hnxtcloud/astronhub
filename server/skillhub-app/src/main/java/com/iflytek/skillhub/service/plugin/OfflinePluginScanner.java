@@ -393,7 +393,8 @@ public class OfflinePluginScanner {
                 root.runtime().equals("pi")
                         && format.equals("TGZ")
                         && root.path().equals("package/")
-                        && roots.size() == 1
+                        // Multiple host manifests can describe the same complete npm package.
+                        && roots.stream().allMatch(other -> other.path().equals(root.path()))
                         && selected.size() == files.size();
         String artifactFormat = root.runtime().equals("pi") ? "TGZ" : "ZIP";
         Path artifact =
@@ -441,14 +442,14 @@ public class OfflinePluginScanner {
         boolean exclude = glob && reference.startsWith("!");
         String value = exclude ? reference.substring(1) : reference;
         value = value.startsWith("./") ? value.substring(2) : value;
-        safePath(value.endsWith("/") ? value.substring(0, value.length() - 1) : value);
+        String directoryPrefix = safePath(stripDirectory(value)) + "/";
         String pattern = value;
         List<String> matches =
                 files.keySet().stream()
                         .filter(
                                 p ->
                                         p.equals(pattern)
-                                                || p.startsWith(pattern + "/")
+                                                || p.startsWith(directoryPrefix)
                                                 || (glob
                                                         && FileSystems.getDefault()
                                                                 .getPathMatcher("glob:" + pattern)

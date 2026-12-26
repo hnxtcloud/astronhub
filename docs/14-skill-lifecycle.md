@@ -150,7 +150,7 @@ Status: current code-aligned reference
 ## 6. 权限边界
 
 - `withdraw-review`：仅提交人本人
-- 删除版本：owner 或 namespace 管理者，且仅限 `DRAFT` / `REJECTED`
+- 删除版本：owner 或 namespace 管理者，可删除 `DRAFT` / `REJECTED` / `SCAN_FAILED` / `UPLOADED` / `PUBLISHED`，删除最后一个版本后 `latestVersionId` 置空，版本坐标可以重新发布
 - 归档 / 取消归档：owner 或 namespace 管理者
 - 隐藏 / 恢复技能、撤回已发布版本：平台技能治理权限
 

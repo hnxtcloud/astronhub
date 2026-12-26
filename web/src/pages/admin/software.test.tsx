@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
-import { cleanup, render, fireEvent } from '@testing-library/react'
+import { cleanup, render, fireEvent, waitFor } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -94,11 +94,13 @@ const hooks = vi.hoisted(() => ({
   useAdminSoftwareApps: vi.fn(),
   useSoftwareCategories: vi.fn(),
   useCreateSoftwareApp: vi.fn(),
+  useUpdateSoftwareApp: vi.fn(),
   useSetSoftwareAppStatus: vi.fn(),
   useSetSoftwareGuestAccess: vi.fn(),
   useSetSoftwareCliCommand: vi.fn(),
   useSoftwareReleases: vi.fn(),
   useCreateSoftwareRelease: vi.fn(),
+  useUpdateSoftwareReleaseNotes: vi.fn(),
   useSetPackageStatus: vi.fn(),
   usePackageMetadataPreview: vi.fn(),
   useConfirmPackageMetadata: vi.fn(),
@@ -109,12 +111,14 @@ vi.mock('@/features/software/use-software-queries', () => ({
   useAdminSoftwareApps: hooks.useAdminSoftwareApps,
   useSoftwareCategories: hooks.useSoftwareCategories,
   useCreateSoftwareApp: hooks.useCreateSoftwareApp,
+  useUpdateSoftwareApp: hooks.useUpdateSoftwareApp,
   useSetSoftwareAppStatus: hooks.useSetSoftwareAppStatus,
   useSetSoftwareGuestAccess: hooks.useSetSoftwareGuestAccess,
   useSetSoftwareIcon: () => ({ isPending: false }),
   useSetSoftwareCliCommand: hooks.useSetSoftwareCliCommand,
   useSoftwareReleases: hooks.useSoftwareReleases,
   useCreateSoftwareRelease: hooks.useCreateSoftwareRelease,
+  useUpdateSoftwareReleaseNotes: hooks.useUpdateSoftwareReleaseNotes,
   useSetPackageStatus: hooks.useSetPackageStatus,
   usePackageMetadataPreview: hooks.usePackageMetadataPreview,
   useConfirmPackageMetadata: hooks.useConfirmPackageMetadata,
@@ -167,6 +171,7 @@ function mockDefaults() {
     data: [{ id: 1, code: 'dev', name: 'Development', sortOrder: 0 }],
   })
   hooks.useCreateSoftwareApp.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  hooks.useUpdateSoftwareApp.mockReturnValue({ mutate: vi.fn(), isPending: false, error: null })
   hooks.useSetSoftwareAppStatus.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useSetSoftwareGuestAccess.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useSetSoftwareCliCommand.mockReturnValue({ mutate: vi.fn(), isPending: false })
@@ -185,6 +190,7 @@ function mockDefaults() {
     isLoading: false,
   })
   hooks.useCreateSoftwareRelease.mockReturnValue({ mutate: vi.fn(), isPending: false })
+  hooks.useUpdateSoftwareReleaseNotes.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useSetPackageStatus.mockReturnValue({
     mutate: vi.fn((_input: unknown, options?: { onSuccess?: () => void }) =>
       options?.onSuccess?.()),
@@ -225,6 +231,69 @@ describe('AdminSoftwarePage', () => {
     // unconfirmed draft offers confirm; confirmed draft offers publish
     expect(view.container.textContent).toContain('softwareAdmin.confirmPackage')
     expect(view.container.textContent).toContain('softwareAdmin.publish')
+  })
+
+  it('refreshes the managed application icon when the catalog query changes', async () => {
+    const original = { ...draftApp, iconVersion: 'old-version' }
+    hooks.useAdminSoftwareApps.mockReturnValue({
+      data: { items: [original], total: 1, page: 0, size: 20 },
+      isLoading: false,
+    })
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    expect(view.container.querySelector('img[src*="/icon/old-version"]')).toBeTruthy()
+
+    hooks.useAdminSoftwareApps.mockReturnValue({
+      data: { items: [{ ...original, iconVersion: 'new-version' }], total: 1, page: 0, size: 20 },
+      isLoading: false,
+    })
+    view.rerender(<AdminSoftwarePage />)
+
+    await waitFor(() => expect(view.container.querySelector('img[src*="/icon/new-version"]')).toBeTruthy())
+    expect(view.container.querySelector('img[src*="/icon/old-version"]')).toBeNull()
+  })
+
+  it('edits release notes for an existing release', () => {
+    const updateNotes = vi.fn()
+    hooks.useUpdateSoftwareReleaseNotes.mockReturnValue({ mutate: updateNotes, isPending: false })
+
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.editReleaseNotes' }))
+
+    const notes = view.getByLabelText('softwareAdmin.releaseNotes')
+    expect((notes as HTMLTextAreaElement).value).toBe('')
+    fireEvent.change(notes, { target: { value: '修复启动问题\n新增自动更新' } })
+    const saveButtons = view.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    expect(updateNotes).toHaveBeenCalledWith(
+      { releaseId: 3, releaseNotes: '修复启动问题\n新增自动更新' },
+      expect.anything(),
+    )
+  })
+
+  it('edits the software description from the selected application', () => {
+    const updateApp = vi.fn()
+    hooks.useUpdateSoftwareApp.mockReturnValue({ mutate: updateApp, isPending: false, error: null })
+
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.editDescription' }))
+
+    const description = view.getByLabelText('softwareAdmin.description')
+    fireEvent.change(description, { target: { value: '用于演示桌面应用。' } })
+    fireEvent.click(view.getAllByRole('button', { name: 'common.save' })[0])
+
+    expect(updateApp).toHaveBeenCalledWith({
+      appId: 1,
+      request: {
+        name: 'Demo App',
+        description: '用于演示桌面应用。',
+        iconObjectKey: undefined,
+        categoryCode: 'dev',
+      },
+    }, expect.any(Object))
   })
 
   it('checks the executable name before enabling CLI installation', () => {

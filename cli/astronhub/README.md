@@ -31,7 +31,7 @@ xthub uninstall tool:rtk
 
 ## CLI 自更新
 
-从 0.4.0 起，使用 npm 全局安装的 xthub-cli 可以直接更新。
+从 0.4.1 起，使用 npm 全局安装的 xthub-cli 可以直接更新。
 
 ```sh
 xthub self-update
@@ -39,7 +39,7 @@ xthub self-update
 
 使用 `xthub self-update --check` 只检查版本，`--dry-run` 效果相同。添加 `--json` 可读取当前版本、最新版本和是否已更新。追加 `--registry https://hub.example/internal/` 可为本次更新指定 xthub 站点，包含部署前缀。更新完成后执行 `xthub --version` 查看版本。已是最新版或当前版本更高时不会重新安装。
 
-0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.4.0.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
+0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.4.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
 
 更新从站点读取 `registry/cli/xthub-cli/latest.json`，核对包大小和 SHA-256。使用 CLI 专用 npm 仓库时，读取 `xthub-cli/latest`，校验同一仓库内的 `dist.tarball` 和 `dist.integrity`（SHA-512 或 SHA-256）。请使用可信的发布源，优先选择 HTTPS。摘要来自同一发布源，无法替代发布者签名。CLI 会核对包名、版本、命令入口，再让 npm 离线安装已校验的包并禁用安装脚本。缺少摘要或校验不通过时停止，保留当前版本。
 
@@ -57,7 +57,7 @@ xthub config set cliNpmRegistry https://npm.example.internal/repository/npm-publ
 
 ## 管理内网 hosts
 
-`xthub hosts` 使用随 CLI 打包的内网映射清单，包含 `auth.xt.com`、`xthub.xt.com` 和 `ai.xt.com`。命令可以离线运行。
+`xthub hosts` 默认使用 xthub 站点发布的内网映射清单，包含 `auth.xt.com`、`xthub.xt.com` 和 `ai.xt.com`。`apply` 在未指定本地 profile 时会检查站点上的最新清单，站点不可用或不支持该接口时回退到 CLI 内置清单。可以用 `--registry <url>` 指定站点。
 
 ```sh
 xthub hosts list
@@ -69,7 +69,7 @@ xthub hosts remove --yes
 
 默认读取 Windows 的 `%SystemRoot%\System32\drivers\etc\hosts`，或 macOS、Linux 的 `/etc/hosts`。写入系统文件时，在 Windows 使用管理员终端，在 macOS、Linux 使用 `sudo`。可以用 `--hosts-file <path>` 对一个已有的副本试用。
 
-`apply` 同步 `# BEGIN xthub hosts` 到 `# END xthub hosts` 之间的条目，`remove` 移除整个区段。区段外已有的相同映射会直接复用。同一域名在区段外映射到了其他地址时，CLI 会报告冲突并停止写入。可传入自己的 hosts 格式清单，例如 `xthub hosts apply ./team-hosts.txt --dry-run --json`。该清单将作为这次同步的完整映射来源。
+`apply` 同步 `# BEGIN xthub hosts` 到 `# END xthub hosts` 之间的条目，`remove` 移除整个区段。区段外已有的相同映射会直接复用。同一域名在区段外映射到了其他地址时，CLI 会报告冲突并停止写入。可传入自己的 hosts 格式清单，例如 `xthub hosts apply ./team-hosts.txt --dry-run --json`。该清单将作为这次同步的完整映射来源，不请求站点 profile。
 
 ## 本地构建与试用
 
@@ -86,7 +86,7 @@ npm pack ./dist/xthub-cli --pack-destination ./dist
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.4.0.tgz
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.4.1.tgz
 xthub --version
 ```
 
@@ -94,7 +94,7 @@ xthub --version
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
 制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
-产物为 `dist/xthub-cli-intranet-0.4.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+产物为 `dist/xthub-cli-intranet-0.4.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
 ## 查看和修改配置
@@ -118,9 +118,9 @@ $env:ASTRONHUB_DEFAULT_SKILL_REGISTRY = 'https://hub.example.internal/astronhub/
 bun run prepare:xthub-intranet
 ```
 
-超级管理员可在「系统配置 → CLI 依赖源」设置 npm 私服地址和 Maven 仓库地址，并通过管理 API 配置 PyPI 和 Go 代理。`xthub config fetch --json` 返回 `npmRegistry`、`mavenRepository`、`pypiIndex` 和 `goProxy`，未配置的地址显示为空字符串。npm 和 pnpm 共用站点提供的 npm 地址。
+超级管理员可在「系统配置 → CLI 依赖源」设置 npm 私服、Maven、PyPI 和 Go 源地址。`xthub config fetch --json` 返回这四类源的 xthub 中转地址，未配置的地址显示为空字符串。xthub 服务端访问真实源，npm 元数据中的压缩包地址也会经过 xthub 中转，因此用户无需直连内网源。npm 和 pnpm 共用站点提供的 npm 地址。
 
-安装 Node 依赖时，优先使用 `--registry`、`ASTRONHUB_NPM_REGISTRY` 或本地 `npmRegistry`，其次使用管理员设置的默认源。已有本地覆盖的用户可从配置文件中移除 `npmRegistry` 来启用服务端默认源。
+安装 Node 依赖时，优先使用 `--registry`、`ASTRONHUB_NPM_REGISTRY` 或本地 `npmRegistry`，其次使用管理员设置的默认 xthub 中转源。已有本地覆盖的用户可从配置文件中移除 `npmRegistry` 来启用服务端中转。
 站点不可用或尚未配置默认源时，CLI 会提示修复配置。旧版服务端仍可通过本地覆盖继续使用。
 需要认证时，npm 私服用 `ASTRONHUB_NPM_TOKEN`，xthub 目录操作用 `ASTRONHUB_TOKEN` 或登录凭据。
 npm 私服的 token 应具备读取元数据和压缩包的权限。原生 npm/pnpm 获取私服压缩包时，仍需有效的 `.npmrc` 认证配置。
@@ -361,7 +361,7 @@ xthub install axios --pm pnpm -w
 
 安装期间临时启动仅监听 `127.0.0.1` 的 registry 网关，将 `/@scope%2fpackage` 元数据路径转换为
 `/@scope/package` 再访问配置的私服，因此也能处理间接依赖和版本范围。
-元数据中的 `dist.tarball` 保持私服原始地址，避免将临时网关端口写入锁文件。npm 审计请求在兼容模式下关闭。
+管理员默认源由 xthub 服务端中转，元数据中的 `dist.tarball` 会改写为稳定的 xthub 地址。CLI 本地网关仍用于处理 scoped 包路径和显式 `--registry` 源。npm 审计请求在兼容模式下关闭。
 网关只提供 GET/HEAD，拒绝上游重定向，并在安装结束后关闭。
 
 试用限制：原有 `.npmrc` 中的 `@scope:registry` 会优先于普通 registry，可能绕过网关，需先检查这类配置。

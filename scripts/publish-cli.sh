@@ -213,7 +213,7 @@ log_stage "running typecheck"
 (cd "$CLI_DIR" && bun run typecheck)
 
 log_stage "running tests"
-(cd "$CLI_DIR" && bun test)
+(cd "$CLI_DIR" && bun run test)
 
 log_stage "running build"
 (cd "$CLI_DIR" && bun run build)

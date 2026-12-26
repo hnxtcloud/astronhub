@@ -74,3 +74,32 @@ test('imports a custom profile and stops on conflicting mappings or invalid inpu
   expect((await invoke('remove', '--yes')).code).toBe(6)
   expect(await readFile(path, 'utf8')).toBe(damaged)
 }, 30_000)
+
+test('uses the latest managed hosts profile from the configured xthub site', async () => {
+  const fixture = await temporaryProject()
+  const path = join(fixture.root, 'hosts')
+  await writeFile(path, '127.0.0.1 localhost\n')
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      if (new URL(request.url).pathname !== '/api/v1/cli/hosts') return new Response('not found', { status: 404 })
+      return Response.json({ code: 0, data: {
+        version: '2026.12.21.1',
+        content: '192.0.2.44 managed.example\n'
+      } })
+    }
+  })
+  try {
+    const invoke = (...args: string[]) => run([
+      'hosts', ...args, '--hosts-file', path, '--registry', `http://127.0.0.1:${server.port}`, '--json'
+    ], fixture)
+    const preview = await invoke('apply', '--dry-run')
+    expect(preview.code).toBe(0)
+    expect(JSON.parse(preview.stdout)).toMatchObject({
+      items: [expect.objectContaining({ hostname: 'managed.example', addresses: ['192.0.2.44'] })],
+      wouldChange: true
+    })
+  } finally {
+    server.stop(true)
+  }
+}, 30_000)

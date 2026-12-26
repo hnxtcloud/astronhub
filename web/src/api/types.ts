@@ -36,6 +36,12 @@ export interface SystemAuthSettings {
   updatedAt: string
 }
 
+export interface HostsProfile {
+  content: string
+  version: number
+  updatedAt: string
+}
+
 export interface ExternalRoleGrantRule {
   id: number
   providerCode: string
@@ -823,6 +829,7 @@ export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'desc
 export type SoftwareAppAdminSummary = SoftwareAppSummary & Pick<SoftwareDto<'SoftwareAppAdminSummaryResponse', 'cliCommand'>, 'status' | 'updatedAt' | 'guestAccessEnabled' | 'cliCommand'>
 export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
 export type SoftwareRelease = Omit<SoftwareDto<'SoftwareReleaseResponse', 'releaseNotes' | 'publishedAt'>, 'packages'> & { packages: SoftwarePackage[] }
+export type SoftwareReleaseUpdate = components['schemas']['SoftwareReleaseUpdateRequest']
 export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'iconVersion' | 'categoryCode' | 'categoryName' | 'cliCommand'>, 'releases'> & { releases: SoftwareRelease[] }
 export type SoftwareUploadSessionCreateRequest = components['schemas']['SoftwareUploadSessionCreateRequest']
 export type SoftwareUploadSession = SoftwareDto<'SoftwareUploadSessionResponse', 'targetDistro'>
@@ -845,4 +852,5 @@ export type SoftwareDownloadSession = SoftwareDto<'SoftwareDownloadSessionRespon
 export type SoftwareServiceNode = SoftwareDto<'SoftwareServiceNodeResponse'>
 export type SoftwareInspectorHealth = SoftwareDto<'SoftwareInspectorHealthResponse'>
 export type SoftwareAppCreate = components['schemas']['SoftwareAppCreateRequest']
+export type SoftwareAppUpdate = components['schemas']['SoftwareAppUpdateRequest']
 export type SoftwareReleaseCreate = components['schemas']['SoftwareReleaseCreateRequest']

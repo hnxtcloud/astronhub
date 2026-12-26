@@ -1,6 +1,8 @@
 # Build the architecture-neutral JAR on the Buildx host. This avoids emulating
 # the complete Maven build when the target image is linux/riscv64.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
+ARG SERVER_BUILD_BASE=eclipse-temurin:21-jdk-alpine
+ARG SERVER_RUNTIME_BASE=eclipse-temurin:21-jre-noble
+FROM --platform=$BUILDPLATFORM ${SERVER_BUILD_BASE} AS build
 ARG BUILDARCH
 WORKDIR /app
 
@@ -30,7 +32,7 @@ RUN --mount=type=cache,id=skillhub-maven-${BUILDARCH},target=/root/.m2,sharing=l
 # ---- Runtime Stage ----
 # The Noble variant publishes a linux/riscv64 image; the Alpine JRE currently
 # used by this project is limited to amd64 and arm64.
-FROM eclipse-temurin:21-jre-noble
+FROM ${SERVER_RUNTIME_BASE}
 ARG TARGETARCH
 # Keep the Alpine image's numeric IDs so existing storage volumes remain writable.
 RUN --mount=type=cache,id=skillhub-apt-archives-${TARGETARCH},target=/var/cache/apt,sharing=locked \

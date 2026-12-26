@@ -1,7 +1,7 @@
 import { ApplicationIcon } from '@/shared/components/application-icon'
 import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { SoftwareDeletionControl } from '@/features/software/management-controls'
-import { KeyboardEvent, useEffect, useState } from 'react'
+import { KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
@@ -39,7 +39,9 @@ import {
   runChunkedUpload,
   useAdminSoftwareApps,
   useCreateSoftwareApp,
+  useUpdateSoftwareApp,
   useCreateSoftwareRelease,
+  useUpdateSoftwareReleaseNotes,
   useSetPackageStatus,
   usePackageMetadataPreview,
   useConfirmPackageMetadata,
@@ -50,12 +52,15 @@ import {
   useSoftwareReleases,
 } from '@/features/software/use-software-queries'
 
-import type { SoftwareAppAdminSummary, SoftwarePackage } from '@/api/types'
+import type { SoftwareAppAdminSummary, SoftwarePackage, SoftwareRelease } from '@/api/types'
 import type { UpdateRelease } from '@/api/software-updates'
 import { SoftwareUpdateManager, SoftwareUpdateSourceManager } from '@/features/software/software-update-manager'
 import { useSoftwareUpdateCatalog } from '@/features/software/use-software-update-catalog'
 import { SoftwarePublisherManager } from '@/features/software/software-publisher-manager'
 import { withBasePath } from '@/shared/lib/base-path'
+import { softwareApi } from '@/api/client'
+import { toast } from '@/shared/lib/toast'
+import { extractWindowsSoftwareIcon } from '@/features/software/windows-exe-icon'
 
 const ALL_STATUS = '__all__'
 
@@ -90,7 +95,14 @@ export function AdminSoftwarePage() {
   const setGuestAccess = useSetSoftwareGuestAccess()
 
   const apps = data?.items ?? []
-  const activeApp = apps.find(app => app.id === (selectedApp?.id ?? Number(initial.get('appId')))) ?? selectedApp
+  const activeApp = selectedApp ?? apps.find(app => app.id === Number(initial.get('appId')))
+  useEffect(() => {
+    const refreshed = data?.items.find(app => app.id === selectedApp?.id)
+    if (!refreshed) return
+    // Keep the managed application in sync with catalog refetches so replaced
+    // icons and other server-side edits immediately refresh the detail header.
+    setSelectedApp(current => current?.id === refreshed.id ? { ...current, ...refreshed } : current)
+  }, [data, selectedApp?.id])
   const changingActiveApp = activeApp != null && setGuestAccess.variables?.appId === activeApp.id
   const totalElements = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(totalElements / 20))
@@ -223,7 +235,14 @@ export function AdminSoftwarePage() {
           <Card className="space-y-2 p-4">
             <div className="flex flex-wrap items-center gap-3 border-b pb-4">
               <ApplicationIcon type="SOFTWARE" slug={activeApp.slug} appId={activeApp.id} iconVersion={activeApp.iconVersion} />
-              <span className="min-w-0 flex-1 break-words font-semibold">{activeApp.name}</span>
+              <div className="min-w-0 flex-1">
+                <div className="break-words font-semibold">{activeApp.name}</div>
+                <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">
+                  {activeApp.description || t('softwareAdmin.noDescription')}
+                </p>
+              </div>
+              <SoftwareDescriptionEditor key={`${activeApp.id}-${activeApp.description ?? ''}`} app={activeApp}
+                onSaved={updated => setSelectedApp(updated)} />
               <SoftwareIconEditor key={activeApp.id} app={activeApp}
                 onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
             </div>
@@ -246,7 +265,8 @@ export function AdminSoftwarePage() {
             <CliCommandSetting key={activeApp.id} app={activeApp}
               onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
           </Card>
-          <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name} formatDate={formatDate} />
+          <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name}
+            formatDate={formatDate} />
         </>
       )}
 
@@ -261,6 +281,69 @@ export function AdminSoftwarePage() {
       />
 
     </div>
+  )
+}
+
+function SoftwareDescriptionEditor(props: {
+  app: SoftwareAppAdminSummary
+  onSaved: (app: SoftwareAppAdminSummary) => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [description, setDescription] = useState(props.app.description ?? '')
+  const save = useUpdateSoftwareApp()
+
+  const submit = () => {
+    save.mutate({
+      appId: props.app.id,
+      request: {
+        name: props.app.name,
+        description: description.trim() || undefined,
+        iconObjectKey: props.app.iconObjectKey ?? undefined,
+        categoryCode: props.app.categoryCode ?? undefined,
+      },
+    }, {
+      onSuccess: app => {
+        // The profile endpoint returns the public summary. Keep admin-only
+        // fields from the selected row until the admin list refetch completes.
+        props.onSaved({ ...props.app, description: app.description })
+        setOpen(false)
+      },
+    })
+  }
+
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => {
+        setDescription(props.app.description ?? '')
+        setOpen(true)
+      }}>
+        {t('softwareAdmin.editDescription')}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('softwareAdmin.editDescription')}</DialogTitle>
+            <DialogDescription>{t('softwareAdmin.editDescriptionDescription', { name: props.app.name })}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="software-app-description-edit">{t('softwareAdmin.description')}</Label>
+            <Textarea
+              id="software-app-description-edit"
+              value={description}
+              maxLength={20000}
+              rows={8}
+              onChange={event => setDescription(event.target.value)}
+            />
+          </div>
+          {save.error ? <p role="alert" className="text-sm text-destructive">{save.error.message}</p> : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+            <Button onClick={submit} disabled={save.isPending}>{t('common.save')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -382,9 +465,11 @@ function AppReleaseManager(props: {
   const queryClient = useQueryClient()
   const releases = useSoftwareReleases(props.appId)
   const createRelease = useCreateSoftwareRelease()
+  const updateReleaseNotes = useUpdateSoftwareReleaseNotes()
   const publishSearch = new URLSearchParams({ tab: 'SOFTWARE', appId: String(props.appId), slug: props.appSlug, name: props.appName })
   const setPackageStatus = useSetPackageStatus()
   const [createReleaseOpen, setCreateReleaseOpen] = useState(false)
+  const [editRelease, setEditRelease] = useState<SoftwareRelease | null>(null)
   const [uploadTarget, setUploadTarget] = useState<{ id?: number; file?: File; snapshot?: UpdateRelease } | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<SoftwarePackage | null>(null)
 
@@ -423,9 +508,21 @@ function AppReleaseManager(props: {
           return (
           <div key={release.id} className="space-y-2 rounded-md border p-3">
             <div className="flex items-baseline justify-between">
-              <div className="font-medium">{pendingMetadata ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
-              <div className="text-xs text-muted-foreground">
-                {release.publishedAt ? props.formatDate(release.publishedAt) : ''}
+              <div>
+                <div className="font-medium">{pendingMetadata ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
+                {!pendingMetadata && release.releaseNotes ? (
+                  <p className="mt-1 max-w-3xl whitespace-pre-line text-sm text-muted-foreground">{release.releaseNotes}</p>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                {!pendingMetadata && (
+                  <Button size="sm" variant="ghost" onClick={() => setEditRelease(release)}>
+                    {t('softwareAdmin.editReleaseNotes')}
+                  </Button>
+                )}
+                <div className="text-xs text-muted-foreground">
+                  {release.publishedAt ? props.formatDate(release.publishedAt) : ''}
+                </div>
               </div>
             </div>
             {!pendingMetadata && <Button size="sm" variant="outline" onClick={() => setUploadTarget(release)}>{t('softwareAdmin.uploadPackage')}</Button>}
@@ -543,6 +640,20 @@ function AppReleaseManager(props: {
         }
       />
 
+      {editRelease ? (
+        <EditReleaseNotesDialog
+          key={editRelease.id}
+          release={editRelease}
+          open
+          pending={updateReleaseNotes.isPending}
+          onOpenChange={(open) => { if (!open) setEditRelease(null) }}
+          onSave={(releaseNotes) => updateReleaseNotes.mutate(
+            { releaseId: editRelease.id, releaseNotes },
+            { onSuccess: () => setEditRelease(null) },
+          )}
+        />
+      ) : null}
+
       {uploadTarget ? (
         <UploadPackageDialog
           releaseId={uploadTarget.id}
@@ -628,6 +739,47 @@ function CreateReleaseDialog(props: {
   )
 }
 
+function EditReleaseNotesDialog(props: {
+  release: SoftwareRelease
+  open: boolean
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (releaseNotes: string) => void
+}) {
+  const { t } = useTranslation()
+  const [releaseNotes, setReleaseNotes] = useState(props.release.releaseNotes ?? '')
+
+  const submit = () => props.onSave(releaseNotes.trim())
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('softwareAdmin.editReleaseNotes')}</DialogTitle>
+          <DialogDescription>{t('softwareAdmin.editReleaseNotesDescription', { version: props.release.displayVersion })}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="software-release-notes-edit">{t('softwareAdmin.releaseNotes')}</Label>
+          <Textarea
+            id="software-release-notes-edit"
+            value={releaseNotes}
+            onChange={(event) => setReleaseNotes(event.target.value)}
+            rows={8}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => props.onOpenChange(false)}>
+            {t('common.cancel')}
+          </Button>
+          <Button onClick={submit} disabled={props.pending}>
+            {t('common.save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function UploadPackageDialog(props: {
   releaseId?: number
   initialFile?: File
@@ -648,13 +800,38 @@ function UploadPackageDialog(props: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [transferAbort, setTransferAbort] = useState<AbortController | null>(null)
+  const [detectedIcon, setDetectedIcon] = useState<File | null>(null)
+  const [extractingIcon, setExtractingIcon] = useState(false)
+  const extractionId = useRef(0)
   const resumeKey = `software-upload-${props.applicationId}-${props.releaseId ?? "new"}`
   const [resumeId, setResumeId] = useState<number | undefined>(() => {
     const value = Number(localStorage.getItem(resumeKey))
     return Number.isSafeInteger(value) && value > 0 ? value : undefined
   })
 
-  const canSubmit = file != null && !busy
+  const canSubmit = file != null && !busy && !extractingIcon
+
+  const extractIcon = useCallback((next: File | null) => {
+    setFile(next)
+    setDetectedIcon(null)
+    const id = ++extractionId.current
+    if (!next || !/\.(exe|zip)$/i.test(next.name)) {
+      setExtractingIcon(false)
+      return
+    }
+    setExtractingIcon(true)
+    void extractWindowsSoftwareIcon(next).then(icon => {
+      if (id === extractionId.current) setDetectedIcon(icon)
+    }).catch(() => {
+      if (id === extractionId.current) setDetectedIcon(null)
+    }).finally(() => {
+      if (id === extractionId.current) setExtractingIcon(false)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (props.initialFile) extractIcon(props.initialFile)
+  }, [extractIcon, props.initialFile])
 
   const submit = async () => {
     if (!file) return
@@ -684,6 +861,14 @@ function UploadPackageDialog(props: {
       )
       localStorage.removeItem(resumeKey)
       setResumeId(undefined)
+      if (detectedIcon) {
+        try {
+          await softwareApi.setIcon(props.applicationId, detectedIcon)
+          toast.success(t('softwareAdmin.iconAutoSaved'))
+        } catch {
+          toast.error(t('softwareAdmin.iconAutoSaveFailed'))
+        }
+      }
       props.onUploaded()
       props.onClose()
     } catch (err) {
@@ -712,9 +897,12 @@ function UploadPackageDialog(props: {
             <Input
               id="software-upload-file"
               type="file"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              accept=".exe,.msi,.zip,.dmg,.deb,.rpm,.gz,.xz"
+              onChange={(event) => extractIcon(event.target.files?.[0] ?? null)}
             />
           </div>}
+          {extractingIcon ? <p className="text-sm text-muted-foreground">{t('softwareAdmin.iconExtracting')}</p> : null}
+          {detectedIcon ? <p className="text-sm text-muted-foreground">{t('softwareAdmin.iconAutoDetected')}</p> : null}
           {busy && progress ? (
             <div className="space-y-1">
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">

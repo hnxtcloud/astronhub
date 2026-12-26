@@ -1,9 +1,11 @@
 # The frontend output is static and architecture-neutral. Build it on the
 # Buildx host so linux/riscv64 does not depend on a target-architecture Node.js
 # image; only the multi-architecture Nginx runtime is target-specific.
-FROM --platform=$BUILDPLATFORM oven/bun:1.3.13-alpine AS bun
+ARG WEB_BUN_BASE=oven/bun:1.3.13-alpine
+FROM --platform=$BUILDPLATFORM ${WEB_BUN_BASE} AS bun
 
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+ARG WEB_BUILD_BASE=node:22-alpine
+FROM --platform=$BUILDPLATFORM ${WEB_BUILD_BASE} AS build
 ARG BUILDARCH
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN corepack enable
@@ -23,7 +25,8 @@ ARG VITE_BASE_PATH=/__SKILLHUB_WEB_BASE_PATH__/
 ENV VITE_BASE_PATH=$VITE_BASE_PATH
 RUN pnpm build
 
-FROM nginx:alpine AS runtime
+ARG WEB_RUNTIME_BASE=nginx:alpine
+FROM ${WEB_RUNTIME_BASE} AS runtime
 ENV SKILLHUB_TRUST_FORWARDED_PROTO=false
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 # Record a fixed build-time base so the entrypoint defaults SKILLHUB_WEB_BASE_PATH

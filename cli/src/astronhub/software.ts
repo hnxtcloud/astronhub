@@ -12,6 +12,7 @@ import { EXIT } from '../shared/constants'
 import { Catalog, type Resource } from './catalog'
 import { applyNative, installDmg, installerFor, isNative, preflightNative } from './installer'
 import { identifyNative, removeNative, type NativeOptions } from './native-package'
+import { detectNvm, useNvm } from './nvm'
 import {
   activate, fingerprint, hasDirectory, inspectFiles, installerFile, locations,
   readInstallation, readReceipt, reconcileSoftware, saveReceipt, type Receipt
@@ -20,6 +21,7 @@ import {
 type Schema = components['schemas']
 export type SoftwareOptions = NativeOptions & {
   asTool?: boolean
+  context?: 'project' | 'export'
   interactive?: boolean
   dryRun?: boolean; check?: boolean; force?: boolean; packageId?: number; expectedIntegrity?: string; versionRange?: string
 }
@@ -59,6 +61,15 @@ export function selectPackage(detail: Schema['SoftwareAppDetailResponse'], resou
     !byteSize || !Number.isSafeInteger(byteSize) || byteSize < 1 || !format) invalid('Invalid package metadata')
   return { packageId: id, version, fullVersion: choices[0]!.pkg.originalFullVersion || version,
     sha256: sha256.toLowerCase(), byteSize, format: format.toUpperCase() }
+}
+
+async function nodeManager(detail: Schema['SoftwareAppDetailResponse'], packageId: number) {
+  const file = detail.releases?.flatMap(r => r.packages ?? []).find(p => p.id === packageId)?.fileName
+  if (/^node(?:[._-]?js)?(?:[-_]?(?:lts|v?\d+))?$/i.test(detail.slug ?? '') ||
+      /^node\.js(?:$|\s+(?:v?\d|lts\b))/i.test(detail.name ?? '') ||
+      /^node-v\d+\.\d+\.\d+-(?:x64|x86|arm64)\.msi$/i.test(file ?? '')) {
+    return detectNvm()
+  }
 }
 
 export async function download(catalog: Catalog, pkg: ReturnType<typeof selectPackage>, file: string) {
@@ -131,8 +142,10 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
       const recovery = preview ? (interrupted ? 'pending' : (await readInstallation(catalog.site, resource))?.status ?? 'absent')
         : await reconcileSoftware(catalog.site, resource, async receipt => {
           if (!options.yes) throw new CliError('Restoring a missing native installation requires --yes', EXIT.usage)
-          const pkg = selectPackage(await catalog.software(resource.slug), resource, receipt.packageId)
+          const detail = await catalog.software(resource.slug)
+          const pkg = selectPackage(detail, resource, receipt.packageId)
           if (pkg.sha256 !== receipt.sha256 || pkg.format !== receipt.native?.format) invalid('Original package no longer matches')
+          if (await nodeManager(detail, pkg.packageId)) invalid('Refusing to restore a native Node.js installer alongside nvm')
           if (await inspectFiles(directory, receipt) !== 'ok') invalid('Original installer changed')
         })
       const current = !preview && await readReceipt(directory, catalog.site, resource)
@@ -185,6 +198,20 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
     if (installed && operation === 'update' && !resource.version && !options.packageId &&
         !(valid(pkg.version) && valid(installed.version) && gt(pkg.version, installed.version))) {
       invalid('Use an explicit version or package ID to replace this release')
+    }
+    // Never run a system Node installer over nvm. A switch is not a package installation:
+    // it cannot replace a managed receipt or satisfy a project/offline integrity pin.
+    const nvm = native && options.context !== 'export' && await nodeManager(detail, pkg.packageId)
+    if (nvm) {
+      if (installed) invalid('Both nvm and a managed Node.js installation exist. Resolve the conflict before updating')
+      if (options.context === 'project' || options.expectedIntegrity || catalog.forResource) {
+        invalid('Cannot install a pinned native Node.js package alongside nvm. Use a portable runtime:node instead')
+      }
+      if (options.interactive && !preview) {
+        throw new CliError('nvm detected; the Node.js installer wizard will not run', EXIT.usage, { next: 'xthub nvm list' })
+      }
+      const version = /^v?\d+$/.test(pkg.version) && satisfies(pkg.fullVersion, pkg.version) ? pkg.fullVersion : pkg.version
+      return { coordinate, ...await useNvm(nvm, version, { ...options, dryRun: preview }, 'catalog') }
     }
     if (preview) return { ...plan, changed: false, updateAvailable: Boolean(installed) }
     if (native && !options.yes && !options.interactive) {

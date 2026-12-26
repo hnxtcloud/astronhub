@@ -47,12 +47,16 @@ public class SoftwarePackageDeletionService {
             var existing = jobs.findById(id);
             if (existing.isPresent()) { return response(existing.get()); }
             if (revision.getStatus() != SoftwarePackageStatus.DRAFT
+                    && revision.getStatus() != SoftwarePackageStatus.PUBLISHED
                     && revision.getStatus() != SoftwarePackageStatus.TAKEN_DOWN) {
                 throw new DomainBadRequestException("error.software.deletion.takeDownFirst");
             }
+            if (revision.getStatus() == SoftwarePackageStatus.PUBLISHED) {
+                revision.takeDown();
+                recommendations.deleteByPackageRevisionId(id);
+            }
             revision.markDeleting();
             packages.save(revision);
-            recommendations.deleteByPackageRevisionId(id);
             var job = jobs.save(new SoftwarePackageDeletion(revision, actor, reason.trim(), Instant.now(clock)));
             audit.record(actor, "software.package.delete.requested", "SOFTWARE_PACKAGE", id, null,
                     context == null ? null : context.clientIp(), context == null ? null : context.userAgent(),

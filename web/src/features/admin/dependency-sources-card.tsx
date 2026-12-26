@@ -12,6 +12,8 @@ const queryKey = ['system-config', 'dependency-sources']
 const sourceFields = [
   { key: 'npmRegistry', id: 'npm-registry' },
   { key: 'mavenRepository', id: 'maven-repository' },
+  { key: 'pypiIndex', id: 'pypi-index' },
+  { key: 'goProxy', id: 'go-proxy' },
 ] as const
 
 export function DependencySourcesCard() {
@@ -40,6 +42,8 @@ export function DependencySourcesCard() {
     ...draft,
     npmRegistry: draft.npmRegistry.trim(),
     mavenRepository: draft.mavenRepository?.trim() ?? '',
+    pypiIndex: draft.pypiIndex?.trim() ?? '',
+    goProxy: draft.goProxy?.trim() ?? '',
   }
   const canSave = submission && !save.isPending && sourceFields.some(({ key }) =>
     submission[key] !== (settings.data?.[key] ?? ''),

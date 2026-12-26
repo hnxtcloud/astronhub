@@ -6,7 +6,29 @@
 
 管理入口为控制台的「插件管理」（`/dashboard/plugins`）。支持 Claude Code、Codex 和 Pi 的离线 ZIP/TGZ 导入、仓库候选预览、审核、内网 npm 发布、历史版本下载和目录治理。支持固定目标的内网 Git 原生市场、持久执行历史、租约心跳、原目标核对、显式目标修订和原生渠道撤回。
 
-## 导入和提交
+## 同一份源包发布到 Claude Code、Codex 和 Pi
+
+同一插件不需要建三个项目。将三份清单放在同一个插件根目录，使用一致的 `name` 和 `version`，让它们引用包内的共享资源。示例：
+
+```text
+.claude-plugin/plugin.json
+.codex-plugin/plugin.json
+package.json                 # 含 pi.extensions 和 pi.skills
+skills/example/SKILL.md
+codex/skills/init/SKILL.md
+hooks/hooks.json
+hooks/codex.json
+pi/index.js
+```
+
+1. 在插件根目录执行 `npm pack --ignore-scripts`，检查生成的 `.tgz` 包含三份清单、共享技能和各宿主入口。不要打包整个市场仓库。Codex 的 `skills` 可以同时引用 `./skills/` 和 `./codex/skills/`。
+2. 进入「发布」的插件页（`/dashboard/publish?tab=PLUGIN`），上传这一个 TGZ，先选命名空间和可见性，再预览。也可用「插件管理 → 离线插件导入」只生成草稿。同一目录下的三份清单不需要勾选仓库导入。
+3. 核对 `claude-code`、`codex`、`pi` 三项都有效且版本一致，勾选三项并指定**同一个项目**（或同一新项目标识）。如有缺失或冲突，先修正再提交；送审后不能为该版本补包。
+4. 三项对应同一版本、一次审核。只选「xthub 托管」即可从同一目录条目分发。需要原生渠道时，公开项目可另选 Git（Claude Code、Codex）和 npm（Pi），须分别配置目标。
+
+当 TGZ 的全部文件都位于 `package/` 且没有独立的子插件目录时，即使有多个同根宿主清单，Pi 仍使用上传的原始 TGZ（`ORIGINAL_NPM_TGZ`），Claude Code 和 Codex 使用去掉 `package/` 前缀的 ZIP（`DERIVED_FROM_ARCHIVE`）。从 ZIP、仓库包装目录或含子插件的归档派生的 Pi 包仍只能托管。服务端只检查和封装已有文件，不生成缺少的宿主适配代码。
+
+## 手动创建项目和版本（Claude Code ZIP）
 
 1. 选择本人可提交的活动命名空间，创建插件项目并确定初始可见范围。目录编辑只修改展示名称和介绍，不改写包内文件；之后可在治理区显式修改可见性并填写原因。
 2. 创建版本，填写版本说明。版本号在项目内唯一，原生包版本必须相同。

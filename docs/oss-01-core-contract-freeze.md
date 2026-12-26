@@ -45,7 +45,7 @@ SkillHub 开源项目已具备 AstronClaw 主链路所需的绝大部分 Core �
 
 | 接口 | 路径 | 说明 |
 |------|------|------|
-| 删除版本 | `DELETE /api/v1/skills/{namespace}/{slug}/versions/{version}` | 仅 DRAFT/REJECTED/SCAN_FAILED 可删 |
+| 删除版本 | `DELETE /api/v1/skills/{namespace}/{slug}/versions/{version}` | owner 或 namespace admin 可删除 DRAFT/REJECTED/SCAN_FAILED/UPLOADED/PUBLISHED，最后一个版本删除后 latest 置空 |
 | 撤回审核 | `POST /api/v1/skills/{namespace}/{slug}/versions/{version}/withdraw-review` | PENDING_REVIEW → DRAFT |
 | 重新发布 | `POST /api/v1/skills/{namespace}/{slug}/versions/{version}/rerelease` | 重新发布版本 |
 
@@ -162,7 +162,7 @@ SkillHub 开源项目已具备 AstronClaw 主链路所需的绝大部分 Core �
 | 硬删除 skill | 永久删除 | 否 | 删除所有记录、文件、存储对象，slug 可复用 | 不影响，AstronClaw 已装快照独立 |
 | 归档 skill | 状态变更 | 是 | 无数据删除，status → ARCHIVED | 不影响 |
 | 隐藏 skill | 标记变更 | 是 | 无数据删除，hidden → true | 不影响 |
-| 删除版本 | 永久删除 | 否 | 仅删除 DRAFT/REJECTED/SCAN_FAILED 版本 | 不影响（这些版本未被安装） |
+| 删除版本 | 永久删除 | 否 | 删除 DRAFT/REJECTED/SCAN_FAILED/UPLOADED/PUBLISHED 版本，必要时清空 latest | 已安装文件不受平台存储删除影响 |
 | Yank 版本 | 状态变更 | 否 | status → YANKED，downloadReady → false | 不影响已装实例 |
 
 ### 4.5 AstronClaw 安装判断规则

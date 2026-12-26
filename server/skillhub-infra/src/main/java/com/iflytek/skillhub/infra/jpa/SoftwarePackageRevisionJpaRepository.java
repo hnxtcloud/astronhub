@@ -44,11 +44,35 @@ public interface SoftwarePackageRevisionJpaRepository
     @Override
     List<SoftwarePackageRevision> findByApplicationId(Long applicationId);
 
+    /**
+     * Deleted and in-progress-deletion rows are historical tombstones. They must not reserve a
+     * content hash, otherwise a package cannot be uploaded again after its old object is removed.
+     */
     @Override
-    boolean existsByApplicationIdAndSha256(Long applicationId, String sha256);
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM software_package_revision
+                WHERE application_id = :applicationId
+                  AND sha256 = :sha256
+                  AND status NOT IN ('DELETING', 'DELETED')
+            )
+            """, nativeQuery = true)
+    boolean existsByApplicationIdAndSha256(
+            @org.springframework.data.repository.query.Param("applicationId") Long applicationId,
+            @org.springframework.data.repository.query.Param("sha256") String sha256);
 
     @Override
-    Optional<SoftwarePackageRevision> findByApplicationIdAndSha256(Long applicationId, String sha256);
+    @org.springframework.data.jpa.repository.Query(value = """
+            SELECT * FROM software_package_revision
+            WHERE application_id = :applicationId
+              AND sha256 = :sha256
+              AND status NOT IN ('DELETING', 'DELETED')
+            ORDER BY id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<SoftwarePackageRevision> findByApplicationIdAndSha256(
+            @org.springframework.data.repository.query.Param("applicationId") Long applicationId,
+            @org.springframework.data.repository.query.Param("sha256") String sha256);
 
     @Override
     long countByApplicationId(Long applicationId);

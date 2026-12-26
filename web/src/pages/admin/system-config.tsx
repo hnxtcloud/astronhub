@@ -14,6 +14,7 @@ export function SystemConfigPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const settings = useQuery({ queryKey: ['system-config', 'local'], queryFn: systemConfigApi.getLocalAuth })
+  const hosts = useQuery({ queryKey: ['system-config', 'hosts'], queryFn: systemConfigApi.getHostsProfile })
   const rules = useQuery({ queryKey: ['system-config', 'rules'], queryFn: systemConfigApi.listRoleGrants })
   const roles = useQuery({ queryKey: ['system-config', 'roles'], queryFn: systemConfigApi.listRoles })
   const [providerCode, setProviderCode] = useState('')
@@ -22,10 +23,12 @@ export function SystemConfigPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<{ passwordLoginEnabled: boolean; selfRegistrationEnabled: boolean } | null>(null)
+  const [hostsDraft, setHostsDraft] = useState<string | null>(null)
   const [confirmLoginOff, setConfirmLoginOff] = useState(false)
   const [ruleToDisable, setRuleToDisable] = useState<ExternalRoleGrantRule | null>(null)
   const [ruleDrafts, setRuleDrafts] = useState<Record<number, string>>({})
   const initializedVersion = useRef<number | null>(null)
+  const initializedHostsVersion = useRef<number | null>(null)
 
   useEffect(() => {
     if (settings.data && initializedVersion.current !== settings.data.version) {
@@ -33,6 +36,13 @@ export function SystemConfigPage() {
       setDraft({ passwordLoginEnabled: settings.data.passwordLoginEnabled, selfRegistrationEnabled: settings.data.selfRegistrationEnabled })
     }
   }, [settings.data])
+
+  useEffect(() => {
+    if (hosts.data && initializedHostsVersion.current !== hosts.data.version) {
+      initializedHostsVersion.current = hosts.data.version
+      setHostsDraft(hosts.data.content)
+    }
+  }, [hosts.data])
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['system-config'] })
@@ -46,6 +56,12 @@ export function SystemConfigPage() {
         registrationAvailable: value.passwordLoginEnabled && value.selfRegistrationEnabled,
       })
       await refresh()
+    },
+  })
+  const updateHosts = useMutation({
+    mutationFn: systemConfigApi.updateHostsProfile,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['system-config', 'hosts'] })
     },
   })
   const createRule = useMutation({ mutationFn: systemConfigApi.createRoleGrant, onSuccess: refresh })
@@ -107,6 +123,36 @@ export function SystemConfigPage() {
       <DependencySourcesCard />
       {error ? <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p> : null}
       {message ? <p role="status" className="rounded-lg bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700">{message}</p> : null}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('systemConfig.hostsTitle')}</CardTitle>
+          <p className="text-sm text-muted-foreground">{t('systemConfig.hostsHelp')}</p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {hosts.isError ? <p role="alert">{t('systemConfig.loadFailed')}</p> : null}
+          {hosts.isPending ? <p className="text-sm text-muted-foreground">{t('systemConfig.loading')}</p> : null}
+          {hosts.data && hostsDraft !== null ? (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="system-hosts-profile">{t('systemConfig.hostsLabel')}</Label>
+                <textarea id="system-hosts-profile" value={hostsDraft} maxLength={65536}
+                  onChange={(event) => setHostsDraft(event.target.value)}
+                  className="min-h-64 w-full rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  spellCheck={false} aria-describedby="system-hosts-help" />
+                <p id="system-hosts-help" className="text-xs text-muted-foreground">{t('systemConfig.hostsFormat')}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+                {hostsDraft !== hosts.data.content ? <span role="status" className="mr-auto text-sm text-muted-foreground">{t('systemConfig.unsaved')}</span> : null}
+                <Button type="button" variant="outline" disabled={hostsDraft === hosts.data.content || updateHosts.isPending}
+                  onClick={() => setHostsDraft(hosts.data!.content)}>{t('systemConfig.discard')}</Button>
+                <Button type="button" disabled={hostsDraft === hosts.data.content || updateHosts.isPending} onClick={() => {
+                  void run(async () => { await updateHosts.mutateAsync({ content: hostsDraft!, version: hosts.data!.version }) })
+                }}>{updateHosts.isPending ? t('systemConfig.saving') : t('systemConfig.hostsSave')}</Button>
+              </div>
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>{t('systemConfig.localAuth')}</CardTitle>

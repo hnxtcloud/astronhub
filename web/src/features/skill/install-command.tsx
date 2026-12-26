@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { useCopyToClipboard } from '@/shared/lib/clipboard'
 import { resolvePublicRegistryUrl } from '@/shared/lib/registry-url'
 
@@ -37,8 +36,7 @@ export function getBaseUrl(): string {
 }
 
 export function buildInstallCommand(namespace: string, slug: string, baseUrl: string): string {
-  const installTarget = buildInstallTarget(namespace, slug)
-  return `npx clawhub install ${installTarget} --registry ${baseUrl}`
+  return buildSkillhubInstallCommand(namespace, slug, baseUrl)
 }
 
 export function buildSkillhubInstallCommand(
@@ -52,15 +50,12 @@ export function buildSkillhubInstallCommand(
   }
   const coordinate = buildSkillhubCoordinate(namespace, slug)
   const versionArg = version ? ` --version ${version}` : ''
-  return `npx @astron-team/skillhub@latest install ${coordinate}${versionArg} --registry ${baseUrl}`
+  return `xthub install ${coordinate}${versionArg} --registry ${baseUrl}`
 }
 
 interface CommandBlockProps {
   command: string
 }
-
-const installMethodTabTriggerClass =
-  "relative border-b-0 px-1 py-2 text-xs after:absolute after:bottom-[-1px] after:left-1/2 after:h-0.5 after:w-6 after:-translate-x-1/2 after:rounded-full after:bg-transparent after:content-[''] data-[state=active]:after:bg-primary"
 
 function CommandBlock({ command }: CommandBlockProps) {
   const { t } = useTranslation()
@@ -99,30 +94,14 @@ function CommandBlock({ command }: CommandBlockProps) {
 export function InstallCommand({ namespace, slug, version }: InstallCommandProps) {
   const { t } = useTranslation()
   const baseUrl = useMemo(() => getBaseUrl(), [])
-  const clawhubCommand = useMemo(() => buildInstallCommand(namespace, slug, baseUrl), [baseUrl, namespace, slug])
-  const skillhubCommand = useMemo(
+  const xthubCommand = useMemo(
     () => buildSkillhubInstallCommand(namespace, slug, baseUrl, version),
     [baseUrl, namespace, slug, version],
   )
 
   return (
-    <Tabs defaultValue="skillhub" className="space-y-3">
-      <TabsList className="w-full gap-6 border-border/70 bg-transparent p-0 text-xs">
-        <TabsTrigger value="skillhub" className={installMethodTabTriggerClass}>
-          {t('skillDetail.installMethodSkillhub')}
-        </TabsTrigger>
-        <TabsTrigger value="clawhub" className={installMethodTabTriggerClass}>
-          {t('skillDetail.installMethodClawhub')}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="skillhub">
-        {skillhubCommand
-          ? <CommandBlock command={skillhubCommand} />
-          : <p role="alert" className="text-sm text-destructive">{t('skillDetail.installCommandUnsafeVersion')}</p>}
-      </TabsContent>
-      <TabsContent value="clawhub">
-        <CommandBlock command={clawhubCommand} />
-      </TabsContent>
-    </Tabs>
+    xthubCommand
+      ? <CommandBlock command={xthubCommand} />
+      : <p role="alert" className="text-sm text-destructive">{t('skillDetail.installCommandUnsafeVersion')}</p>
   )
 }

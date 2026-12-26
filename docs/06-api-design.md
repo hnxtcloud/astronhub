@@ -235,7 +235,7 @@ Public API 的可见性规则：
 |------|------|------|
 | POST | `/api/v1/skills/{namespace}/{slug}/archive` | 归档技能（namespace ADMIN 或 owner） |
 | POST | `/api/v1/skills/{namespace}/{slug}/unarchive` | 恢复归档（namespace ADMIN 或 owner） |
-| DELETE | `/api/v1/skills/{namespace}/{slug}/versions/{version}` | 删除 DRAFT/REJECTED 版本 |
+| DELETE | `/api/v1/skills/{namespace}/{slug}/versions/{version}` | owner 或 namespace admin 永久删除 DRAFT/REJECTED/SCAN_FAILED/UPLOADED/PUBLISHED 版本，最后一个版本删除后 latest 置空 |
 | POST | `/api/v1/skills/{namespace}/{slug}/versions/{version}/yank` | 撤回已发布版本（namespace ADMIN 或 owner；可选 body `{"reason"}`；API Token 需 `skill:publish`） |
 | POST | `/api/v1/skills/{namespace}/{slug}/versions/{version}/rerelease` | 从已发布版本重新发出一个新版本（namespace ADMIN 或 owner） |
 
@@ -393,11 +393,12 @@ Admin API 按最小权限拆分，不再统一要求 SUPER_ADMIN：
 
 | 方法 | 路径 | 权限与用途 |
 |------|------|------------|
-| GET | `/api/v1/cli/dependency-sources` | 匿名读取 `npmRegistry`、`mavenRepository`、`pypiIndex`、`goProxy` 四个默认源 |
+| GET | `/api/v1/cli/dependency-sources` | 匿名读取四个默认依赖源的 xthub 中转地址 |
+| GET/HEAD | `/api/v1/cli/dependency-proxy/{source}/**` | 匿名通过 xthub 服务端转发已配置的 npm、Maven、PyPI 或 Go 源 |
 | GET | `/api/v1/admin/system-config/dependency-sources` | 超级管理员读取上述字段及 `version` |
 | PUT | `/api/v1/admin/system-config/dependency-sources` | 超级管理员通过会话和 CSRF 更新，提交 `{npmRegistry, mavenRepository, pypiIndex, goProxy, version}` |
 
-所有地址均接受无认证信息、查询参数和片段的 HTTP(S) URL，用空字符串清除对应地址。`pypiIndex` 是 pip 和 uv 使用的 Simple Index 地址。`goProxy` 只接受单个模块代理，禁止使用逗号或竖线拼接回退源。旧客户端可省略后面三个地址，服务端保留已有值。更新校验版本并记录审计，版本过期返回 409。
+所有地址均接受无认证信息、查询参数和片段的 HTTP(S) URL，用空字符串清除对应地址。服务端保存真实源地址，但 CLI 发现接口返回 xthub 中转地址，用户无需直连这些源。npm 元数据中的 tarball 地址也会重写为中转地址。`pypiIndex` 是 pip 和 uv 使用的 Simple Index 地址。`goProxy` 只接受单个模块代理，禁止使用逗号或竖线拼接回退源。旧客户端可省略后面三个地址，服务端保留已有值。更新校验版本并记录审计，版本过期返回 409。
 
 ## 7.7 Namespace 管理 API（需命名空间 OWNER 或 ADMIN）
 

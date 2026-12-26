@@ -62,11 +62,11 @@ function CodeLine({ line }: { line: string }) {
       </>
     )
   }
-  if (line.startsWith('clawhub')) {
+  if (line.startsWith('xthub')) {
     return (
       <>
-        <span style={{ color: 'var(--code-keyword, #5EEAD4)' }}>clawhub</span>
-        <span>{line.slice(7)}</span>
+        <span style={{ color: 'var(--code-keyword, #5EEAD4)' }}>xthub</span>
+        <span>{line.slice(5)}</span>
       </>
     )
   }
@@ -130,19 +130,17 @@ export function QuickStartSection({ variant = 'page', ns = 'landing' }: QuickSta
   const baseUrl = useMemo(() => getAppBaseUrl(), [])
 
   const envCode = `# Linux/macOS
-export CLAWHUB_SITE=${baseUrl}
-export CLAWHUB_REGISTRY=${baseUrl}
+export ASTRONHUB_SKILL_REGISTRY=${baseUrl}
 
 # Windows PowerShell
-$env:CLAWHUB_SITE = '${baseUrl}'
-$env:CLAWHUB_REGISTRY = '${baseUrl}'`
+$env:ASTRONHUB_SKILL_REGISTRY = '${baseUrl}'`
 
   const installCode = t(`${ns}.quickStart.steps.installSkills.code`, {
-    defaultValue: '# 搜索技能\nclawhub search <keyword>\n\n# 安装技能\nclawhub install <skill>',
+    defaultValue: '# 搜索技能\nxthub search <keyword>\n\n# 安装技能\nxthub install <skill>',
   })
 
   const publishCode = t(`${ns}.quickStart.steps.publishSkills.code`, {
-    defaultValue: '# 发布技能\nclawhub publish\n\n# 或使用网页界面\n# 点击"发布技能"',
+    defaultValue: '# 发布技能\nxthub publish\n\n# 或使用网页界面\n# 点击"发布技能"',
   })
 
   const steps: CodeBlockProps[] = [

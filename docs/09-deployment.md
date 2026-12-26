@@ -185,24 +185,29 @@ APT 安装层需要重新执行时会刷新索引，并复用已下载的软件�
 
 在构建机的仓库根目录运行 `make build-images`。默认构建 `linux/amd64` 镜像，
 可用 `XTHUB_IMAGE_PLATFORM` 指定目标平台，用 `XTHUB_VERSION` 指定后续版本标签。
-首版使用 `1.5`，后端镜像为 `xthub:1.5`，其余镜像使用组件名和相同的标签。
+`build-images` 会优先探测 `xthub:${XTHUB_CACHE_VERSION}` 和
+`xthub-web:${XTHUB_CACHE_VERSION}`，命中时复用运行时镜像，仅重新编译 JAR 和前端静态文件。
+默认缓存版本为 `1.8`，可用 `XTHUB_USE_CACHED_RUNTIME=false` 强制使用标准 Dockerfile 构建。
+只构建 Server 和 Web 时使用 `XTHUB_BUILD_COMPONENTS=server,web`。
 
 ```bash
 make build-images
+# 只构建 Server 与 Web，并复用本地 1.8 运行时镜像
+XTHUB_BUILD_COMPONENTS=server,web XTHUB_CACHE_VERSION=1.8 make build-images
 ```
 
 Web 构建使用仓库根目录作为上下文。`web/Dockerfile` 在打包完成后运行镜像的 Nginx
 启动脚本，检查运行时配置和安装指南能否生成。导出前对交付镜像再执行一次启动检查。
 
 ```bash
-docker run --rm --pull never -e SKILLHUB_API_UPSTREAM=http://127.0.0.1:9 xthub-web:1.5 nginx -t &&
-  docker save -o xthub-1.5.tar xthub:1.5 xthub-web:1.5 xthub-scanner:1.5 xthub-inspector:1.5
+docker run --rm --pull never -e SKILLHUB_API_UPSTREAM=http://127.0.0.1:9 xthub-web:1.9 nginx -t &&
+  docker save -o xthub-1.9.tar xthub:1.9 xthub-web:1.9 xthub-scanner:1.9 xthub-inspector:1.9
 ```
 
 如果交付流程额外替换了前端静态文件，须用替换完成后的镜像标签执行上述 `docker run`。
 静态文件位于 `/usr/share/nginx/html`，启动模板位于 `/etc/skillhub`。
 
-将镜像包和对应的 Compose 文件传到内网，执行 `docker load -i xthub-1.5.tar`，
+将镜像包和对应的 Compose 文件传到内网，执行 `docker load -i xthub-1.9.tar`，
 并准备 PostgreSQL 和 Redis 镜像。按 `.env.release.example` 的离线示例修改
 `.env.release`，确保镜像名和标签与已加载镜像一致。若沿用旧版 scanner，单独设置
 `SKILLHUB_SCANNER_IMAGE` 和 `SKILLHUB_SCANNER_VERSION`。需要软件包检查时，设置随机的

@@ -3,6 +3,7 @@ import { softwareApi } from '@/api/client'
 import { sha256Hex } from '@/shared/lib/sha256'
 import type {
   SoftwareAppAdminSummary,
+  SoftwareAppUpdate,
   SoftwareInspectionSummary,
   SoftwarePolicyConfigDto,
   SoftwarePackageMetadata,
@@ -83,6 +84,22 @@ export function useCreateSoftwareApp() {
   })
 }
 
+export function useUpdateSoftwareApp() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ appId, request }: { appId: number; request: SoftwareAppUpdate }) =>
+      softwareApi.updateApp(appId, request),
+    onSuccess: async (app) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', app.slug] }),
+        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'catalog'] }),
+        queryClient.invalidateQueries({ queryKey: ['capability-catalog'] }),
+      ])
+    },
+  })
+}
+
 export function useSetSoftwareAppStatus() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -157,6 +174,18 @@ export function useCreateSoftwareRelease() {
     }) => softwareApi.createRelease(appId, { displayVersion, releaseNotes }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'releases'] })
+    },
+  })
+}
+
+export function useUpdateSoftwareReleaseNotes() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ releaseId, releaseNotes }: { releaseId: number; releaseNotes: string }) =>
+      softwareApi.updateRelease(releaseId, { releaseNotes }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'releases'] })
+      queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app'] })
     },
   })
 }

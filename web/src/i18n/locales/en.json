@@ -196,7 +196,7 @@
       },
       "cliFirst": {
         "title": "CLI First",
-        "description": "Native REST API, compatible with existing ClawHub CLI tools, no client-side changes needed."
+        "description": "Native REST API, compatible with existing xthub-cli tools, no client-side changes needed."
       }
     },
     "ctaTitle": "Ready to Get Started?",
@@ -215,7 +215,7 @@
       "discovery": "Implicit discovery",
       "discoveryExample": "Example for a weather request: Search the xthub registry, match an available skill such as @global/weather, then ask before installing.",
       "webGuide": "Search the catalog and open a result to install a skill or plugin, copy MCP settings, or choose a software package.",
-      "cliExample": "You can also run npx directly. Replace the weather example with a skill available in your registry before installing.",
+      "cliExample": "You can also run xthub directly. Replace the weather example with a skill available in your registry before installing.",
       "cliDocs": "CLI docs",
       "tabs": {
         "agent": "Agent integration",
@@ -223,8 +223,8 @@
         "cli": "CLI"
       },
       "cli": {
-        "description": "Install the SkillHub CLI to search for and install skills from this registry.",
-        "command": "npm i -g @astron-team/skillhub"
+        "description": "Install xthub-cli to search for and install skills from this registry.",
+        "command": "npm i -g xthub-cli"
       },
       "agent": {
         "description": "Send a prompt to your Agent to set up the xthub Registry",
@@ -233,23 +233,23 @@
       },
       "human": {
         "description": "Use the xthub CLI to search for and install Skills",
-        "command": "npx @astron-team/skillhub@latest search <keyword> --registry https://www.example.com",
-        "commandTemplate": "npx @astron-team/skillhub@latest search <keyword> --registry {{url}}"
+        "command": "xthub search <keyword> --registry https://www.example.com",
+        "commandTemplate": "xthub search <keyword> --registry {{url}}"
       },
       "steps": {
         "configureEnv": {
           "title": "1. Configure Environment Variables",
-          "description": "Configure ClawHub CLI to connect to xthub"
+          "description": "Configure xthub-cli to connect to xthub"
         },
         "installSkills": {
           "title": "2. Install Skills",
           "description": "Search and install the skills you need",
-          "code": "# Search skills\nclawhub search <keyword>\n\n# Install skill\nclawhub install <skill>"
+          "code": "# Search skills\nxthub search <keyword>\n\n# Install skill\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. Publish Skills",
           "description": "Share your skills with the team",
-          "code": "# Publish skill\nclawhub publish\n\n# Or use web interface\n# Click \"Publish Skill\""
+          "code": "# Publish skill\nxthub publish\n\n# Or use web interface\n# Click \"Publish Skill\""
         }
       }
     },
@@ -410,17 +410,17 @@
       "steps": {
         "configureEnv": {
           "title": "1. Configure Environment Variables",
-          "description": "Configure ClawHub CLI to connect to xthub"
+          "description": "Configure xthub-cli to connect to xthub"
         },
         "installSkills": {
           "title": "2. Install Skills",
           "description": "Search and install the skills you need",
-          "code": "# Search skills\nclawhub search <keyword>\n\n# Install skill\nclawhub install <skill>"
+          "code": "# Search skills\nxthub search <keyword>\n\n# Install skill\nxthub install <skill>"
         },
         "publishSkills": {
           "title": "3. Publish Skills",
           "description": "Share your skills with the team",
-          "code": "# Publish skill\nclawhub publish\n\n# Or use web interface\n# Click \"Publish Skill\""
+          "code": "# Publish skill\nxthub publish\n\n# Or use web interface\n# Click \"Publish Skill\""
         }
       }
     }
@@ -1232,8 +1232,6 @@
     "suiteMembershipOmitted": "{{count}} more visible members not expanded",
     "suiteMembershipMore": "Showing {{shown}} of {{total}} suite memberships. Remaining results are available through the paginated API.",
     "suiteMembershipUnavailable": "Currently unavailable",
-    "installMethodClawhub": "ClawHub CLI",
-    "installMethodSkillhub": "xthub CLI",
     "installCommandUnsafeVersion": "This version cannot be represented safely in a cross-platform command. Ask the publisher to correct it.",
     "download": "Download",
     "labelsSectionTitle": "Labels",
@@ -1827,11 +1825,18 @@
     "intro": "Manage CLI dependency sources, sign-in methods, and initial roles for external accounts.",
     "dependencySources": {
       "title": "CLI dependency sources",
-      "help": "xthub-cli can discover both default URLs. To clear a URL, leave its field blank and save.",
+      "help": "xthub-cli reaches these dependency sources through the xthub relay, so users do not need direct network access. Leave a field blank to clear it.",
       "npmRegistry": "Private npm registry URL",
       "mavenRepository": "Maven repository URL",
+      "pypiIndex": "PyPI Simple Index URL",
+      "goProxy": "Go module proxy URL",
       "save": "Save dependency sources"
     },
+    "hostsTitle": "Intranet hosts profile",
+    "hostsHelp": "xthub-cli uses this profile when it applies the default hosts mappings. Changes are picked up on the next apply.",
+    "hostsLabel": "Hosts mappings",
+    "hostsFormat": "One mapping per line in hosts format, for example 192.0.2.10 service.example. Maximum 64 KiB.",
+    "hostsSave": "Save hosts profile",
     "passwordLoginHelp": "When disabled, local accounts cannot sign in with a password again. Existing sessions remain valid until they expire.",
     "selfRegistrationHelp": "When disabled, visitors cannot create local accounts. Existing accounts are unaffected.",
     "unsaved": "Unsaved changes",
@@ -2270,6 +2275,10 @@
     "iconHint": "Use a PNG or JPEG up to 2 MB and 2048 × 2048 pixels. A square image works best.",
     "invalidIcon": "Invalid or oversized image. Choose another file.",
     "iconSaved": "Software icon updated",
+    "iconExtracting": "Extracting the icon from the Windows installer…",
+    "iconAutoDetected": "Icon extracted from the Windows installer. It will be used after the package upload succeeds.",
+    "iconAutoSaved": "Software icon set from the Windows installer",
+    "iconAutoSaveFailed": "The package was uploaded, but the icon could not be saved automatically. Upload it manually later.",
     "cliCommand": "CLI command name",
     "cliHint": "Enter the executable name without .exe for ZIP, TAR.GZ or TAR.XZ archives. Leave blank to disable CLI installation.",
     "cliInvalid": "Start with a lowercase letter. Use lowercase letters, digits, hyphens and underscores. Avoid reserved system and xthub names.",
@@ -2297,12 +2306,17 @@
     "slug": "Slug",
     "name": "Name",
     "description": "Description",
+    "noDescription": "No description",
+    "editDescription": "Edit description",
+    "editDescriptionDescription": "Update the description shown for {{name}} in the software catalog.",
     "noCategory": "No category",
     "releasesOf": "Releases of {{name}}",
     "createRelease": "New release",
     "createReleaseDescription": "Group package builds under one displayed version.",
     "displayVersion": "Displayed version",
     "releaseNotes": "Release notes",
+    "editReleaseNotes": "Edit release notes",
+    "editReleaseNotesDescription": "Update the release notes for version {{version}}.",
     "noReleases": "No releases yet",
     "file": "File",
     "platform": "Platform",
@@ -3496,6 +3510,7 @@
     "update": "New version",
     "manage": "Manage",
     "new": "Publish content",
+    "publishAnother": "Publish another",
     "legacy": "This page remains available for existing management actions. New publications use the unified flow.",
     "allTypes": "All types",
     "allTasks": "All tasks",

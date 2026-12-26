@@ -17,6 +17,7 @@ import { renderError } from './shared/output'
 import { configPath, defaultSkillRegistry, readConfig, registryUrl, resolveSkillRegistry, setConfig } from './astronhub/config'
 import { fetchDependencySources } from './astronhub/dependency-sources'
 import { nodeInstall, type NodeOptions } from './astronhub/node-install'
+import { nvmCommand, type NvmOptions } from './astronhub/nvm'
 import { initializeAgent } from './astronhub/agent-init'
 import { Catalog, parseResource, type CatalogOptions } from './astronhub/catalog'
 import { downloadSoftware, manageSoftware, type SoftwareOptions } from './astronhub/software'
@@ -74,8 +75,19 @@ cli.command('self-update', 'Verify and update the global npm installation of xth
     return selfUpdate(version, options)
   }, options.json))
 
-cli.command('hosts <action> [profile]', 'List, apply or remove local hosts mappings')
+cli.command('nvm <action> [version]', 'List Node.js versions or use a major or exact version with an existing nvm')
+  .example('  xthub nvm list\n  xthub nvm use 24 --dry-run\n  xthub nvm use 24.19.0 --yes')
+  .option('--dry-run', 'Preview the nvm switch without installing or changing versions')
+  .option('-y, --yes', 'Confirm switching Node.js and installing from the nvm mirror if missing')
+  .option('--json', 'Output JSON')
+  .action((action: string, version: string | undefined, options: NvmOptions) => run(() => {
+    if (cli.args.length > 2) throw new CliError('Specify only one Node.js version', EXIT.usage)
+    return nvmCommand(action, version, options)
+  }, options.json))
+
+cli.command('hosts <action> [profile]', 'List, apply or remove hosts mappings')
   .option('--hosts-file <path>', 'Use this existing hosts file instead of the system file')
+  .option('--registry <url>', 'Use this xthub site for the managed hosts profile')
   .option('--dry-run', 'Preview changes to the hosts file')
   .option('-y, --yes', 'Confirm changes to the hosts file')
   .option('--json', 'Output JSON')
@@ -126,7 +138,7 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
   else command
     .option('-a, --agent <name>', 'Agent host')
     .option('-g, --global', 'Install for the current user')
-    .option('-y, --yes', 'Confirm the installation plan')
+    .option('-y, --yes', 'Confirm the installation plan or switch to an installed Node.js version with nvm')
     .option('--force', 'Replace a managed resource')
     .option('--package-id <id>', 'Select a specific compatible software package')
     .option('--interactive', 'Open the Windows MSI, NSIS or Inno Setup wizard instead of using --yes')
@@ -587,11 +599,13 @@ let checkForUpdates = !quiet
 if (args.length === 1 && ['--version', '-v'].includes(args[0]!)) process.stdout.write(`${version}\n`)
 else {
   try {
-    // cac registers kebab-case booleans in camelCase. Match that name before
-    // parsing so "install --download-only software:slug" keeps its coordinate.
-    const argv = cliArgs.includes('install') && cliArgs.includes('--download-only')
-      ? process.argv.map((arg, i) => i >= 2 && i < cliArgs.length + 2 && arg === '--download-only' ? '--downloadOnly' : arg)
-      : process.argv
+    // Match cac's camelCase boolean names so flags before a coordinate/version don't consume it.
+    const argv = process.argv.map((arg, i) => {
+      if (i < 2 || i >= cliArgs.length + 2) return arg
+      if (arg === '--download-only' && cliArgs.includes('install')) return '--downloadOnly'
+      if (arg === '--dry-run' && cliArgs.includes('nvm')) return '--dryRun'
+      return arg
+    })
     const parsed = cli.parse(argv, { run: false })
     if (!cli.matchedCommand && parsed.args.length) throw new CliError(`Unknown command: ${parsed.args.join(' ')}`, EXIT.usage)
     const command = cli.matchedCommandName
@@ -601,7 +615,7 @@ else {
     const usesInstalledProgram = (command === 'tool' || command === 'runtime') &&
       !['search', 'install'].includes(firstArgument)
     const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
-      || command === 'hosts'
+      || command === 'hosts' || command === 'nvm'
       || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
       || (command === 'mcp' && firstArgument === 'serve')
       || usesInstalledProgram

@@ -88,7 +88,7 @@ export async function projectResource(source: Catalog, entry: Requirement, expec
   } else {
     const resource = parseResource(coordinate + (version ? '@' + version : ''))
     if (kind === 'software') {
-      const result = await manageSoftware(catalog, resource, 'install', options)
+      const result = await manageSoftware(catalog, resource, 'install', { ...options, context: mode === 'export' ? 'export' : 'project' })
       if (!('sha256' in result)) invalid('Missing package plan')
       resolved = pin.parse({ ...base, version: result.version, integrity: result.sha256, packageId: result.packageId })
     } else if (kind === 'plugin') {
