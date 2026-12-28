@@ -64,6 +64,10 @@ public class SoftwarePackageReadLeaseService {
                 leases.save(new SoftwarePackageReadLease(token, packageId, Instant.now(clock).plusSeconds(120)));
                 var admittedStream = storage.readRange(revision.getObjectKey(), offset, length);
                 opened.set(admittedStream);
+                // Guest links have no session. Only a stream starting at byte zero starts a download.
+                if (!authenticated && offset == 0) {
+                    applications.incrementDownloadCount(applicationId);
+                }
                 return admittedStream;
             });
 

@@ -152,17 +152,25 @@ class SoftwareTransferIntegrationTest {
         revision.confirm("admin-1");
         revision.publish();
         packageRepository.save(revision);
+        downloadAppService.openGuestDownload(packageId, null, true);
         var target = downloadAppService.openGuestDownload(packageId, null, false);
         try (var stream = downloadAppService.openRange(target, 1, 2)) {
             assertThat(stream.readAllBytes()).isEqualTo("bc".getBytes(StandardCharsets.UTF_8));
         }
+        assertThat(applicationRepository.findById(appId).orElseThrow().getDownloadCount()).isZero();
+        try (var stream = downloadAppService.openRange(target, 0, 3)) {
+            assertThat(stream.readAllBytes()).isEqualTo(payload);
+        }
+        assertThat(applicationRepository.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(1L);
 
         applicationService.setGuestAccess(appId, false, "admin-1");
         assertThatThrownBy(() -> downloadAppService.openGuestDownload(packageId, null, true))
                 .hasMessageContaining("error.software.package.notFound");
         assertThatThrownBy(() -> downloadAppService.openRange(target, 0, 3))
                 .hasMessageContaining("error.software.package.notFound");
+        assertThat(applicationRepository.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(1L);
         assertThat(downloadAppService.createSession(packageId, "user-1").sessionId()).isNotBlank();
+        assertThat(applicationRepository.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(2L);
 
         applicationService.setGuestAccess(appId, true, "admin-1");
         applicationService.takeDown(appId);
@@ -351,8 +359,10 @@ class SoftwareTransferIntegrationTest {
         published.publish();
         packageRepository.save(published);
 
+        var before = applicationRepository.findById(applicationId).orElseThrow();
         var downloadSession = downloadAppService.createSession(
                 completion.packageRevisionId(), "user-1");
+        assertThat(applicationRepository.findById(applicationId).orElseThrow().getDownloadCount()).isEqualTo(1L);
         DownloadTarget target = downloadAppService.open(downloadSession.sessionId(), "user-1");
         assertThat(target.byteSize()).isEqualTo(payload.length);
         try (InputStream in = downloadAppService.openRange(target, CHUNK, 1024 * 1024)) {
@@ -361,6 +371,10 @@ class SoftwareTransferIntegrationTest {
         try (InputStream in = downloadAppService.openRange(target, 0, payload.length)) {
             assertThat(in.readAllBytes()).isEqualTo(payload);
         }
+        var after = applicationRepository.findById(applicationId).orElseThrow();
+        assertThat(after.getDownloadCount()).isEqualTo(1L);
+        assertThat(after.getUpdatedAt()).isEqualTo(before.getUpdatedAt());
+        assertThat(after.getEntityVersion()).isEqualTo(before.getEntityVersion());
 
         // ---- cancel path releases the reservation ---------------------------
         SoftwareUploadSessionResponse cancelledSession = uploadAppService.createSession(

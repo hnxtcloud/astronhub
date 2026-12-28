@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -49,6 +50,12 @@ vi.mock('@/shared/ui/table', () => ({
   TableRow: ({ children }: { children: ReactNode }) => children,
 }))
 
+const cache = new QueryClient()
+const catalogKey = ['capability-catalog', null, 'SOFTWARE', '', 0]
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@tanstack/react-query')>(),
+  useQueryClient: () => cache,
+}))
 const updateIcon = vi.fn()
 const useAppDetail = vi.fn()
 const useCreateDownloadSession = vi.fn()
@@ -124,6 +131,7 @@ const detail = {
 describe('SoftwareAppDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    cache.setQueryData(catalogKey, { items: [] })
     useAuth.mockReturnValue({ user: { userId: 'member' }, isLoading: false })
     useAppDetail.mockReturnValue({ data: detail, isLoading: false })
     useCreateDownloadSession.mockReturnValue({
@@ -136,6 +144,7 @@ describe('SoftwareAppDetailPage', () => {
 
   afterEach(() => {
     cleanup()
+    cache.clear()
   })
 
   it('shows the managed icon but hides editing from members and falls back on load failure', () => {
@@ -196,6 +205,7 @@ describe('SoftwareAppDetailPage', () => {
     await vi.waitFor(() => {
       expect(window.location.hash).toBe('#download-token')
     })
+    expect(cache.getQueryState(catalogKey)?.isInvalidated).toBe(true)
   })
 
   it('copies the exact portable package command and hides it for native installers', async () => {
@@ -220,8 +230,11 @@ describe('SoftwareAppDetailPage', () => {
   it('offers a direct package download to guests', () => {
     useAuth.mockReturnValue({ user: null, isLoading: false })
     const view = render(<SoftwareAppDetailPage />)
-    expect(view.getByRole('link', { name: 'softwareAppDetail.download' }).getAttribute('href'))
-      .toBe('/api/v1/software/packages/11/download')
+    const link = view.getByRole('link', { name: 'softwareAppDetail.download' })
+    expect(link.getAttribute('href')).toBe('/api/v1/software/packages/11/download')
+    link.addEventListener('click', event => event.preventDefault())
+    fireEvent.click(link)
+    expect(cache.getQueryState(catalogKey)?.isInvalidated).toBe(true)
     expect(view.queryByRole('button', { name: 'softwareAppDetail.download' })).toBeNull()
   })
 
@@ -241,6 +254,7 @@ describe('SoftwareAppDetailPage', () => {
     fireEvent.click(view.getByRole('button', { name: 'softwareAppDetail.download' }))
     expect(mutateAsync).toHaveBeenCalledWith(17)
     expect((await view.findByRole('alert')).textContent).toContain('expired')
+    expect(cache.getQueryState(catalogKey)?.isInvalidated).toBe(false)
   })
 
   it('renders loading and not-found states', () => {

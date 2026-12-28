@@ -13,6 +13,8 @@ import com.iflytek.skillhub.service.SoftwareDownloadAppService;
 import java.io.ByteArrayInputStream;
 import com.iflytek.skillhub.observability.RequestIdAccessor;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -123,8 +125,13 @@ class SoftwareTransferAuditIntegrationTest {
             assertThat(stream.readAllBytes()).containsExactly((byte) 3, (byte) 4);
         }
         assertThat(events(reader, "software.download.start")).hasSize(1);
-        downloads.createSession(completed.packageRevisionId(), reader);
-        assertThat(events(reader, "software.download.start")).hasSize(2).allSatisfy(event -> {
+        Long appId = target.revision().getApplicationId();
+        assertThat(applications.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(1L);
+        Runnable start = () -> downloads.createSession(completed.packageRevisionId(), reader);
+        CompletableFuture.allOf(CompletableFuture.runAsync(start), CompletableFuture.runAsync(start))
+                .get(10, TimeUnit.SECONDS);
+        assertThat(applications.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(3L);
+        assertThat(events(reader, "software.download.start")).hasSize(3).allSatisfy(event -> {
             assertThat(event.resourceType()).isEqualTo("SOFTWARE_PACKAGE");
             assertThat(event.resourceId()).isEqualTo(completed.packageRevisionId().toString());
         });
@@ -177,8 +184,11 @@ class SoftwareTransferAuditIntegrationTest {
         rejectAudit("software.download.start", actor,
                 () -> downloads.createSession(completed.packageRevisionId(), actor));
         assertThat(events(actor, "software.download.start")).isEmpty();
+        Long appId = packages.findApplicationIdById(completed.packageRevisionId()).orElseThrow();
+        assertThat(applications.findById(appId).orElseThrow().getDownloadCount()).isZero();
         downloads.createSession(completed.packageRevisionId(), actor);
         assertThat(events(actor, "software.download.start")).hasSize(1);
+        assertThat(applications.findById(appId).orElseThrow().getDownloadCount()).isEqualTo(1L);
     }
 
     private void rejectAudit(String action, String actor, Runnable operation) {

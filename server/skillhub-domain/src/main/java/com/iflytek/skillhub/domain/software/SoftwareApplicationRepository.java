@@ -13,6 +13,8 @@ public interface SoftwareApplicationRepository {
 
     Optional<SoftwareApplication> findLockedById(Long id);
 
+    void incrementDownloadCount(Long id);
+
     Optional<SoftwareApplication> findBySlug(String slug);
 
     boolean existsBySlug(String slug);

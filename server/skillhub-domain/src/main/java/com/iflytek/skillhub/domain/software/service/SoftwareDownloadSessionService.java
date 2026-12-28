@@ -42,7 +42,9 @@ public class SoftwareDownloadSessionService {
                 .config().downloadSessionIdleTimeoutMinutes();
         SoftwareDownloadSession session = new SoftwareDownloadSession(
                 UUID.randomUUID().toString(), userId, packageRevisionId, true, idleMinutes, now);
-        return new IssuedDownloadSession(sessionRepository.save(session), revision);
+        SoftwareDownloadSession saved = sessionRepository.save(session);
+        applicationRepository.incrementDownloadCount(revision.getApplicationId());
+        return new IssuedDownloadSession(saved, revision);
     }
 
     /**

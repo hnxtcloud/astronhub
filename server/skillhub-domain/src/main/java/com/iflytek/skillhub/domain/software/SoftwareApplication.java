@@ -47,7 +47,8 @@ public class SoftwareApplication {
     @Column(nullable = false, length = 20)
     private SoftwareApplicationStatus status;
 
-    @Column(name = "download_count", nullable = false)
+    // Updated atomically by the repository. Profile edits must never write a stale counter.
+    @Column(name = "download_count", nullable = false, updatable = false)
     private Long downloadCount = 0L;
 
     @Column(name = "guest_access_enabled", nullable = false)

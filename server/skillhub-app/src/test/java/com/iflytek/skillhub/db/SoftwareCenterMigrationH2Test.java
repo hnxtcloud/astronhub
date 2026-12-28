@@ -25,6 +25,39 @@ class SoftwareCenterMigrationH2Test {
             .formatted(System.nanoTime());
 
     @Test
+    void downloadCountsCombineSessionsAndGuestRequestsOnceAcrossRevisions() throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL + ";DB_CLOSE_DELAY=0", "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE software_application (id BIGINT PRIMARY KEY, download_count BIGINT)");
+            statement.execute("CREATE TABLE software_package_revision (id BIGINT PRIMARY KEY, application_id BIGINT)");
+            statement.execute("CREATE TABLE software_download_session (package_revision_id BIGINT, counted BOOLEAN)");
+            statement.execute("CREATE TABLE audit_log (target_id BIGINT, action VARCHAR, target_type VARCHAR, result VARCHAR)");
+            statement.execute("INSERT INTO software_application VALUES (1,0), (2,0), (3,9), (4,0)");
+            statement.execute("INSERT INTO software_package_revision VALUES (10,1), (11,1), (20,2), (30,3)");
+            statement.execute("INSERT INTO software_download_session VALUES (10,true), (10,true), (11,false), (30,true)");
+            statement.execute("""
+                    INSERT INTO audit_log VALUES
+                    (10,'software.download.start','SOFTWARE_PACKAGE',NULL),
+                    (11,'software.download.guest','SOFTWARE_PACKAGE',NULL),
+                    (20,'software.download.guest','SOFTWARE_PACKAGE','SUCCESS'),
+                    (20,'software.download.guest','SOFTWARE_PACKAGE','FAILED'),
+                    (20,'software.download.guest','SOFTWARE_PACKAGE','DENIED'),
+                    (20,'software.download.guest','OTHER',NULL)
+                    """);
+
+            String migration = readMigration("db/migration/V103__backfill_software_download_counts.sql");
+            assertThat(statement.executeUpdate(migration)).isEqualTo(2);
+            assertThat(statement.executeUpdate(migration)).isZero();
+            try (ResultSet rows = statement.executeQuery("SELECT download_count FROM software_application ORDER BY id")) {
+                for (long expected : new long[]{3, 1, 9, 0}) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isEqualTo(expected);
+                }
+            }
+        }
+    }
+
+    @Test
     void downloadSessionTimestampMigration_preservesLastActivityAndDefaultsNewRows() throws Exception {
         try (Connection connection = DriverManager.getConnection(URL, "sa", "");
              Statement statement = connection.createStatement()) {

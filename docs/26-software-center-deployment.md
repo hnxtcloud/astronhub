@@ -238,6 +238,23 @@ manual retry extends the auto-budget horizon instead of resetting the counter, s
 writes that revision's values as a new revision (see §3). Use it to undo a bad
 tighten; the audit columns (`changed_by`, `change_reason`) record who/why.
 
+### 4.5 Marketplace download counts
+
+The marketplace counts download starts across all package revisions of an application.
+An authenticated start is a successfully issued session, even if the client never
+fetches the bytes. Reusing that session for a retry or a range request adds nothing.
+Guest links have no session. Each admitted guest stream starting at byte zero counts
+once. HEAD requests, rejected ranges and guest resumes at later offsets add nothing.
+The count cannot establish whether a transfer finished or the user installed the software.
+
+Drain old backend instances before upgrading so they cannot issue uncounted downloads
+after migration. Flyway V103 automatically fills zero counters from retained sessions
+marked `counted` (including expired sessions) and `software.download.guest` audit rows.
+It leaves nonzero counters intact. The `software.download.start` audit rows duplicate
+the sessions and are excluded. Historical guest audits were written before range
+validation and have no offset, so resumes and invalid ranges may inflate the estimate.
+Missing records cannot be recovered from these tables.
+
 ## 5. Acceptance status (honest)
 
 Per the phase-5 rule: **a single-storage sample success does not count as dual-storage

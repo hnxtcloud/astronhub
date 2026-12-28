@@ -106,6 +106,8 @@ class SoftwareMachinePublishingIntegrationTest {
         String url = data(readSoftware("POST", sessions, reader.rawToken())).path("downloadUrl").asText();
         assertThat(readSoftware("GET", url, f.token).statusCode()).isEqualTo(403);
         assertThat(readSoftware("GET", url, reader.rawToken()).body()).isEqualTo("abc");
+        assertThat(data(readSoftware("GET", "/api/v1/catalog/search?type=SOFTWARE&q=" + slug, reader.rawToken()))
+                .path("items").path(0).path("primaryMetric").asLong()).isEqualTo(1L);
     }
 
     private HttpResponse<String> readSoftware(String method, String path, String token) throws Exception {

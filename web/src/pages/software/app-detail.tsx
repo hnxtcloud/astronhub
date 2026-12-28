@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { Check, ChevronRight, Copy, Download, FileBox } from 'lucide-react'
 import { useCopyToClipboard } from '@/shared/lib/clipboard'
@@ -47,11 +48,17 @@ function CliInstall({ app, pkg }: { app: SoftwareAppDetail; pkg: SoftwarePackage
 function DownloadPanel({ app, pkg, guest }: { app: SoftwareAppDetail; pkg: SoftwarePackage; guest: boolean }) {
   const { t } = useTranslation()
   const download = useCreateDownloadSession()
+  const cache = useQueryClient()
   const [error, setError] = useState('')
+  function invalidateCatalog() {
+    // A guest link starts a native download. Fetch the server count on return to the catalog.
+    void cache.invalidateQueries({ queryKey: ['capability-catalog'], refetchType: 'none' })
+  }
   async function start() {
     setError('')
     try {
       const session = await download.mutateAsync(pkg.id)
+      invalidateCatalog()
       window.location.assign(session.downloadUrl)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -78,7 +85,7 @@ function DownloadPanel({ app, pkg, guest }: { app: SoftwareAppDetail; pkg: Softw
       </dl>
       {pkg.applicabilityNote && <p className="whitespace-pre-line rounded bg-secondary p-3">{pkg.applicabilityNote}</p>}
       {guest ? (
-        <a href={withBasePath(`/api/v1/software/packages/${pkg.id}/download`)} download
+        <a href={withBasePath(`/api/v1/software/packages/${pkg.id}/download`)} download onClick={invalidateCatalog}
           className={cn(buttonVariants({ size: 'lg' }), 'w-full rounded shadow-none')}>
           <Download size={16} aria-hidden/>{t('softwareAppDetail.download')}
         </a>
