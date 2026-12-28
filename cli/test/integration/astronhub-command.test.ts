@@ -471,6 +471,7 @@ describe('xthub-cli', () => {
     let format = 'ZIP'
     let damaged = false
     let downloads = 0
+    let declared = false
     const server = Bun.serve({
       hostname: '127.0.0.1', port: 0,
       fetch(req) {
@@ -483,6 +484,7 @@ describe('xthub-cli', () => {
             : format === 'ZIP' ? zipSync({ 'tool/info.txt': strToU8(version) }, { mtime: new Date('2020-01-01') }) : tarball({ version })
         const pkg = {
           id: version.startsWith('1') ? 1 : 2, format, status: 'PUBLISHED', targetArch: 'NOARCH',
+          ...(declared ? { installer: 'portable' } : {}),
           targetOs: process.platform === 'win32' ? 'WINDOWS' : process.platform === 'darwin' ? 'MACOS' : 'LINUX',
           byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')
         }
@@ -584,12 +586,14 @@ describe('xthub-cli', () => {
       expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
       format = 'EXE'
       expect((await execute('install', ref, '--non-interactive')).code).toBe(5)
+      expect((await execute('install', ref, '--installer', 'portable')).code).toBe(5)
+      declared = true
       expect((await execute('install', ref, '--interactive', '--installer', 'portable')).code).toBe(5)
       await success('install', ref, '--installer', 'portable')
       expect(await readFile(join(path, 'tool.exe'), 'utf8')).toBe('portable fixture')
       await success('uninstall', ref)
     }
-  }, 30_000)
+  }, 150_000)
 
   for (const host of ['codex', 'claude-code']) {
     test(`${host} MCP installs, validates, updates and removes only its own entry`, async () => {
@@ -637,8 +641,34 @@ describe('xthub-cli', () => {
       const plan = await success('install', ref, '--profile', 'http', '--set', 'TENANT=space here', '--bearer-env', 'DEMO_TOKEN', '--dry-run')
       expect(plan.connection.url).toBe('https://example.invalid/space%20here/mcp')
       expect(await readFile(config, 'utf8')).toBe(initial)
-      const add = await success('mcp', 'add', '@team/demo', '--profile', 'local', '--set', 'TENANT=demo', '--yes')
+      const options = ['--profile', 'local', '--set', 'TENANT=demo']
+      const localPlan = await success('install', ref, ...options, '--dry-run')
+      expect(localPlan.planSha256).toMatch(/^[a-f0-9]{64}$/)
+      expect(localPlan.instanceId).toBe(plan.instanceId)
+      expect(localPlan.planSha256).not.toBe(plan.planSha256)
+      const confirm = ['--expect-plan-sha256', localPlan.planSha256, '--yes']
+      if (!codex) {
+        const cwd = join(fixture.root, 'sibling')
+        await mkdir(cwd)
+        const sibling = join(cwd, '.mcp.json')
+        await writeFile(sibling, initial)
+        const foreign = await run(['install', ref, '-a', host, ...options, ...confirm, '--json'], { ...fixture, cwd }, env)
+        expect(foreign.code).toBe(6)
+        expect(JSON.parse(foreign.stderr).code).toBe('STALE_PLAN')
+        expect(await readFile(sibling, 'utf8')).toBe(initial)
+      }
+      await writeFile(config, initial + ' ')
+      const stale = await execute('install', ref, ...options, ...confirm)
+      expect(stale.code).toBe(6)
+      expect(JSON.parse(stale.stderr)).toMatchObject({ code: 'STALE_PLAN', changed: false })
+      expect(await readFile(config, 'utf8')).toBe(initial + ' ')
+      await writeFile(config, initial)
+      const add = await success('mcp', 'add', '@team/demo', ...options, ...confirm)
       expect(add.status).toBe('configured')
+      expect(add.instanceId).toBe(localPlan.instanceId)
+      expect(add.revision).not.toBe(localPlan.revision)
+      expect((await success('update', ref, '--check')).revision).toBe(add.revision)
+      expect((await execute('install', ref, ...options, ...confirm)).code).toBe(6)
       const first = await readFile(config, 'utf8')
       expect(first).not.toContain(secret)
       expect(first).toContain('DEMO_TOKEN')
@@ -661,9 +691,10 @@ describe('xthub-cli', () => {
       expect(await readFile(join(fixture.cwd, 'astronhub.lock'), 'utf8')).not.toContain(secret)
       await writeFile(config, initial)
       expect((await success('list')).items[0].status).toBe('missing')
-      expect((await success('repair', ref, '--dry-run')).changed).toBe(false)
+      const recovery = await success('repair', ref, '--dry-run')
+      expect(recovery.changed).toBe(false)
       expect(await readFile(config, 'utf8')).toBe(initial)
-      expect((await success('repair', ref, '--yes')).changed).toBe(true)
+      expect((await success('repair', ref, '--yes', '--expect-plan-sha256', recovery.planSha256)).changed).toBe(true)
       revision++
       await writeFile(config, initial)
       expect((await execute('repair', ref, '--yes')).code).toBe(6)
@@ -678,11 +709,13 @@ describe('xthub-cli', () => {
       expect((await execute('uninstall', ref, '--yes')).code).toBe(6)
       expect((await success('list')).items[0].status).toBe('modified')
       await writeFile(config, latest)
-      await success('mcp', 'remove', '@team/demo', '--yes')
+      const removal = await success('uninstall', ref, '--dry-run')
+      expect(removal.fingerprint).toMatch(/^[a-f0-9]{64}$/)
+      await success('mcp', 'remove', '@team/demo', '--yes', '--expect-plan-sha256', removal.planSha256)
       const final = await readFile(config, 'utf8')
       if (codex) expect(final).toBe(initial)
       else expect(JSON.parse(final)).toEqual(JSON.parse(initial))
-    }, 40_000)
+    }, 100_000)
   }
 
   for (const host of ['codex', 'claude-code', 'pi']) {
@@ -693,7 +726,7 @@ describe('xthub-cli', () => {
       const env = {
         ASTRONHUB_SKILL_REGISTRY: '', CODEX_HOME: join(fixture.home, '.codex'),
         CLAUDE_CONFIG_DIR: join(fixture.home, '.claude'), PI_CODING_AGENT_DIR: join(fixture.home, 'pi-home'),
-        HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1'
+        HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: '127.0.0.1,localhost'
       }
       await mkdir(env.CODEX_HOME)
       await mkdir(env.CLAUDE_CONFIG_DIR)
@@ -731,7 +764,24 @@ describe('xthub-cli', () => {
         expect(result.code).toBe(0)
         return JSON.parse(result.stdout)
       }
-      expect((await success('plugin', 'add', '@global/demo', '-a', host, '--dry-run')).version).toBe(version)
+      const plan = await success('plugin', 'add', '@global/demo', '-a', host, '--dry-run')
+      expect(plan.version).toBe(version)
+      expect(plan.planSha256).toMatch(/^[a-f0-9]{64}$/)
+      const confirm = ['--yes', '--expect-plan-sha256', plan.planSha256]
+      const foreign = await perform('install', ref, '-a', host, '--registry', server.url + 'other/', ...confirm)
+      expect(foreign.code).toBe(6)
+      expect(JSON.parse(foreign.stderr).code).toBe('STALE_PLAN')
+      version = '1.2.0'
+      const stale = await perform('install', ref, '-a', host, ...confirm)
+      expect(stale.code).toBe(6)
+      expect(JSON.parse(stale.stderr)).toMatchObject({ code: 'STALE_PLAN', changed: false })
+      version = '1.0.0'
+      if (host === 'codex') {
+        const config = join(env.CODEX_HOME, 'config.toml')
+        await writeFile(config, '# another process edited this file')
+        expect((await perform('install', ref, '-a', host, ...confirm)).code).toBe(6)
+        await rm(config)
+      }
       expect((await perform('install', ref, '-a', host)).code).toBe(5)
       expect(downloads).toBe(0)
       corrupt = true
@@ -739,8 +789,10 @@ describe('xthub-cli', () => {
       expect(downloads).toBe(1)
       if (!process.env.ASTRONHUB_TEST_HOSTS?.split(',').includes(host)) return
       corrupt = false
-      const result = await success('install', ref, '-a', host, '--yes')
+      const result = await success('install', ref, '-a', host, ...confirm)
       expect(result.status).toBe('ok')
+      expect(result.instanceId).toBe(plan.instanceId)
+      expect(result.revision).not.toBe(plan.revision)
       expect((await success('list')).items[0]).toMatchObject({ status: 'ok', host, version })
       await writeFile(join(fixture.cwd, 'astronhub.yaml'),
         'version: 1\nresources:\n  - id: plugin\n    ref: plugin:@global/demo\n    agent: ' + host + '\n')
@@ -775,8 +827,13 @@ describe('xthub-cli', () => {
     const env = { ASTRONHUB_SKILL_REGISTRY: registry.url, ASTRONHUB_TOKEN: 'sk_fixture' }
     const preview = await run(['install', 'skill:@global/demo@1.2.3', '--dry-run', '--json'], fixture, env)
     expect(JSON.parse(preview.stdout)).toMatchObject({ dryRun: true, detail: { version: '1.2.3' } })
-    const typed = await run(['install', 'skill:@global/demo@1.2.3', '--agent', 'claude-code', '--json'], fixture, env)
+    const install = ['install', 'skill:@global/demo@1.2.3', '--agent', 'claude-code', '--json']
+    const plan = JSON.parse((await run([...install, '--dry-run'], fixture, env)).stdout)
+    expect(plan.planSha256).toMatch(/^[0-9a-f]{64}$/)
+    expect((await run([...install, '--expect-plan-sha256', JSON.parse(preview.stdout).planSha256], fixture, env)).code).toBe(6)
+    const typed = await run([...install, '--expect-plan-sha256', plan.planSha256], fixture, env)
     expect(typed.code).toBe(0)
+    expect(JSON.parse(typed.stdout)).toMatchObject({ instanceId: plan.instanceId, changed: true })
     expect(await readFile(join(fixture.cwd, '.claude/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
     const batch = await run(['update', '--check', '--json'], fixture, env)
     expect(JSON.parse(batch.stdout).items).toEqual([expect.objectContaining({ coordinate: 'skill:@global/demo', updateAvailable: false })])
@@ -786,9 +843,10 @@ describe('xthub-cli', () => {
       'version: 1\nresources:\n  - id: skill\n    ref: skill:@global/demo\n    agent: codex\n')
     expect((await run(['setup', '--yes', '--json'], fixture, env)).code).toBe(0)
     await rm(join(fixture.cwd, '.agents/skills/demo'), { recursive: true })
-    expect(JSON.parse((await run([...repair, '--dry-run'], fixture, env)).stdout).targets).toHaveLength(1)
+    const restore = JSON.parse((await run([...repair, '--dry-run'], fixture, env)).stdout)
+    expect(restore.targets).toHaveLength(1)
     expect((await run(repair, fixture, env)).code).toBe(5)
-    expect((await run([...repair, '--yes'], fixture, env)).code).toBe(0)
+    expect((await run([...repair, '--yes', '--expect-plan-sha256', restore.planSha256], fixture, env)).code).toBe(0)
     await rm(join(fixture.cwd, '.agents/skills/demo'), { recursive: true })
     expect((await run(['repair', '--project', '--yes', '--json'], fixture, env)).code).toBe(0)
     expect(await readFile(join(fixture.cwd, '.agents/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
@@ -799,9 +857,10 @@ describe('xthub-cli', () => {
     expect((await run(remove, fixture, env)).code).toBe(6)
     expect(await readFile(changed, 'utf8')).toBe(skillText + 'extra')
     expect(await readFile(join(fixture.cwd, '.agents/skills/demo/SKILL.md'), 'utf8')).toBe(skillText)
-    expect((await run([...remove, '-a', 'codex'], fixture, env)).code).toBe(0)
+    const deletion = JSON.parse((await run([...remove, '-a', 'codex', '--dry-run'], fixture, env)).stdout)
+    expect((await run([...remove, '-a', 'codex', '--expect-plan-sha256', deletion.planSha256], fixture, env)).code).toBe(0)
     expect(JSON.parse((await run(['list', '--json'], fixture, env)).stdout).items).toEqual([
       expect.objectContaining({ host: 'claude-code', status: 'modified' })
     ])
-  }, 20_000)
+  }, 120_000)
 })

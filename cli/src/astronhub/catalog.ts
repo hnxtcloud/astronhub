@@ -4,6 +4,7 @@ import { CredentialsStore } from '../stores/credentials-store'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
 import { readConfig, registryUrl, resolveSkillRegistry } from './config'
+import { softwareMetadata } from './software-metadata'
 
 type Schema = components['schemas']
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -66,13 +67,16 @@ export class Catalog {
         }
       })
     } catch {
-      throw new CliError('Cannot reach xthub', EXIT.network)
+      throw new CliError('Cannot reach xthub', EXIT.network, { code: 'OFFLINE', retryable: true })
     }
     if (!response.ok) {
       await response.body?.cancel()
       const denied = [401, 403].includes(response.status)
+      const code = response.status === 401 ? 'AUTH_EXPIRED' : response.status === 403 ? 'FORBIDDEN'
+        : response.status === 404 ? 'NOT_FOUND' : 'HTTP_ERROR'
       throw new CliError(`xthub request failed (HTTP ${response.status})`, denied ? EXIT.auth : EXIT.network,
-        { status: response.status, ...(denied ? { next: 'Check login and token scopes' } : {}) })
+        { status: response.status, code, retryable: response.status >= 500 || response.status === 401,
+          ...(denied ? { next: 'Check login and token scopes' } : {}) })
     }
     return response
   }
@@ -147,7 +151,10 @@ export class Catalog {
       return { ok: true, coordinate, detail }
     }
     if (kind === 'software') {
-      const detail = await this.software(slug)
+      const response = await this.software(slug)
+      const detail = { ...response, releases: response.releases?.map(release => ({
+        ...release, packages: release.packages?.map(pkg => ({ ...pkg, ...softwareMetadata(pkg) }))
+      })) }
       if (version) {
         detail.releases = detail.releases?.filter(r => r.displayVersion === version) ?? []
         if (!detail.releases.length) throw new CliError('Software version unavailable', EXIT.validation)

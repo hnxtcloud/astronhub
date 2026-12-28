@@ -26,12 +26,20 @@ export async function startRegistryProxy(registry: string, token?: string) {
       }
       const headers = new Headers({ accept: request.headers.accept ?? 'application/json' })
       if (token) headers.set('authorization', `Bearer ${token}`)
-      const result = await fetch(target, {
+      const options = {
         method: request.method,
         headers,
-        redirect: 'error',
+        redirect: 'error' as const,
         signal: AbortSignal.timeout(60_000)
-      })
+      }
+      let result = await fetch(target, options)
+      if (result.status === 404 && normalized !== path) {
+        const encoded = new URL(upstream + path.slice(1))
+        if (encoded.href.startsWith(upstream)) {
+          await result.body?.cancel()
+          result = await fetch(encoded, options)
+        }
+      }
       response.statusCode = result.status
       for (const name of ['content-type', 'cache-control', 'etag']) {
         const value = result.headers.get(name)

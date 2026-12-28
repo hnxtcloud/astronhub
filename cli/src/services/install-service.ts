@@ -19,6 +19,7 @@ import type { Inventory } from '../stores/inventory-store'
 import { acquireSkillTargetLock } from './skill-target-lock'
 
 export interface InstallOptions {
+  verifyLockedPlan?: () => Promise<void>
   registry: string
   token?: string | undefined
   namespace: string
@@ -155,6 +156,7 @@ export async function installSkill(options: InstallOptions): Promise<InstallResu
         releases.push(await acquireTargetLock(item.target.rootDir, options.slug))
       }
 
+      await options.verifyLockedPlan?.()
       const lockedInventory = await store.read()
       await assertNoPartialVersionChange(lockedInventory, staged, {
         registry: options.registry,

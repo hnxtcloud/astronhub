@@ -34,6 +34,7 @@ await writeFile(resolve(kit, 'publish.mjs'), await publisher.outputs[0]!.text())
 // Preserve the relative paths used by the standalone acceptance scripts. The
 // executable is the same bundled file packed by npm in this build.
 const extras = [
+  'cli/scripts/dependency-fixture.mjs', 'docs/xthub-cli-app-market.md',
   'cli/dist/xthub-cli/bin/xthub.mjs', 'cli/astronhub/README.md',
   'cli/scripts/smoke-native.mjs', 'cli/scripts/smoke-dmg.mjs',
   'cli/scripts/smoke-windows-native.mjs', 'cli/scripts/smoke-enterprise-ai.mjs',

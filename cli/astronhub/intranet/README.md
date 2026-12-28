@@ -1,12 +1,14 @@
 # xthub-cli 内网发布包
 
+应用市场集成、只读 npm 夹具和 JSON 样例见[对接说明](docs/xthub-cli-app-market.md)。
+
 将整个 ZIP 拷贝到内网并解压。内网电脑需要 Node.js 22+ 和 npm；无需源码、Bun 或重新构建。
 CLI 自身的 JavaScript 依赖已经打包，发布包没有需要额外下载的 dependencies。
 包内包含 npm 安装包、跨平台发布脚本、release.json、验收脚本和 SHA256SUMS。密钥和个人 npm 配置由使用方独立提供。
 
 ## 在内网直接试用
 
-在解压目录执行 `node cli/dist/xthub-cli/bin/xthub.mjs --help`。也可以使用 `npm install -g ./xthub-cli-0.4.1.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
+在解压目录执行 `node cli/dist/xthub-cli/bin/xthub.mjs --help`。也可以使用 `npm install -g ./xthub-cli-0.5.1.tgz --offline --ignore-scripts` 安装随包提供的 CLI。文件名以 `release.json` 为准。核对通过可信渠道收到的 ZIP 摘要，解压后可使用 `sha256sum -c SHA256SUMS` 校验各文件。
 
 [CLI 使用说明](cli/astronhub/README.md)涵盖常用命令。组织功能需要配套的 xthub 服务端和 V94 至 V96 迁移。参考[组织配置](docs/31-environment-profiles.md)、[审批与委托](docs/32-environment-access.md)、[离线分发](docs/33-offline-distribution.md)和[用量反馈](docs/34-environment-feedback.md)。
 
@@ -53,7 +55,7 @@ node publish.mjs --registry="http://22.56.110.101:19080/repository/npm-hosted/"
 也可以在核对 SHA256SUMS 后直接使用 npm 上传安装包（文件名以 release.json 为准）：
 
 ```text
-npm publish ./xthub-cli-0.4.1.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
+npm publish ./xthub-cli-0.5.1.tgz --registry="http://22.56.110.101:19080/repository/npm-hosted/" --ignore-scripts --provenance=false
 ```
 
 本机的预览验证不代表已上传到真实内网仓库；以实际发布成功和下述查询结果为准。
@@ -63,15 +65,15 @@ npm publish ./xthub-cli-0.4.1.tgz --registry="http://22.56.110.101:19080/reposit
 确认 npm-public 分组已包含上述 hosted 仓库后，查询：
 
 ```text
-npm view xthub-cli@0.4.1 version --registry="http://22.56.110.101:19080/repository/npm-public/"
+npm view xthub-cli@0.5.1 version --registry="http://22.56.110.101:19080/repository/npm-public/"
 ```
 
-返回 `0.4.1` 后，可以通过以下任一方式使用。
+返回 `0.5.1` 后，可以通过以下任一方式使用。
 
 全局安装（无需修改默认 registry）：
 
 ```text
-npm install -g xthub-cli@0.4.1 --registry="http://22.56.110.101:19080/repository/npm-public/"
+npm install -g xthub-cli@0.5.1 --registry="http://22.56.110.101:19080/repository/npm-public/"
 xthub config set cliNpmRegistry "http://22.56.110.101:19080/repository/npm-public/"
 xthub --version
 ```
@@ -88,8 +90,8 @@ xthub install @types/node@26.6.5 -D --pm pnpm
 临时运行，无需全局安装：
 
 ```text
-npx --registry="http://22.56.110.101:19080/repository/npm-public/" xthub-cli@0.4.1 --help
-pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx xthub-cli@0.4.1 --help
+npx --registry="http://22.56.110.101:19080/repository/npm-public/" xthub-cli@0.5.1 --help
+pnpm --registry="http://22.56.110.101:19080/repository/npm-public/" dlx xthub-cli@0.5.1 --help
 ```
 
 上面的 registry 用于下载 CLI 自身。项目依赖使用超级管理员在 xthub「系统配置 → CLI 依赖源」保存的地址。
@@ -99,7 +101,7 @@ CLI 默认连接 `http://xthub.xt.com`，可运行 `xthub config show` 检查生
 ## 没有上传权限时本地试用
 
 ```text
-npm install -g ./xthub-cli-0.4.1.tgz --ignore-scripts --no-audit --no-fund
+npm install -g ./xthub-cli-0.5.1.tgz --ignore-scripts --no-audit --no-fund
 xthub --version
 ```
 

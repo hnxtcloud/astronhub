@@ -9,7 +9,8 @@ import { EXIT } from '../shared/constants'
 import { CliError } from '../shared/errors'
 import { parseResource, type Catalog, type Resource } from './catalog'
 import { configPath } from './config'
-import { hostStatus, pluginHost, pluginHostSchema, prepareMarket, registerPlugin, unregisterPlugin, type PluginHost } from './plugin-host'
+import { hostStatus, pluginHost, pluginHostSchema, pluginRegistration, prepareMarket, registerPlugin, unregisterPlugin, type PluginHost } from './plugin-host'
+import { bindResourcePlan, resourceRevision, stalePlan } from './resource-plan'
 import { savePackage, unpackSoftware } from './software-archive'
 import { fingerprint, hasDirectory } from './software-store'
 
@@ -107,6 +108,7 @@ export async function listPlugins(site: string) {
 }
 
 type Options = {
+  expectPlanSha256?: string
   agent?: string | string[]; dryRun?: boolean; yes?: boolean; check?: boolean; expectedIntegrity?: string; versionRange?: string
 }
 export async function managePlugin(catalog: Catalog, ref: Resource, operation: 'install' | 'update' | 'uninstall' | 'repair', options: Options) {
@@ -115,16 +117,26 @@ export async function managePlugin(catalog: Catalog, ref: Resource, operation: '
   if (operation === 'uninstall' && ref.version) throw new CliError('Remove by unversioned coordinate', EXIT.usage)
   const base = root(catalog.site)
   const directory = slot(catalog.site, ref.coordinate, host)
-  const plan = operation === 'uninstall' || operation === 'repair' ? undefined : await pluginPlan(catalog, ref, host, options.versionRange)
-  if (options.expectedIntegrity && options.expectedIntegrity !== plan?.plugin.sha256) invalid('Plugin differs from lock')
   if (!preview) await mkdir(base, { recursive: true })
   const unlock = preview ? undefined : await lock(base, { realpath: false, lockfilePath: join(base, '.lock') })
   try {
-    const previous = await loadPlugin(catalog.site, directory)
+    const plan = operation === 'uninstall' || operation === 'repair' ? undefined : await pluginPlan(catalog, ref, host, options.versionRange)
+    if (options.expectedIntegrity && options.expectedIntegrity !== plan?.plugin.sha256) invalid('Plugin differs from lock')
+    const snapshot = async () => ({ previous: await loadPlugin(catalog.site, directory), registration: await pluginRegistration(host) })
+    const current = await snapshot()
+    const { previous } = current
+    const path = join(directory, 'market')
+    const scope = 'user'
+    const binding = bindResourcePlan({ site: catalog.site, coordinate: ref.coordinate, host, path, scope }, current,
+      { operation, plan }, options.expectPlanSha256)
+    const checkBeforeWrite = async () => {
+      if (resourceRevision(await snapshot()) !== binding.revision) stalePlan()
+    }
+    const updatedRevision = async () => resourceRevision(await snapshot())
     if (!previous && operation !== 'install') invalid('Plugin not installed for this host and site')
     const result = {
-      ok: true, operation, coordinate: ref.coordinate, host, dryRun: preview, currentVersion: previous?.version ?? null,
-      version: plan?.plugin.version, sha256: plan?.plugin.sha256, name: plan?.plugin.name ?? previous?.name,
+      ok: true, operation, coordinate: ref.coordinate, host, path, scope, ...binding, dryRun: preview, currentVersion: previous?.version ?? null,
+      version: plan?.plugin.version ?? previous?.version, sha256: plan?.plugin.sha256 ?? previous?.sha256, name: plan?.plugin.name ?? previous?.name,
       securityAssessment: plan?.securityAssessment, compatibility: plan?.compatibility, requiresConfirmation: true
     }
     if (previous && ['modified', 'changed'].includes(previous.status)) invalid('Managed plugin files or host version changed')
@@ -138,8 +150,9 @@ export async function managePlugin(catalog: Catalog, ref: Resource, operation: '
       }
       if (preview) return { ...repair, changed: false }
       if (!options.yes) throw new CliError('Confirm plugin registration with --yes', EXIT.usage, repair)
+      await checkBeforeWrite()
       await registerPlugin(previous)
-      return { ...repair, changed: true, status: 'ok' }
+      return { ...repair, changed: true, revision: await updatedRevision(), status: 'ok' }
     }
     if (previous && plan && previous.name !== plan.plugin.name) invalid('Plugin identity changed. Uninstall before migrating')
     if (previous?.status === 'ok' && previous.version === plan?.plugin.version && previous.sha256 === plan.plugin.sha256) {
@@ -150,7 +163,7 @@ export async function managePlugin(catalog: Catalog, ref: Resource, operation: '
     if (!plan && previous) {
       await unregisterPlugin(previous)
       await rm(directory, { recursive: true })
-      return { ...result, changed: true }
+      return { ...result, changed: true, revision: await updatedRevision() }
     }
     if (!plan) invalid('Missing plugin installation plan')
     const stage = join(base, '.stage-' + randomUUID())
@@ -158,8 +171,8 @@ export async function managePlugin(catalog: Catalog, ref: Resource, operation: '
     await mkdir(stage, { mode: 0o700 })
     try {
       await stagePlugin(catalog, plan, stage)
+      await checkBeforeWrite()
       if (previous) {
-        if ((await loadPlugin(catalog.site, directory))?.status !== previous.status) invalid('Host state changed during download')
         await unregisterPlugin(previous)
       }
       let moved = false
@@ -185,7 +198,7 @@ export async function managePlugin(catalog: Catalog, ref: Resource, operation: '
         throw error
       }
       if (moved) await rm(backup, { recursive: true })
-      return { ...result, changed: true, status: 'ok', directory: target.directory }
+      return { ...result, changed: true, revision: await updatedRevision(), status: 'ok', directory: target.directory }
     } finally {
       await rm(stage, { recursive: true, force: true })
     }

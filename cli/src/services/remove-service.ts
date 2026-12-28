@@ -16,6 +16,7 @@ function isPathUnder(child: string, parent: string): boolean {
 }
 
 export interface RemoveLocalOptions {
+  verifyLockedPlan?: () => Promise<void>
   dryRun?: boolean | undefined
   protectChanges?: boolean | undefined
   registry: string
@@ -74,6 +75,7 @@ export async function removeLocalSkill(options: RemoveLocalOptions): Promise<Rem
         .sort((left, right) => left.target.installDir.localeCompare(right.target.installDir))) {
         releases.push(await acquireSkillTargetLock(target.rootDir, options.slug))
       }
+      await options.verifyLockedPlan?.()
     }
 
     for (const { item, target } of targetsToRemove) {

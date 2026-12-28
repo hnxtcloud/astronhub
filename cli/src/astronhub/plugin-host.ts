@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
+import { digest, readOptional } from './local-files'
 
 export const pluginHostSchema = z.enum(['codex', 'claude-code', 'pi'])
 export type PluginHost = z.infer<typeof pluginHostSchema>
@@ -14,6 +15,21 @@ export function pluginHost(value: unknown): PluginHost {
   const result = pluginHostSchema.safeParse(value)
   if (!result.success) throw new CliError('Select one --agent codex, claude-code or pi', EXIT.usage)
   return result.data
+}
+
+/** Snapshot registration files without including host settings in CLI output. */
+export async function pluginRegistration(host: PluginHost) {
+  const [home, ...files] = host === 'pi'
+    ? [process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'), 'settings.json'] as const
+    : host === 'codex'
+      ? [process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'] as const
+      : [process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+          'settings.json', 'plugins/known_marketplaces.json', 'plugins/installed_plugins.json'] as const
+  const revisions = await Promise.all(files.map(async file => {
+    const raw = await readOptional(join(home, file), 'latin1')
+    return raw === undefined ? null : digest(raw)
+  }))
+  return { home: resolve(home), revisions }
 }
 
 // Supply individual arguments to a known host. Never execute recipe text or

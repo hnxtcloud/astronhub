@@ -8,9 +8,11 @@ import { EXIT } from '../shared/constants'
 import { configPath } from './config'
 import { buildConnection, inspectConfig, serverKey, targetFor } from './mcp-config'
 import { digest, readOptional, writeAtomic } from './local-files'
+import { bindResourcePlan, resourceRevision, stalePlan } from './resource-plan'
 import type { Catalog, Resource } from './catalog'
 
 export interface McpOptions {
+  expectPlanSha256?: string
   expectedIntegrity?: string
   agent?: string | string[]
   profile?: string
@@ -79,6 +81,8 @@ export async function manageMcp(catalog: Catalog, ref: Resource, action: 'instal
   const { site } = catalog
   const { coordinate } = ref
   const target = targetFor(options.agent, serverKey(ref.namespace, ref.slug))
+  const scope = target.host === 'codex' ? 'user' : 'project'
+  const identity = { site, coordinate, host: target.host, path: target.path, scope }
   const file = join(root(site), id(target.path, coordinate))
   const preview = Boolean(options.dryRun || options.check)
   if (action === 'uninstall' && (ref.version || options.set || options.bearerEnv || options.profile)) {
@@ -95,20 +99,28 @@ export async function manageMcp(catalog: Catalog, ref: Resource, action: 'instal
     const previous = raw === undefined ? undefined : schema.parse(JSON.parse(raw))
     if (previous && (previous.site !== site || previous.coordinate !== coordinate || previous.host !== target.host ||
         previous.path !== target.path || previous.key !== target.key)) throw new CliError('MCP receipt mismatch', EXIT.validation)
-    if (!previous && action !== 'install') throw new CliError('MCP is not managed in this host configuration', EXIT.usage)
+    if (!previous && action !== 'install') {
+      if (options.expectPlanSha256 !== undefined) stalePlan()
+      throw new CliError('MCP is not managed in this host configuration', EXIT.usage)
+    }
     const source = await readOptional(target.path)
+    const bind = (intent: unknown) => bindResourcePlan(identity, { source, raw }, { action, file, intent }, options.expectPlanSha256)
     const config = inspectConfig(target, source)
     if (config.present && config.current !== previous?.fingerprint) {
+      if (options.expectPlanSha256 !== undefined) stalePlan()
       throw new CliError('MCP entry is unmanaged or has local changes', EXIT.validation)
     }
     if (action === 'repair' && previous && config.present) {
       const missingEnv = missing(previous.environment)
       if (missingEnv.length) throw new CliError('Supply the missing environment variables in the host', EXIT.validation, { missingEnv })
-      return { ok: true, operation: action, coordinate, ...target, version: previous.version, changed: false, dryRun: preview, status: 'configured' }
+      return { ok: true, operation: action, coordinate, ...target, scope, ...bind(previous.fingerprint),
+        version: previous.version, fingerprint: previous.fingerprint, missingEnv, changed: false, dryRun: preview, status: 'configured' }
     }
     const next = action === 'uninstall' ? undefined : await plan(catalog, ref, options, previous)
     const text = config.present || next ? config.render(next?.connection) : source
     const fingerprint = next && inspectConfig(target, text).current
+    const binding = bind({ fingerprint, profile: next?.profile, version: next?.version, settings: next?.settings,
+      bearerEnv: next?.bearerEnv, missingEnv: missing(next?.environment ?? []) })
     if (options.expectedIntegrity && options.expectedIntegrity !== fingerprint) {
       throw new CliError('MCP configuration differs from lock', EXIT.validation)
     }
@@ -118,19 +130,19 @@ export async function manageMcp(catalog: Catalog, ref: Resource, action: 'instal
     const changed = !next || !config.present || config.current !== fingerprint || previous?.version !== next.version ||
       previous?.profile !== next.profile || JSON.stringify(previous?.settings) !== JSON.stringify(next.settings) ||
       previous?.bearerEnv !== next.bearerEnv
-    const result = { ok: true, coordinate, ...target, action, operation: action, requiresConfirmation: changed,
-      dryRun: preview, version: next?.version ?? previous?.version, fingerprint,
+    const result = { ok: true, coordinate, ...target, scope, ...binding, action, operation: action, requiresConfirmation: changed,
+      dryRun: preview, version: next?.version ?? previous?.version, fingerprint: fingerprint ?? previous?.fingerprint,
       profile: next?.profile ?? previous?.profile, missingEnv: missing(next?.environment ?? []),
       ...(action === 'update' ? { updateAvailable: changed } : {}) }
     if (preview || !changed) return { ...result, changed: false, ...(preview ? { connection: next?.connection } : {}) }
     if (!options.yes) throw new CliError('Confirm MCP configuration changes with --yes', EXIT.usage,
       { next: 'Review the host command or URL with --dry-run before enabling it' })
+    const receipt = next && JSON.stringify(schema.parse({ ...next, ...target, fingerprint, coordinate, site }))
+    if (await readOptional(file) !== raw || await readOptional(target.path) !== source) stalePlan()
     if (text !== undefined && source !== text) await writeAtomic(target.path, text, source)
     try {
-      if (next) {
-        const record = schema.parse({ ...next, ...target, fingerprint, coordinate, site })
-        await writeAtomic(file, JSON.stringify(record), raw)
-      } else await rm(file)
+      if (receipt) await writeAtomic(file, receipt, raw)
+      else await rm(file)
     } catch (error) {
       if (source !== text && text !== undefined) {
         if (source !== undefined) await writeAtomic(target.path, source, text)
@@ -138,6 +150,7 @@ export async function manageMcp(catalog: Catalog, ref: Resource, action: 'instal
       }
       throw error
     }
-    return { ...result, changed: true, status: !next ? 'removed' : result.missingEnv.length ? 'missing-env' : 'configured' }
+    return { ...result, changed: true, revision: resourceRevision({ source: text, raw: receipt }),
+      status: !next ? 'removed' : result.missingEnv.length ? 'missing-env' : 'configured' }
   } finally { await unlock?.() }
 }

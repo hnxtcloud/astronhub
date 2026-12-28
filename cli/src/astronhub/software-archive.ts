@@ -18,7 +18,8 @@ export async function hashFile(file: string) {
 }
 
 export async function savePackage(response: Response, file: string, expected: { byteSize?: number; sha256: string }) {
-  const invalid = () => new CliError('Software package integrity check failed', EXIT.validation)
+  const invalid = () => new CliError('Software package integrity check failed', EXIT.validation,
+    { code: 'INTEGRITY_MISMATCH', changed: false, retryable: false, files: [] })
   if (!response.body || response.status !== 200) throw invalid()
   const body = response.body
   const hash = createHash('sha256')

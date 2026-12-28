@@ -17,6 +17,7 @@ interface State {
 
 interface Nvm {
   scope: 'windows-symlink' | 'new-shells'
+  path: string
   list(): Promise<State>
   install(version: string): Promise<unknown>
   use(version: string): Promise<unknown>
@@ -36,7 +37,7 @@ async function isFile(file: string) {
 export function windowsNvm(home: string, symlink: string, command: Command = runNative): Nvm {
   const run = (...args: string[]) => checked(command, join(home, 'nvm.exe'), args, { NVM_HOME: home, NVM_SYMLINK: symlink })
   return {
-    scope: 'windows-symlink',
+    scope: 'windows-symlink', path: symlink,
     async list() {
       const output = await run('list')
       const versions: string[] = []
@@ -66,7 +67,7 @@ export function unixNvm(dir: string, bin: string | undefined, command: Command =
     '--noprofile', '--norc', '-c', '. "$NVM_DIR/nvm.sh" --no-use && ' + script, 'nvm', version
   ], { NVM_DIR: dir, ...(mirror ? { NVM_NODEJS_ORG_MIRROR: mirror } : {}) })
   return {
-    scope: 'new-shells',
+    scope: 'new-shells', path: join(dir, 'alias', 'default'),
     async list() {
       const names = await readdir(root).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error
@@ -121,9 +122,9 @@ function nodeVersion(input: string | undefined) {
   return version
 }
 
-export async function useNvm(nvm: Nvm, input: string, options: NvmOptions, source: 'catalog' | 'nvm') {
+export async function useNvm(nvm: Nvm, input: string, options: NvmOptions, source: 'catalog' | 'nvm', snapshot?: State) {
   const requested = nodeVersion(input)
-  const state = await nvm.list()
+  const state = snapshot ?? await nvm.list()
   const installed = maxSatisfying(state.versions, requested)
   const target = installed ?? requested
   const selected = (s: State) => nvm.scope === 'new-shells' ? s.defaultVersion : s.currentVersion

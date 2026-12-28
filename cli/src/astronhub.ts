@@ -27,6 +27,8 @@ import { diagnose, inventory, repairSkill, updateAll } from './astronhub/invento
 import { manageProgram, type ToolOptions } from './astronhub/toolchain'
 import { installDependencies } from './astronhub/deps'
 import { sourcesCommand } from './astronhub/sources'
+import { dependencyCommand, type DependencyOptions } from './astronhub/dependency'
+import { skillPlan } from './astronhub/skill-plan'
 import { initProject } from './astronhub/manifest'
 import { projectCommand } from './astronhub/project'
 import { modelCommand } from './astronhub/model'
@@ -86,6 +88,8 @@ cli.command('nvm <action> [version]', 'List Node.js versions or use a major or e
   }, options.json))
 
 cli.command('hosts <action> [profile]', 'List, apply or remove hosts mappings')
+  .option('--expect-file-sha256 <digest>', 'Require the original hosts file digest')
+  .option('--expect-profile-sha256 <digest>', 'Require the previewed profile and origin')
   .option('--hosts-file <path>', 'Use this existing hosts file instead of the system file')
   .option('--registry <url>', 'Use this xthub site for the managed hosts profile')
   .option('--dry-run', 'Preview changes to the hosts file')
@@ -95,6 +99,25 @@ cli.command('hosts <action> [profile]', 'List, apply or remove hosts mappings')
     if (cli.args.length > 2) throw new CliError('Specify at most one hosts profile', EXIT.usage)
     return hostsCommand(action, profile, options)
   }, options.json))
+
+cli.command('dependency <action> [...input]', 'Search npm packages, list versions, plan or apply an exact project change')
+  .option('--registry <url>', 'xthub site for dependency source discovery')
+  .option('--source <key>', 'Dependency source key (npmRegistry)')
+  .option('--page <n>', 'Zero-based search page')
+  .option('--limit <n>', 'Results per page (1-100)')
+  .option('--pm <manager>', 'npm or pnpm')
+  .option('--workspace <dir>', 'Single relative workspace directory, or . for the root')
+  .option('--operation <action>', 'add or update')
+  .option('--save <kind>', 'prod or dev')
+  .option('--scripts <policy>', 'deny (default) or allow (can execute arbitrary code)')
+  .option('--version <version>', 'Exact package version')
+  .option('--plan-id <id>', 'One-time plan identifier')
+  .option('--expect <digest>', 'Expected sha256: digest from dependency plan')
+  .option('-y, --yes', 'Confirm the exact dependency plan')
+  .option('--json', 'Output JSON')
+  .example('  xthub dependency search demo\n  xthub dependency versions @sample/demo\n  xthub dependency plan @sample/demo --version 1.2.0 --operation add --save prod --pm npm --workspace .\n  xthub dependency apply --plan-id <id> --expect <digest> --yes')
+  .action((action: string, input: string[], options: DependencyOptions) =>
+    run(() => dependencyCommand(action, input, options), options.json))
 
 cli.command('search [...query]', 'Search the xthub catalog')
   .option('--type <kind>', 'skill, plugin, mcp, software or all')
@@ -141,6 +164,7 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .option('-y, --yes', 'Confirm the installation plan or switch to an installed Node.js version with nvm')
     .option('--force', 'Replace a managed resource')
     .option('--package-id <id>', 'Select a specific compatible software package')
+    .option('--expect-plan-sha256 <digest>', 'Require the previewed resource plan')
     .option('--interactive', 'Open the Windows MSI, NSIS or Inno Setup wizard instead of using --yes')
     .option('--download-only', 'Save the verified software package in the current directory without installing')
     .option('--installer <mode>', 'Windows EXE: portable, nsis or inno')
@@ -149,6 +173,9 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .option('--set <binding>', 'Non-secret MCP NAME=value, repeatable')
     .option('--bearer-env <name>', 'HTTP MCP bearer token environment variable name')
     .action((packages: string[], options: ResourceOptions & { downloadOnly?: boolean }) => run(async () => {
+      if (options.expectPlanSha256 !== undefined && !/^(software|tool|plugin|mcp|skill):/.test(packages[0] ?? '')) {
+        throw new CliError('Expected one supported resource coordinate', EXIT.usage)
+      }
       if ((options.interactive !== undefined && options.interactive !== true) ||
           (options.downloadOnly !== undefined && options.downloadOnly !== true)) {
         throw new CliError('Use --interactive or --download-only once without a value', EXIT.usage)
@@ -323,6 +350,7 @@ for (const kind of ['runtime', 'tool'] as const) {
     .option('--registry <url>', 'xthub server')
     .option('--from <coordinate>', 'Source software:slug in the catalog')
     .option('--package-id <id>', 'Specific compatible software package')
+    .option('--expect-plan-sha256 <digest>', 'Require the previewed program plan')
     .option('--bin <path>', 'Relative path to the executable in the package')
     .option('--dry-run', 'Preview without changing files or executing the program')
     .option('-y, --yes', 'Confirm installation or removal')
@@ -338,6 +366,7 @@ for (const kind of ['plugin', 'mcp'] as const) {
     .option('--registry <url>', 'xthub server')
     .option('--check', 'Check availability only')
     .option('--dry-run', 'Show the plan without changing the host')
+    .option('--expect-plan-sha256 <digest>', 'Require the previewed host plan')
     .option('-y, --yes', 'Confirm host changes')
     .option('--json', 'Output JSON')
   if (kind === 'mcp') cmd.option('--profile <key>', 'MCP connection profile')
@@ -347,7 +376,7 @@ for (const kind of ['plugin', 'mcp'] as const) {
     .option('--bearer-env <name>', 'Bearer token environment variable name')
   cmd.action((action: string, coordinate: string | undefined, options: ResourceOptions & { allowApply?: boolean; allowRequest?: boolean }) => run(async () => {
     if (kind === 'mcp' && action === 'serve') {
-      if (coordinate || options.agent || options.yes || options.dryRun || options.check || options.set || options.profile || options.bearerEnv) {
+      if (coordinate || options.agent || options.yes || options.dryRun || options.check || options.set || options.profile || options.bearerEnv || options.expectPlanSha256 !== undefined) {
         throw new CliError('Use mcp serve [--registry <url>] [--allow-apply] [--allow-request]', EXIT.usage)
       }
       return serveMcp(options, version)
@@ -406,11 +435,15 @@ for (const action of ['uninstall', 'update', 'repair'] as const) {
     .option('-a, --agent <name>', 'Agent host')
     .option('--force', 'Allow replacing modified managed files')
     .option('--dry-run', 'Show the plan without changing files')
+    .option('--expect-plan-sha256 <digest>', 'Require the previewed resource plan')
     .option('-y, --yes', 'Confirm native package operations')
     .option('--json', 'Output JSON')
   if (action === 'update') cmd.option('--check', 'Check without installing').option('--package-id <id>', 'Select a software package')
   if (action === 'repair') cmd.option('--project', 'Restore missing project resources from astronhub.lock')
   cmd.action((input: string | undefined, options: ResourceOptions & { project?: boolean }) => run(async () => {
+    if (options.expectPlanSha256 !== undefined && (!input || options.project || cli.args.length !== 1)) {
+      throw new CliError('Expected one supported resource coordinate', EXIT.usage)
+    }
     if (action === 'repair' && options.project) {
       if (input || options.force || options.agent) throw new CliError('Project repair does not take a coordinate, --force or --agent', EXIT.usage)
       return projectOperation(action, options)
@@ -440,6 +473,10 @@ for (const action of ['uninstall', 'update', 'repair'] as const) {
       return manage(await Catalog.connect(options), resource, action, options)
     }
     if (resource.kind === 'skill' && !resource.version && options.packageId === undefined) {
+      if (options.dryRun || options.expectPlanSha256 !== undefined) {
+        const plan = await skillPlan(await Catalog.connect(options), resource, action, options)
+        if (plan) return plan
+      }
       if (action === 'repair') return repairSkill(await Catalog.connect(options), resource, options)
       return manageSkill(action === 'update' ? action : 'remove', [resource.coordinate.slice(6)], options)
     }
@@ -448,6 +485,7 @@ for (const action of ['uninstall', 'update', 'repair'] as const) {
 }
 
 interface SkillOptions {
+  expectPlanSha256?: string
   dryRun?: boolean
   agent?: string | string[]
   global?: boolean
@@ -520,11 +558,14 @@ async function manageSkill(action: string, values: string[], options: SkillOptio
     const targets = await resolveInstallTargets(targetOptions)
     return targets.map(target => target.agent === 'codex' ? { ...target, rootDir: sharedRoot } : target)
   }
-  if (options.dryRun) {
+  if (options.dryRun || options.expectPlanSha256 !== undefined) {
     const targets = await resolveTargets({ cwd: process.cwd(), agents, dir, json: true, interactive: false,
       scope: dir ? undefined : options.global ? 'user' : 'project' })
     const resource = parseResource('skill:' + coordinate + (options.skillVersion ? '@' + options.skillVersion : ''))
-    return { ...await (await Catalog.connect(options)).info(resource), dryRun: true, operation: 'install',
+    const catalog = await Catalog.connect(options)
+    const plan = !dir && await skillPlan(catalog, resource, 'install', options, targets)
+    if (plan) return plan
+    return { ...await catalog.info(resource), dryRun: true, operation: 'install',
       targets: targets.map(t => ({ host: t.agent, path: join(t.rootDir, resource.slug), scope: t.scope })) }
   }
   return installCommand(coordinate, {
@@ -615,7 +656,7 @@ else {
     const usesInstalledProgram = (command === 'tool' || command === 'runtime') &&
       !['search', 'install'].includes(firstArgument)
     const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
-      || command === 'hosts' || command === 'nvm'
+      || command === 'hosts' || command === 'nvm' || command === 'dependency'
       || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
       || (command === 'mcp' && firstArgument === 'serve')
       || usesInstalledProgram
@@ -629,8 +670,12 @@ else {
     if (!args.length) cli.outputHelp()
     else await cli.runMatchedCommand()
   } catch (error) {
-    process.stderr.write(`${renderError(error instanceof CliError ? error : new CliError(error instanceof Error ? error.message : 'Invalid command', EXIT.usage), json)}\n`)
-    process.exitCode = error instanceof CliError ? error.exitCode : EXIT.usage
+    const failure = cli.matchedCommandName === 'dependency'
+      ? new CliError('Invalid dependency command', EXIT.usage,
+        { code: 'INVALID_ARGUMENT', retryable: false, changed: false, files: [] })
+      : error instanceof CliError ? error : new CliError(error instanceof Error ? error.message : 'Invalid command', EXIT.usage)
+    process.stderr.write(`${renderError(failure, json)}\n`)
+    process.exitCode = failure.exitCode
   }
 }
 const updateNotice = checkForUpdates ? await (versionCheck ?? checkCliVersion(version)) : undefined

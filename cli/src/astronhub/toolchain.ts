@@ -6,6 +6,7 @@ import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
 import { parseResource, type Catalog, type CatalogOptions } from './catalog'
 import { writeAtomic } from './local-files'
+import { bindResourcePlan, resourceRevision, stalePlan } from './resource-plan'
 import { download, selectPackage } from './software'
 import { unpackSoftware } from './software-archive'
 import { fingerprint } from './software-store'
@@ -16,6 +17,7 @@ import {
 import { programEnvironment, runProgram, verifyRuntime } from './toolchain-process'
 
 export interface ToolOptions extends CatalogOptions {
+  expectPlanSha256?: string
   expectedIntegrity?: string
   versionRange?: string
   from?: string
@@ -25,6 +27,15 @@ export interface ToolOptions extends CatalogOptions {
   yes?: boolean
   nonInteractive?: boolean
   '--'?: string[]
+}
+
+async function programState(site: string, directory: string) {
+  const { raw, project } = await selections(site)
+  return { item: await readProgram(site, directory), raw, project }
+}
+
+function programTarget(site: string, coordinate: string, path: string) {
+  return { site, coordinate, path, host: process.platform, scope: 'user' }
 }
 
 async function installProgram(catalog: Catalog, ref: ReturnType<typeof parseProgram>, options: ToolOptions) {
@@ -39,8 +50,12 @@ async function installProgram(catalog: Catalog, ref: ReturnType<typeof parseProg
   if (!['ZIP', 'TAR_GZ', 'TAR_XZ'].includes(pkg.format)) invalid('Runtimes and tools require a portable ZIP or TAR package')
   parseProgram(kind, name + '@' + pkg.version)
   const directory = programDirectory(site, kind, name, pkg.version)
-  const previous = await readProgram(site, directory)
-  const plan = { ok: true, operation: 'install', coordinate: kind + ':' + name, source: source.coordinate, ...pkg,
+  const current = await programState(site, directory)
+  const previous = current.item
+  const target = programTarget(site, kind + ':' + name, directory)
+  const binding = bindResourcePlan(target, current, { operation: 'install', source: source.coordinate, pkg, bin: options.bin },
+    options.expectPlanSha256)
+  const plan = { ok: true, operation: 'install', ...target, ...binding, source: source.coordinate, ...pkg,
     dryRun: Boolean(options.dryRun), directory, requiresConfirmation: true }
   if (previous) {
     if (previous.status !== 'ok' || previous.sha256 !== pkg.sha256 || previous.source !== source.coordinate ||
@@ -69,14 +84,19 @@ async function installProgram(catalog: Catalog, ref: ReturnType<typeof parseProg
       if (await fingerprint(app) !== receipt.fingerprint) invalid('Runtime files changed during verification')
     }
     await writeFile(join(stage, 'receipt.json'), JSON.stringify(receipt), { mode: 0o600, flag: 'wx' })
+    if (resourceRevision(await programState(site, directory)) !== binding.revision) stalePlan()
     await rename(stage, directory)
-    return { ...plan, changed: true, executable: join(directory, 'app', bin) }
+    return { ...plan, changed: true, revision: resourceRevision(await programState(site, directory)),
+      executable: join(directory, 'app', bin) }
   } finally { await rm(stage, { force: true, recursive: true }) }
 }
 
 export async function manageProgram(catalog: Catalog, kind: ProgramKind, action: string, spec: string | undefined, options: ToolOptions) {
   const { site } = catalog
   const dryRun = Boolean(options.dryRun)
+  if (options.expectPlanSha256 !== undefined && !['install', 'use', 'unuse', 'remove'].includes(action)) {
+    throw new CliError('Plan validation requires a program mutation', EXIT.usage)
+  }
   if (action !== 'install' && (options.bin || options.from || options.packageId !== undefined)) {
     throw new CliError('Source, package and executable selection require install', EXIT.usage)
   }
@@ -107,27 +127,31 @@ export async function manageProgram(catalog: Catalog, kind: ProgramKind, action:
     if (!version || (!ref.version && ['use', 'remove'].includes(action))) {
       throw new CliError('Select an installed version explicitly with name@version', EXIT.usage)
     }
-    const plan = { ok: true, operation: action, dryRun, coordinate, currentVersion: currentVersion ?? null, version }
+    const directory = programDirectory(site, kind, ref.name, version)
+    const item = await readProgram(site, directory)
+    const target = programTarget(site, coordinate, directory)
+    const binding = bindResourcePlan(target, { item, raw, project }, { action, version }, options.expectPlanSha256)
+    const plan = { ok: true, operation: action, dryRun, ...target, ...binding, sha256: item?.sha256, packageId: item?.packageId,
+      currentVersion: currentVersion ?? null, version }
+    const revision = async () => resourceRevision(await programState(site, directory))
     if (action === 'unuse') {
       if (version !== currentVersion) invalid('Version is not selected')
       delete defaults[coordinate]
       if (!dryRun) await writeAtomic(file, JSON.stringify(defaults), raw)
-      return { ...plan, changed: !dryRun }
+      return { ...plan, changed: !dryRun, revision: dryRun ? binding.revision : await revision() }
     }
-    const directory = programDirectory(site, kind, ref.name, version)
-    const item = await readProgram(site, directory)
     if (item?.status !== 'ok') invalid('Program is absent or has local changes')
     const result = { ...plan, executable: item.executable }
     if (action === 'remove') {
       if (version === currentVersion || version === defaults[coordinate]) invalid('Deselect this version before removal')
       if (!dryRun && !options.yes) throw new CliError('Confirm program removal with --yes', EXIT.usage, result)
       if (!dryRun) await rm(directory, { recursive: true })
-      return { ...result, changed: !dryRun }
+      return { ...result, changed: !dryRun, revision: dryRun ? binding.revision : await revision() }
     }
     if (action === 'use') {
       const changed = !dryRun && currentVersion !== version
       if (changed) await writeAtomic(file, JSON.stringify({ ...defaults, [coordinate]: version }), raw)
-      return { ...result, changed }
+      return { ...result, changed, revision: changed ? await revision() : binding.revision }
     }
     if (action === 'which' || dryRun) return result
     const output = await runProgram(item, options['--'] ?? [], await activePrograms(site), false, !options.json && !options.nonInteractive)

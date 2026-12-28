@@ -260,22 +260,33 @@ describe('AstronHub environment', () => {
       return JSON.parse(result.stdout)
     }
     const source = ['--from', 'software:formatter', '--bin', 'tools/' + exe]
-    expect((await success('install', 'fmt@1.0.0', ...source, '--dry-run')).changed).toBe(false)
+    const preview = await success('install', 'fmt@1.0.0', ...source, '--dry-run')
+    expect(preview.changed).toBe(false)
+    expect(preview.planSha256).toMatch(/^[a-f0-9]{64}$/)
+    const stale = await execute('install', 'fmt@2.0.0', ...source, '--expect-plan-sha256', preview.planSha256, '--yes')
+    expect(stale.code).toBe(6)
+    expect(JSON.parse(stale.stderr)).toMatchObject({ code: 'STALE_PLAN', changed: false })
     expect((await execute('install', 'fmt@1.0.0', '--bin', '../' + exe, '--yes')).code).toBe(6)
     expect((await execute('install', 'fmt@1.0.0', ...source)).code).toBe(5)
     expect(downloads()).toBe(0)
     for (const version of ['1.0.0', '2.0.0']) {
       const args = ['install', 'fmt@' + version, ...source, '--yes']
-      expect((await success(...args)).changed).toBe(true)
+      const plan = await success('install', 'fmt@' + version, ...source, '--dry-run')
+      const installed = await success(...args, '--expect-plan-sha256', plan.planSha256)
+      expect(installed).toMatchObject({ changed: true, instanceId: plan.instanceId, path: plan.path })
+      expect(installed.revision).not.toBe(plan.revision)
       expect((await success(...args)).changed).toBe(false)
       await success('use', 'fmt@' + version)
       expect((await success('which', 'fmt')).version).toBe(version)
     }
     expect((await success('list')).items).toHaveLength(2)
     expect((await execute('remove', 'fmt@2.0.0', '--yes')).code).toBe(6)
-    const previous = await success('use', 'fmt@1.0.0')
+    const switchPlan = await success('use', 'fmt@1.0.0', '--dry-run')
+    const previous = await success('use', 'fmt@1.0.0', '--expect-plan-sha256', switchPlan.planSha256)
+    expect((await execute('use', 'fmt@1.0.0', '--expect-plan-sha256', switchPlan.planSha256)).code).toBe(6)
     expect((await success('which', 'fmt')).executable).toBe(previous.executable)
-    await success('remove', 'fmt@2.0.0', '--yes')
+    const removal = await success('remove', 'fmt@2.0.0', '--dry-run')
+    await success('remove', 'fmt@2.0.0', '--yes', '--expect-plan-sha256', removal.planSha256)
     expect(downloads()).toBe(2)
     expect((await run(['doctor', '--json'], fixture, env)).code).toBe(0)
     const foreign = { ...env, ASTRONHUB_SKILL_REGISTRY: 'https://other.invalid/' }
@@ -286,7 +297,7 @@ describe('AstronHub environment', () => {
     await success('unuse', 'fmt')
     expect((await execute('remove', 'fmt@1.0.0', '--yes')).code).toBe(6)
     expect(await readFile(previous.executable, 'utf8')).toBe('edited')
-  }, 40_000)
+  }, 100_000)
 
   if (process.env.ASTRONHUB_TEST_PROGRAMS) {
     test('real runtime archives install, switch and forward arguments without a shell', async () => {

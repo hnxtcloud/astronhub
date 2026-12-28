@@ -158,7 +158,6 @@ function verifyMachine(fixture, expected, receipt) {
 async function smoke(fixture, preview) {
   const { name, format, installer, key, pair } = fixture
   const ref = 'software:' + name
-  const flags = format === 'EXE' ? ['--installer', installer, '--product-key', key] : []
   const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'ah-smoke-')))
   let home = join(temp, 'home')
   let current = pair[0]
@@ -174,7 +173,8 @@ async function smoke(fixture, preview) {
     if (req.method === 'GET' && req.url === '/api/v1/software/apps/' + name) {
       return reply({ slug: name, status: 'PUBLISHED', releases: [{ displayVersion: current.version, packages: [{
         id: current.index, status: 'PUBLISHED', format, targetOs: 'WINDOWS', targetArch: 'X86_64',
-        byteSize: current.bytes.length, sha256: current.hash
+        byteSize: current.bytes.length, sha256: current.hash, originalFullVersion: current.version,
+        ...(format === 'EXE' ? { installer, productKey: key } : {})
       }] }] })
     }
     if (req.method === 'POST' && req.url === '/api/v1/software/packages/' + current.index + '/download-sessions') {
@@ -191,12 +191,21 @@ async function smoke(fixture, preview) {
   const site = 'http://127.0.0.1:' + server.address().port
   const directory = () => join(home, 'software', digest(site), name)
   async function run(...args) {
-    if (preview) assert(args[0] === 'install' && !args.includes('--yes'))
-    const { stdout } = await promisify(execFile)(process.execPath, [cli, ...args, '--json'], {
+    if (preview) assert(['info', 'install'].includes(args[0]) && !args.includes('--yes'))
+    const { stdout } = await promisify(execFile)(process.execPath, [cli, ...args, '--json', '--quiet'], {
       cwd: temp, timeout: 300000, windowsHide: true,
       env: { ...system, ASTRONHUB_HOME: home, ASTRONHUB_TOKEN: token, ASTRONHUB_SKILL_REGISTRY: site }
     })
     return JSON.parse(stdout)
+  }
+  async function confirm(action, plan, ...flags) {
+    assert.equal(plan.dryRun, true)
+    assert.match(plan.planSha256, /^[a-f0-9]{64}$/)
+    const result = await run(action, ref, '--expect-plan-sha256', plan.planSha256, ...flags)
+    assert.equal(result.instanceId, plan.instanceId)
+    assert.equal(result.planSha256, plan.planSha256)
+    assert.notEqual(result.revision, plan.revision)
+    return result
   }
   function verify(expected) {
     const dir = directory()
@@ -231,40 +240,52 @@ async function smoke(fixture, preview) {
     assert.equal(plan.requiresConfirmation, true)
     assert.equal(plan.native.id, current.id)
     verify(current)
-    const result = await run('uninstall', ref, '--yes')
+    const result = await confirm('uninstall', plan, '--yes')
     assert(result.changed && !result.rebootRequired)
     verifyMachine(fixture)
     await status()
   }
   try {
-    const plan = await run('install', ref, ...flags, '--dry-run')
+    const pkg = (await run('info', ref)).detail.releases[0].packages[0]
+    assert.equal(pkg.installer, installer)
+    assert.equal(pkg.productKey, format === 'EXE' ? key : null)
+    assert.deepEqual(pkg.supportedModes, ['download-only', 'unattended', 'interactive'])
+    const plan = await run('install', ref, '--dry-run')
     assert.equal(plan.installer, installer)
     assert.equal(plan.requiresConfirmation, true)
-    const wizard = await run('install', ref, ...flags, '--interactive', '--dry-run')
+    assert.match(plan.planSha256, /^[a-f0-9]{64}$/)
+    assert.equal(plan.planSha256, (await run('install', ref, '--dry-run', '--expect-plan-sha256', plan.planSha256)).planSha256)
+    const wizard = await run('install', ref, '--interactive', '--dry-run')
     assert.equal(wizard.installer, installer)
     assert.equal(wizard.interactive, true)
     assert.equal(wizard.changed, false)
+    assert.notEqual(wizard.planSha256, plan.planSha256)
+    await assert.rejects(run('install', ref, '--dry-run', '--expect-plan-sha256', wizard.planSha256), /STALE_PLAN/)
+    current = pair[1]
+    await assert.rejects(run('install', ref, '--dry-run', '--expect-plan-sha256', plan.planSha256), /STALE_PLAN/)
+    current = pair[0]
     const download = await run('install', ref, '--download-only', '--dry-run')
     assert.equal(download.operation, 'download')
     assert.equal(download.changed, false)
     assert.equal(download.path, join(temp, `xthub-${name}-${current.version}-${current.index}.${format.toLowerCase()}`))
-    await assert.rejects(run('install', ref, ...flags, '--interactive', '--non-interactive'), /cannot be combined/)
-    await assert.rejects(run('install', ref, ...flags, '--non-interactive'), /requires --yes/)
+    await assert.rejects(run('install', ref, '--interactive', '--non-interactive'), /cannot be combined/)
+    await assert.rejects(run('install', ref, '--non-interactive'), /requires --yes/)
     assert.equal(downloads, 0)
     if (preview) return
     verifyMachine(fixture)
     authorized = true
-    const installed = await run('install', ref, ...flags, '--yes')
+    const installed = await confirm('install', plan, '--yes')
     assert(installed.changed && !installed.rebootRequired)
     verify(current)
     await status('ok')
     assert.equal((await run('install', ref)).changed, false)
     current = pair[1]
-    assert.equal((await run('update', ref, '--check')).updateAvailable, true)
+    const update = await run('update', ref, '--check')
+    assert.equal(update.updateAvailable, true)
     assert.equal(downloads, 1)
     verify(pair[0])
     authorized = true
-    const updated = await run('update', ref, '--yes')
+    const updated = await confirm('update', update, '--yes')
     assert(updated.changed && !updated.rebootRequired)
     verify(current)
     assert.equal(downloads, 2)
@@ -272,7 +293,9 @@ async function smoke(fixture, preview) {
     // Simulate losing the local commit after the installer succeeded.
     renameSync(directory(), join(directory(), '..', '.pending-' + name))
     await status('pending-recovery')
-    assert.equal((await run('repair', ref)).recovery, 'verified')
+    const interrupted = await run('repair', ref, '--dry-run')
+    assert.equal(interrupted.repairScope, 'interrupted-install')
+    assert.equal((await confirm('repair', interrupted)).recovery, 'verified')
     await status('ok')
     const receipt = verify(current)
     await assert.rejects(run('uninstall', ref), /requires --yes/)
@@ -286,7 +309,13 @@ async function smoke(fixture, preview) {
     await status('missing')
     await assert.rejects(run('repair', ref), /requires --yes/)
     verifyMachine(fixture)
-    assert.equal((await run('repair', ref, '--yes')).recovery, 'restored')
+    const repair = await run('repair', ref, '--dry-run')
+    assert.equal(repair.repairScope, 'native-reinstall')
+    assert.equal(repair.requiresConfirmation, true)
+    assert.equal(repair.packageId, current.index)
+    assert.equal(repair.sha256, current.hash)
+    assert.equal(repair.installer, installer)
+    assert.equal((await confirm('repair', repair, '--yes')).recovery, 'restored')
     await status('ok')
     assert.equal(downloads, 2)
     await remove()

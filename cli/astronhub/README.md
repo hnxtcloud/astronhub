@@ -3,6 +3,21 @@
 搜索企业内网资源，安装和管理软件、Agent Skills、插件、MCP 配置与 Node 依赖。安装 `xthub-cli` 后可运行 `xthub`、`xthub-cli` 或 `astronhub`。
 运行要求为 Node.js 22 或更高版本。安装 Node 依赖时需已安装 npm 或 pnpm。
 
+## 应用市场对接
+
+运行 `xthub dependency --help` 查看项目依赖命令。执行前将当前目录切到已授权的项目根。以下示例使用已配置的 npm 源。
+
+```sh
+xthub dependency search demo --source npmRegistry --page 0 --limit 20 --json --quiet --non-interactive
+xthub dependency versions @sample/demo --json --quiet --non-interactive
+xthub dependency plan @sample/demo --pm npm --workspace . --operation add --version 1.2.0 --save dev --scripts deny --json --quiet --non-interactive
+xthub dependency apply --plan-id <planId> --expect <digest> --yes --json --quiet --non-interactive
+```
+
+前三条命令的 `--registry` 指定 xthub 站点，包源按环境变量、本机配置、站点下发的顺序解析。预览在临时副本生成锁文件。核对来源、包、目标、文件和脚本策略后，再用 300 秒内的一次性计划确认。启用脚本可执行任意代码。出现 `PARTIAL_WRITE` 后先检查实际文件和安装目录，避免直接重试。
+
+单实例资源在 `--dry-run` 返回 `planSha256` 时，可在原参数上改用 `--expect-plan-sha256` 执行。Hosts 使用单独的文件和配置摘要。参数与回归方法详见内网包的 `docs/xthub-cli-app-market.md`。
+
 ## 从 xthub 首页安装
 
 点击首页的「下载 xthub-cli」获取安装包（`.tgz`），或打开「安装说明」复制安装命令。安装后执行 `xthub --version` 确认命令可用。默认连接 `http://xthub.xt.com`，从其他站点安装时可按页面提示切换地址。
@@ -39,7 +54,7 @@ xthub self-update
 
 使用 `xthub self-update --check` 只检查版本，`--dry-run` 效果相同。添加 `--json` 可读取当前版本、最新版本和是否已更新。追加 `--registry https://hub.example/internal/` 可为本次更新指定 xthub 站点，包含部署前缀。更新完成后执行 `xthub --version` 查看版本。已是最新版或当前版本更高时不会重新安装。
 
-0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.4.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
+0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.5.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
 
 更新从站点读取 `registry/cli/xthub-cli/latest.json`，核对包大小和 SHA-256。使用 CLI 专用 npm 仓库时，读取 `xthub-cli/latest`，校验同一仓库内的 `dist.tarball` 和 `dist.integrity`（SHA-512 或 SHA-256）。请使用可信的发布源，优先选择 HTTPS。摘要来自同一发布源，无法替代发布者签名。CLI 会核对包名、版本、命令入口，再让 npm 离线安装已校验的包并禁用安装脚本。缺少摘要或校验不通过时停止，保留当前版本。
 
@@ -86,7 +101,7 @@ npm pack ./dist/xthub-cli --pack-destination ./dist
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.4.1.tgz
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.5.1.tgz
 xthub --version
 ```
 
@@ -94,7 +109,7 @@ xthub --version
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
 制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
-产物为 `dist/xthub-cli-intranet-0.4.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+产物为 `dist/xthub-cli-intranet-0.5.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
 ## 查看和修改配置
@@ -177,7 +192,7 @@ xthub install software:jdk --download-only
 | 格式 | 处理方式 |
 | --- | --- |
 | MSI | 提取 ProductCode、ProductVersion 和可选 UpgradeCode，使用 Windows Installer 交互或静默安装，返回是否需重启 |
-| EXE | 独立程序使用 `--installer portable`。NSIS 或 Inno 安装包使用 `--installer nsis` 或 `--installer inno`，并提供 `--product-key` 指定 Windows 卸载项键名。要求唯一、无参数的本地卸载器，登记的 DisplayVersion 应和包原始版本一致 |
+| EXE | 管理员须在确认元数据时声明 portable、nsis 或 inno。后两者还需要 Windows 卸载项键名。未声明仅可下载。`--installer`、`--product-key` 仅用于核对声明。要求唯一、无参数的本地卸载器，登记的 DisplayVersion 应和包原始版本一致 |
 | DEB、RPM | 用系统已有的 dpkg 或 rpm 管理单个已验证的包。依赖应预先就绪 |
 | DMG | 只读挂载并复制唯一的顶层 .app 到受管目录，校验签名及系统信任结果 |
 

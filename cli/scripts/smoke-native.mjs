@@ -75,7 +75,7 @@ const server = createServer((req, res) => {
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 async function run(...args) {
-  const { stdout } = await promisify(execFile)(process.execPath, ['/cli.mjs', ...args, '--json'], {
+  const { stdout } = await promisify(execFile)(process.execPath, ['/cli.mjs', ...args, '--json', '--quiet'], {
     env: { ...process.env, ASTRONHUB_HOME: root, ASTRONHUB_TOKEN: 'fixture',
       ASTRONHUB_SKILL_REGISTRY: 'http://127.0.0.1:' + server.address().port }
   })
@@ -105,7 +105,9 @@ try {
   else execFileSync('dpkg', ['--remove', name])
   assert.equal((await run('list')).items[0].status, 'missing')
   await assert.rejects(run('repair', ref), /requires --yes/)
-  assert.equal((await run('repair', ref, '--yes')).recovery, 'restored')
+  const plan = await run('repair', ref, '--dry-run')
+  assert.match(plan.planSha256, /^[a-f0-9]{64}$/)
+  assert.equal((await run('repair', ref, '--yes', '--expect-plan-sha256', plan.planSha256)).recovery, 'restored')
   assert.equal(readFileSync(path, 'utf8').trim(), version)
   await assert.rejects(run('uninstall', ref), /requires --yes/)
   assert.equal((await run('uninstall', ref, '--dry-run')).changed, false)

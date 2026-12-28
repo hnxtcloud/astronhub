@@ -19,6 +19,10 @@ export function renderError(error: unknown, json: boolean): string {
       ok: false,
       message: cliError.message,
       exitCode: cliError.exitCode,
+      ...(typeof cliError.details.code === 'string' ? {
+        code: cliError.details.code, changed: cliError.details.changed ?? false,
+        retryable: cliError.details.retryable ?? false, files: cliError.details.files ?? []
+      } : {}),
       ...(Object.keys(cliError.details).length > 0 ? { details: cliError.details } : {})
     })
   }

@@ -19,7 +19,7 @@ export function sourceFor(manager: string) {
   return key
 }
 
-async function resolveSources(keys: readonly SourceKey[], registry?: string) {
+export async function resolveSources(keys: readonly SourceKey[], registry?: string) {
   const config = await readConfig()
   const site = resolveSkillRegistry(config, registry)
   let remote: Sources | undefined
