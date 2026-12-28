@@ -827,7 +827,7 @@ type SoftwareDto<Name extends keyof components['schemas'], Nullable extends keyo
 export type SoftwareCategory = SoftwareDto<'SoftwareCategoryResponse'>
 export type SoftwareAppSummary = SoftwareDto<'SoftwareAppSummaryResponse', 'description' | 'iconObjectKey' | 'iconVersion' | 'categoryCode' | 'categoryName'>
 export type SoftwareAppAdminSummary = SoftwareAppSummary & Pick<SoftwareDto<'SoftwareAppAdminSummaryResponse', 'cliCommand'>, 'status' | 'updatedAt' | 'guestAccessEnabled' | 'cliCommand'>
-export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
+export type SoftwarePackage = SoftwareDto<'SoftwarePackageResponse', 'installer' | 'productKey' | 'targetDistro' | 'applicabilityNote' | 'confirmedBy' | 'confirmedAt' | 'publishedAt'>
 export type SoftwareRelease = Omit<SoftwareDto<'SoftwareReleaseResponse', 'releaseNotes' | 'publishedAt'>, 'packages'> & { packages: SoftwarePackage[] }
 export type SoftwareReleaseUpdate = components['schemas']['SoftwareReleaseUpdateRequest']
 export type SoftwareAppDetail = Omit<SoftwareDto<'SoftwareAppDetailResponse', 'description' | 'iconObjectKey' | 'iconVersion' | 'categoryCode' | 'categoryName' | 'cliCommand'>, 'releases'> & { releases: SoftwareRelease[] }

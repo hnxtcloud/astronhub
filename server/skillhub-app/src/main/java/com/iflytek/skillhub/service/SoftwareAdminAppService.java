@@ -213,8 +213,9 @@ public class SoftwareAdminAppService {
         } catch (IllegalArgumentException ex) {
             throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException("error.software.package.metadataRequired");
         }
-        packageService.updateDraftMetadata(packageId, release.getId(), os, arch,
+        SoftwarePackageRevision draft = packageService.updateDraftMetadata(packageId, release.getId(), os, arch,
                 request.targetDistro(), request.originalFullVersion().trim(), request.applicabilityNote().trim());
+        draft.declareInstaller(request.installer(), request.productKey());
         // Manual values are audited separately; immutable parser evidence is never overwritten.
         SoftwarePackageRevision confirmed = packageService.confirm(packageId, actorId,
                 current.getRawVersionFields() == null ? "{\"manual\":true}" : null);

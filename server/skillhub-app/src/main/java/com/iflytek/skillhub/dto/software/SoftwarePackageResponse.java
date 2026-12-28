@@ -18,6 +18,9 @@ public record SoftwarePackageResponse(
         String applicabilityNote,
         String confirmedBy,
         Instant confirmedAt,
-        Instant publishedAt
+        Instant publishedAt,
+        String installer,
+        String productKey,
+        java.util.List<String> supportedModes
 ) {
 }

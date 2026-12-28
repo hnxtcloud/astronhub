@@ -60,6 +60,12 @@ public class SoftwarePackageRevision {
     @Column(nullable = false, length = 20)
     private SoftwarePackageFormat format;
 
+    @Column(length = 16)
+    private String installer;
+
+    @Column(name = "product_key", length = 201)
+    private String productKey;
+
     @Column(name = "original_full_version", nullable = false, length = 255)
     private String originalFullVersion;
 
@@ -173,6 +179,27 @@ public class SoftwarePackageRevision {
         this.originalFullVersion = originalFullVersion;
         this.applicabilityNote = applicabilityNote;
     }
+
+    /** Only the administrator confirming this immutable revision can declare an EXE identity. */
+    public void declareInstaller(String family, String key) {
+        if (status != SoftwarePackageStatus.DRAFT || isConfirmed()) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainConflictException(
+                    "error.software.package.metadataImmutable");
+        }
+        boolean portable = "portable".equals(family) && key == null;
+        boolean nativeExe = ("nsis".equals(family) || "inno".equals(family))
+                && key != null && key.matches("[a-zA-Z0-9_{][a-zA-Z0-9_ +.{}()-]{0,200}");
+        if ((family != null || key != null) && (format != SoftwarePackageFormat.EXE
+                || targetOs != SoftwareTargetOs.WINDOWS || !(portable || nativeExe))) {
+            throw new com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException(
+                    "error.software.package.invalidInstaller");
+        }
+        installer = family;
+        productKey = key;
+    }
+
+    public String getInstaller() { return installer; }
+    public String getProductKey() { return productKey; }
 
     /** Records administrator confirmation of the package metadata. */
     public void confirm(String confirmedBy) {

@@ -29,21 +29,6 @@ public class SoftwareMachinePublishingQueryRepository {
     }
 
     public SoftwarePackageResponse project(SoftwarePackageRevision pkg) {
-        return new SoftwarePackageResponse(
-                pkg.getId(),
-                pkg.getRevisionNo(),
-                pkg.getStatus().name(),
-                pkg.getTargetOs().name(),
-                pkg.getTargetArch().name(),
-                pkg.getTargetDistro(),
-                pkg.getFormat().name(),
-                pkg.getOriginalFullVersion(),
-                pkg.getFileName(),
-                pkg.getByteSize(),
-                pkg.getSha256(),
-                pkg.getApplicabilityNote(),
-                pkg.getConfirmedBy(),
-                pkg.getConfirmedAt(),
-                pkg.getPublishedAt());
+        return SoftwarePresentationMapper.toPackage(pkg);
     }
 }

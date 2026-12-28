@@ -25,6 +25,8 @@ def main():
     parser.add_argument('--file', type=Path, required=True)
     parser.add_argument('--format', choices=['msi', 'exe', 'deb', 'rpm', 'zip', 'tar.gz', 'tar.xz'], required=True)
     parser.add_argument('--version', default='acceptance-1')
+    parser.add_argument('--installer', choices=['portable', 'nsis', 'inno'], help='Verified Windows EXE family')
+    parser.add_argument('--product-key', help='Verified NSIS or Inno uninstall registry key name')
     parser.add_argument('--os', choices=['WINDOWS', 'LINUX'], default='LINUX')
     parser.add_argument('--arch', choices=['X86', 'X86_64', 'ARM64', 'NOARCH'], default='X86_64')
     parser.add_argument('--uploads', type=int, default=1)
@@ -34,6 +36,10 @@ def main():
     parser.add_argument('--cleanup', action='store_true', help='After streaming, verify takedown and permanent-deletion tombstones')
     parser.add_argument('--coexist', action='store_true', help='Publish one seed, then repeat downloads while a second upload/inspection round runs')
     args = parser.parse_args()
+    if args.installer and (args.format != 'exe' or args.os != 'WINDOWS'):
+        parser.error('--installer needs --format exe --os WINDOWS')
+    if bool(args.product_key) != (args.installer in ('nsis', 'inno')):
+        parser.error('Only NSIS and Inno require --product-key')
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     base = args.base_url.rstrip('/')
@@ -63,7 +69,7 @@ def main():
     size = args.file.stat().st_size
     def upload(index):
         app = api('/api/v1/admin/software/apps', 'POST', {'slug': 'acceptance-' + uuid.uuid4().hex, 'name': 'Acceptance ' + args.label})
-        session = api('/api/v1/admin/software/uploads', 'POST', {'applicationId': app['id'], 'fileName': args.file.name, 'format': args.format, 'byteSize': size})
+        session = api('/api/v1/admin/software/uploads', 'POST', {'applicationId': app['id'], 'fileName': args.file.name, 'format': args.format.upper().replace('.', '_'), 'byteSize': size})
         with args.file.open('rb') as source:
             for number in range(1, session['totalChunks'] + 1):
                 chunk = source.read(session['chunkSizeBytes'])
@@ -83,9 +89,23 @@ def main():
             if time.monotonic() >= deadline: raise TimeoutError('Inspector unavailable or deadline exceeded')
             time.sleep(2)
         preview = api(f'/api/v1/admin/software/packages/{package_id}/metadata-preview')
-        api(f'/api/v1/admin/software/packages/{package_id}/confirm-metadata', 'POST', {'displayVersion': args.version, 'originalFullVersion': args.version, 'targetOs': args.os, 'targetArch': args.arch, 'targetDistro': None, 'applicabilityNote': 'Acceptance fixture; not for installation'})
+        metadata = {'displayVersion': args.version, 'originalFullVersion': args.version,
+                    'targetOs': args.os, 'targetArch': args.arch, 'targetDistro': None,
+                    'applicabilityNote': 'Acceptance fixture; not for installation'}
+        if args.installer:
+            metadata.update(installer=args.installer, productKey=args.product_key)
+        confirmed = api(f'/api/v1/admin/software/packages/{package_id}/confirm-metadata', 'POST', metadata)
+        if args.installer:
+            assert confirmed['installer'] == args.installer and confirmed.get('productKey') == args.product_key
+            assert 'unattended' in confirmed['supportedModes']
+            assert ('interactive' in confirmed['supportedModes']) == (args.installer != 'portable')
         api(f'/api/v1/admin/software/packages/{package_id}/publish', 'POST')
         api(f"/api/v1/admin/software/apps/{app['id']}/publish", 'POST')
+        if args.installer:
+            detail = api(f"/api/v1/software/apps/{app['slug']}")
+            published = next(pkg for release in detail['releases'] for pkg in release['packages'] if pkg['id'] == package_id)
+            for key in ('installer', 'productKey', 'supportedModes'):
+                assert published.get(key) == confirmed.get(key)
         return {'packageId': package_id, 'appId': app['id'], 'previewFields': sorted(preview)}
     started = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.uploads) as pool:

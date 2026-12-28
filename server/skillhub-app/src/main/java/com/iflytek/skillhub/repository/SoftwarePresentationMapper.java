@@ -22,13 +22,21 @@ public final class SoftwarePresentationMapper {
     }
 
     public static SoftwarePackageResponse toPackage(SoftwarePackageRevision revision, boolean includeConfirmation) {
+        var modes = switch (revision.getFormat()) {
+            case EXE -> revision.getInstaller() == null ? java.util.List.of("download-only")
+                    : "portable".equals(revision.getInstaller()) ? java.util.List.of("download-only", "unattended")
+                    : java.util.List.of("download-only", "unattended", "interactive");
+            case MSI -> java.util.List.of("download-only", "unattended", "interactive");
+            default -> java.util.List.of("download-only", "unattended");
+        };
         return new SoftwarePackageResponse(revision.getId(), revision.getRevisionNo(),
                 revision.getStatus().name(), revision.getTargetOs().name(), revision.getTargetArch().name(),
                 revision.getTargetDistro(), revision.getFormat().name(),
                 revision.getOriginalFullVersion(), revision.getFileName(), revision.getByteSize(),
                 revision.getSha256(), revision.getApplicabilityNote(),
                 includeConfirmation ? revision.getConfirmedBy() : null,
-                includeConfirmation ? revision.getConfirmedAt() : null, revision.getPublishedAt());
+                includeConfirmation ? revision.getConfirmedAt() : null, revision.getPublishedAt(),
+                revision.getInstaller(), revision.getProductKey(), modes);
     }
 
     public static SoftwareRecommendationResponse toRecommendation(

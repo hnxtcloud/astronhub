@@ -851,24 +851,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system-config/dependency-sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read dependency source settings */
-        get: operations["getDependencySourcesSettings"];
-        /** Update the default dependency sources */
-        put: operations["updateDependencySourcesSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system-config/hosts": {
         parameters: {
             query?: never;
@@ -880,6 +862,24 @@ export interface paths {
         get: operations["getHosts"];
         /** Update the hosts profile used by xthub-cli */
         put: operations["updateHosts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-config/dependency-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read dependency source settings */
+        get: operations["getDependencySourcesSettings"];
+        /** Update the default dependency sources */
+        put: operations["updateDependencySourcesSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7717,23 +7717,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/cli/dependency-sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Discover the default dependency sources for AstronHub CLI */
-        get: operations["discoverDependencySources"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/cli/hosts": {
         parameters: {
             query?: never;
@@ -7743,6 +7726,23 @@ export interface paths {
         };
         /** Discover the hosts profile for xthub-cli */
         get: operations["discoverHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cli/dependency-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover the default dependency sources for AstronHub CLI */
+        get: operations["discoverDependencySources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9248,6 +9248,27 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        HostsUpdateRequest: {
+            content: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ApiResponseHostsResponse: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["HostsResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        HostsResponse: {
+            content?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         DependencySourcesUpdateRequest: {
             npmRegistry: string;
             /** @description Omit to keep the current Maven repository, or send an empty string to clear it */
@@ -9275,27 +9296,6 @@ export interface components {
             goProxy: string;
             /** Format: int64 */
             version: number;
-        };
-        HostsUpdateRequest: {
-            content: string;
-            /** Format: int64 */
-            version: number;
-        };
-        ApiResponseHostsResponse: {
-            /** Format: int32 */
-            code?: number;
-            msg?: string;
-            data?: components["schemas"]["HostsResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            requestId?: string;
-        };
-        HostsResponse: {
-            content: string;
-            /** Format: int64 */
-            version: number;
-            /** Format: date-time */
-            updatedAt: string;
         };
         SystemAuthSettingsUpdateRequest: {
             passwordLoginEnabled: boolean;
@@ -9470,6 +9470,9 @@ export interface components {
             confirmedAt?: string;
             /** Format: date-time */
             publishedAt?: string;
+            installer?: string;
+            productKey?: string;
+            supportedModes?: string[];
         };
         SoftwareReleaseResponse: {
             /** Format: int64 */
@@ -11154,6 +11157,8 @@ export interface components {
             targetArch: string;
             targetDistro?: string;
             applicabilityNote: string;
+            installer?: string;
+            productKey?: string;
         };
         SoftwareInspectorWorkerRetireRequest: {
             reason: string;
@@ -16208,6 +16213,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseExternalRoleGrantRuleResponse"];
+                };
+            };
+        };
+    };
+    getHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
+                };
+            };
+        };
+    };
+    updateHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
                 };
             };
         };
@@ -27387,50 +27436,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
-                };
-            };
-        };
-    };
-    getHosts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseHostsResponse"];
-                };
-            };
-        };
-    };
-    updateHosts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HostsUpdateRequest"];
-            };
-        };
         responses: {
             /** @description OK */
             200: {

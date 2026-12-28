@@ -23,7 +23,7 @@ it('requires a fresh human NSIS confirmation before linking a Windows Electron i
     return new Response(JSON.stringify({ code: 0, data: init?.method === 'POST' ? {} : [draft] }))
   }))
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <Manager release={{ id: 7, packages: [{ id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'EXE', originalFullVersion: '1.2.3', fileName: 'setup.exe', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin', targetDistro: null, applicabilityNote: null, confirmedAt: '2026-10-15T00:00:00Z', publishedAt: '2026-10-15T00:00:00Z' }] }} />
+    <Manager release={{ id: 7, packages: [{ id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'EXE', installer: null, productKey: null, supportedModes: ['download-only'], originalFullVersion: '1.2.3', fileName: 'setup.exe', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin', targetDistro: null, applicabilityNote: null, confirmedAt: '2026-10-15T00:00:00Z', publishedAt: '2026-10-15T00:00:00Z' }] }} />
   </QueryClientProvider>)
   await screen.findByText('v1.2.3')
   fireEvent.change(screen.getByLabelText('softwareUpdates.installer'), { target: { value: '9' } })
@@ -127,7 +127,7 @@ it('offers withdrawal and hides existing-file mutations for a published snapshot
 it('prefills a SemVer and the only compatible target while leaving Pi version for explicit input', () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: [] }))))
   const pkg: SoftwarePackage = {
-    id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'ZIP',
+    id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64', format: 'ZIP', installer: null, productKey: null, supportedModes: ['download-only', 'unattended'],
     originalFullVersion: '1.4.3', fileName: 'app.zip', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin',
     targetDistro: null, applicabilityNote: null, confirmedAt: null, publishedAt: null,
   }
@@ -146,7 +146,7 @@ it('leaves a business label blank and derives the Mac platform from the package'
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 0, data: [] }))))
   render(<QueryClientProvider client={new QueryClient()}>
     <Manager release={{ id: 7, displayVersion: 'Autumn 2026', packages: [{
-      id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'MACOS', targetArch: 'ARM64', format: 'ZIP',
+      id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'MACOS', targetArch: 'ARM64', format: 'ZIP', installer: null, productKey: null, supportedModes: ['download-only', 'unattended'],
       originalFullVersion: '1.4.3', fileName: 'app.zip', byteSize: 3, sha256: 'fixture', confirmedBy: 'admin',
       targetDistro: null, applicabilityNote: null, confirmedAt: null, publishedAt: null,
     }] }} />

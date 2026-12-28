@@ -16,7 +16,7 @@ const snapshot: UpdateRelease = {
 }
 const pkg: SoftwarePackage = {
   id: 9, revisionNo: 1, status: 'PUBLISHED', targetOs: 'WINDOWS', targetArch: 'X86_64',
-  format: 'EXE', originalFullVersion: '1.4.3', fileName: 'setup.exe', byteSize: 3,
+  format: 'EXE', installer: null, productKey: null, supportedModes: ['download-only'], originalFullVersion: '1.4.3', fileName: 'setup.exe', byteSize: 3,
   sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
   confirmedBy: 'admin', targetDistro: null, applicabilityNote: null, confirmedAt: null, publishedAt: null,
 }
