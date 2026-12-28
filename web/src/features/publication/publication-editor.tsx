@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'
 import { useAuth } from '@/features/auth/use-auth'
 import { useMyNamespaces } from '@/shared/hooks/use-namespace-queries'
-import { usePluginProjects } from '@/features/plugin/plugin-api'
+import { PluginCandidateGroups } from '@/features/plugin/plugin-candidate-groups'
 import { packageFolderAsZip } from '@/features/publish/folder-zip'
 import { isPrecheckConfirmationMessage } from '@/features/publish/publish-error-utils'
 import { Button } from '@/shared/ui/button'
@@ -170,9 +170,13 @@ function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask;
   const canPublishSoftware = hasRole('SOFTWARE_ADMIN') || hasRole('SUPER_ADMIN')
   const apps = usePublicationApps(draft.type === 'SOFTWARE' && canPublishSoftware, appSearch || draft.slug || '')
   const matchedApp = !draft.appId && apps.data?.items.find(app => app.slug === draft.slug)
-  const projects = usePluginProjects(0, false, draft.type === 'PLUGIN')
+  const namespace = namespaces.data?.find(ns => ns.slug === draft.namespace && ns.status === 'ACTIVE')
+  const preview = task.progress.preview?.namespaceId === namespace?.id ? task.progress.preview : undefined
+  const imported = new Set(task.progress.results.flatMap(row => row.candidateId && row.resourceId ? [row.candidateId] : []))
   const target = usePublicationSkillTarget(draft.namespace, draft.slug, draft.type === 'SKILL')
-  const hasPi = task.progress.preview?.candidates.some(candidate => candidate.runtime === 'pi') ?? false
+  const includesPi = (selections: PublicationDraft['selections']) => preview?.candidates.some(candidate =>
+    candidate.runtime === 'pi' && selections?.some(selection => selection.candidateId === candidate.id)) ?? false
+  const hasPi = includesPi(draft.selections)
   const registries = usePublicationRegistries(draft.type === 'PLUGIN' && hasPi)
   const locked = busy || ['RUNNING', 'COMPLETE', 'CANCELLED'].includes(task.status)
   const update = (value: PublicationTask) => { current.current = value; cache.setQueryData(publicationKey(value.id), value) }
@@ -218,6 +222,7 @@ function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask;
         }
         break
       }
+      if (next.draft.type === 'PLUGIN') void cache.invalidateQueries({ queryKey: ['plugin-management'] })
       if (next.draft.type === 'SKILL' && next.status === 'COMPLETE') {
         void cache.invalidateQueries({ queryKey: ['skills'] })
         void cache.invalidateQueries({ queryKey: ['capability-catalog'] })
@@ -268,15 +273,22 @@ function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask;
   const field = (key: 'name' | 'slug' | 'version' | 'description' | 'targetDistro', readOnly = false) => <label className="block space-y-2 text-sm" key={key}>
     <span className="font-medium">{t(`publication.${key}`)}</span><Input value={draft[key] ?? ''} readOnly={readOnly} disabled={locked}
       onChange={event => change({ [key]: event.target.value })} /></label>
+  function changeVisibility(value: string) {
+    if (draft.type !== 'PLUGIN') return change({ visibility: value })
+    if (value !== 'PUBLIC' && value !== 'PRIVATE' && value !== 'NAMESPACE_ONLY' && value !== '') return
+    change({ visibility: value, selections: draft.selections?.map(selection =>
+      imported.has(selection.candidateId) ? selection : { ...selection, visibility: value || undefined }) })
+  }
   const select = (key: 'visibility' | 'targetOs' | 'targetArch' | 'format', values: string[]) => <label className="block space-y-2 text-sm" key={key}>
-    <span className="font-medium">{t(`publication.${key}`)}</span><select className={selectClass} value={draft[key] ?? ''} disabled={locked}
-      onChange={event => change({ [key]: event.target.value })}>
+    <span className="font-medium">{t(`publication.${key}`)}</span><select className={selectClass} value={draft[key] ?? ''} disabled={locked || (draft.type === 'PLUGIN' && imported.size > 0)}
+      onChange={event => key === 'visibility' ? changeVisibility(event.target.value) : change({ [key]: event.target.value })}>
       <option value="">{t('publication.select')}</option>{values.map(value => <option key={value} value={value}>{key === 'visibility' ? t(`publish.visibilityOptions.${value === 'NAMESPACE_ONLY' ? draft.namespace === 'global' ? 'loggedInUsersOnly' : 'namespaceOnly' : value.toLowerCase()}`) : value}</option>)}
     </select></label>
   const readyToSubmit = draft.type === 'SKILL' ? !!draft.name?.trim() && !!draft.namespace && !!draft.visibility && target.isSuccess
       && (!target.data || draft.targetSkillId === target.data.resourceId)
-    : draft.type === 'PLUGIN' ? !!draft.namespace && !!draft.selections?.length
-      && draft.selections.every(selection => !!selection.projectId || !!selection.slug?.trim())
+    : draft.type === 'PLUGIN' ? !!preview && !!draft.selections?.length
+      && draft.selections.every(selection => preview.candidates.some(candidate => candidate.id === selection.candidateId)
+        && (!!selection.projectId || !!selection.slug?.trim()))
     : draft.type === 'SOFTWARE' ? canPublishSoftware && !matchedApp && !!draft.name?.trim() && !!draft.slug?.trim()
       && !!draft.version?.trim() && !!draft.format && !!draft.targetOs && softwareArchitectures.includes(draft.targetArch ?? '')
     : false
@@ -293,7 +305,8 @@ function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask;
       </select></label>}
     {draft.type !== 'SOFTWARE' && draft.type !== 'UNKNOWN' && <div className="grid gap-4 sm:grid-cols-2">
       <label className="block space-y-2 text-sm"><span className="font-medium">{t('publication.namespace')}</span><select className={selectClass}
-        value={draft.namespace ?? ''} disabled={locked} onChange={event => change({ namespace: event.target.value, selections: [], targetSkillId: undefined })}>
+        value={draft.namespace ?? ''} disabled={locked || (draft.type === 'PLUGIN' && task.progress.results.length > 0)}
+        onChange={event => change({ namespace: event.target.value, projectId: undefined, npmRegistryId: undefined, selections: [], targetSkillId: undefined })}>
         <option value="">{t('publication.select')}</option>{namespaces.data?.filter(ns => ns.status === 'ACTIVE').map(ns => <option key={ns.id} value={ns.slug}>{ns.displayName} (@{ns.slug})</option>)}
       </select></label>{select('visibility', ['PUBLIC', 'NAMESPACE_ONLY', 'PRIVATE'])}
     </div>}
@@ -380,36 +393,15 @@ function PublicationForm({ task, softwareIcon, onNew }: { task: PublicationTask;
       </>}
     </>}
     {draft.type === 'PLUGIN' && <>
+      <Button variant="outline" disabled={locked || save.isPending || !draft.namespace} onClick={() => void command('preview')}>{t('publication.preview')}</Button>
+      {preview && <PluginCandidateGroups key={preview.id} preview={preview} selections={draft.selections ?? []}
+        projectId={draft.projectId} visibility={draft.visibility} imported={imported} locked={locked}
+        onChange={selections => change({ selections, npmRegistryId: includesPi(selections) ? draft.npmRegistryId : undefined })} />}
       {hasPi && <label className="block space-y-2 text-sm"><span className="font-medium">{t('pluginNpm.registry')}</span>
         <select className={selectClass} disabled={locked} value={draft.npmRegistryId ?? ''} onChange={event => change({ npmRegistryId: event.target.value ? Number(event.target.value) : undefined })}>
           <option value="">{t('pluginNpm.defaultSelection')}</option>{registries.data?.map(registry => <option key={registry.id} value={registry.id}>{registry.name} · {registry.registry}</option>)}
         </select></label>}
-      {registries.error && <p role="alert" className="text-sm text-destructive">{registries.error.message}</p>}
-      <Button variant="outline" disabled={locked || save.isPending || !draft.namespace} onClick={() => void command('preview')}>{t('publication.preview')}</Button>
-      {task.progress.preview?.candidates.map(candidate => {
-        const selected = draft.selections?.find(value => value.candidateId === candidate.id)
-        const unavailable = ['INVALID', 'CONFLICT', 'TARGET_UNAVAILABLE'].includes(candidate.status)
-        const candidateLocked = locked || task.progress.results.some(row => row.candidateId === candidate.id && !!row.resourceId)
-        return <div key={candidate.id} className="space-y-3 border-b py-4">
-          <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" disabled={candidateLocked || unavailable} checked={!!selected}
-            onChange={event => change({ selections: event.target.checked ? [...(draft.selections ?? []), { candidateId: candidate.id,
-              slug: candidate.suggestedSlug, projectId: task.progress.preview?.candidates.length === 1 ? draft.projectId : undefined,
-              visibility: draft.visibility as 'PUBLIC' | 'PRIVATE' | 'NAMESPACE_ONLY' }] : draft.selections?.filter(value => value.candidateId !== candidate.id) })} />
-            {candidate.nativeName ?? candidate.directory} · {candidate.version} · {candidate.runtime}</label>
-          <p className="text-xs text-muted-foreground">{candidate.directory || '.'} · {t(`pluginImport.status.${candidate.status}`)}</p>
-          {candidate.error && <p role="alert" className="text-sm text-destructive">{t(`pluginImport.validation.${candidate.error}`, { defaultValue: candidate.error })}</p>}
-          {selected && <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-2 text-sm"><span>{t('pluginImport.target')}</span><select className={selectClass} value={selected.projectId ?? ''} disabled={candidateLocked}
-              onChange={event => change({ selections: draft.selections?.map(value => value.candidateId === candidate.id ? { ...value, projectId: event.target.value ? Number(event.target.value) : undefined } : value) })}>
-              <option value="">{t('publication.autoTarget')}</option>{projects.data?.items.filter(project => project.namespace === draft.namespace).map(project => <option key={project.id} value={project.id}>{project.displayName}</option>)}
-              {selected.projectId && !projects.data?.items.some(project => project.id === selected.projectId) && <option value={selected.projectId}>@{draft.namespace}/{draft.slug}</option>}
-            </select></label>
-            {!selected.projectId && <label className="space-y-2 text-sm"><span>{t('publication.slug')}</span><Input value={selected.slug ?? ''} disabled={candidateLocked}
-              onChange={event => change({ selections: draft.selections?.map(value => value.candidateId === candidate.id ? { ...value, slug: event.target.value } : value) })} /></label>}
-          </div>}
-        </div>
-      })}
-      {projects.error && <p role="alert" className="text-sm text-destructive">{projects.error.message}</p>}
+      {hasPi && registries.error && <p role="alert" className="text-sm text-destructive">{registries.error.message}</p>}
     </>}
     {task.status === 'WAITING' && <p role="status" className="text-sm text-muted-foreground">{t(`publication.phases.${task.progress.phase}`)}</p>}
     {(error || task.progress.error) && <p role="alert" className="text-sm text-destructive">{error || task.progress.error}</p>}

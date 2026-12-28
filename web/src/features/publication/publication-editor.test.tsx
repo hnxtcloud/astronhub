@@ -119,3 +119,45 @@ it('extracts a ZIP icon and saves it after software publication completes', asyn
   await waitFor(() => expect(setIcon).toHaveBeenCalledWith(1, icon))
   client.clear()
 })
+
+it('shares the prefilled plugin project across hosts and keeps other namespaces out of the preview', async () => {
+  document.cookie = 'XSRF-TOKEN=publication-test; path=/'
+  const candidates = ['codex', 'pi', 'claude-code'].map(runtime => ({
+    id: runtime, runtime, directory: 'package', nativeName: 'harness', version: '1.2.0', suggestedSlug: 'harness', status: 'NEW_PLUGIN',
+  }))
+  const task = { id: 'plugin-draft', status: 'DRAFT', revision: 3, materialReady: true, fileName: 'plugin.tgz', byteSize: 120,
+    draft: { type: 'PLUGIN', projectId: 21, namespace: 'team', visibility: 'PRIVATE', slug: 'my-project' },
+    progress: { results: [], warnings: [], preview: { id: 'preview', namespaceId: 7, candidates } } }
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    let data: unknown = task
+    if (url.includes('/auth/me')) data = { userId: 'publisher', platformRoles: [] }
+    else if (url.includes('/namespaces')) data = [{ id: 7, slug: 'team', displayName: 'Team', status: 'ACTIVE' },
+      { id: 8, slug: 'other', displayName: 'Other', status: 'ACTIVE' }]
+    else if (url.includes('/registries')) data = []
+    else if (url.includes('/projects?')) data = { page: 0, size: 100, total: 1, items: [
+      { id: 21, namespaceId: 7, namespace: 'team', displayName: 'My project', slug: 'my-project', canManage: true, status: 'ACTIVE' },
+    ] }
+    else if (init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body))
+      writes.push(body.draft.selections)
+      data = { ...task, revision: 4, draft: body.draft }
+    }
+    return new Response(JSON.stringify({ code: 0, data, msg: 'ok' }), { headers: { 'Content-Type': 'application/json' } })
+  }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(<QueryClientProvider client={client}><PublicationEditor type="PLUGIN" taskId="plugin-draft" onTaskChange={() => {}} /></QueryClientProvider>)
+  await screen.findByDisplayValue('My project (@team/my-project)')
+  expect(screen.getAllByLabelText('pluginImport.target')).toHaveLength(1)
+  screen.getAllByRole('checkbox').forEach(box => fireEvent.click(box))
+  fireEvent.change(screen.getByLabelText('publication.visibility'), { target: { value: 'PUBLIC' } })
+  fireEvent.click(screen.getByRole('button', { name: 'publication.saveDraft' }))
+  await waitFor(() => expect(writes[0]).toEqual(candidates.map(c => ({
+    candidateId: c.id, projectId: 21, slug: 'my-project', visibility: 'PUBLIC',
+  }))))
+  fireEvent.change(screen.getByLabelText('publication.namespace'), { target: { value: 'other' } })
+  expect(screen.queryByLabelText('pluginImport.target')).toBeNull()
+  expect((screen.getByRole('button', { name: 'publication.submit' }) as HTMLButtonElement).disabled).toBe(true)
+  client.clear()
+})

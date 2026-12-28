@@ -19,6 +19,37 @@ function post<T>(path: string, body: unknown) {
     timeoutMs: 300000,
   })
 }
+
+function inProgress(state: string) {
+  return state === 'QUEUED' || state === 'RUNNING'
+}
+
+// The native endpoint runs every eligible channel. Never present it as a
+// single-channel retry, or start queued work while another channel is active.
+function recoveryAction(channels: Channel[]) {
+  const hosted = channels.find((c) => c.channel === 'HOSTED')
+  if (hosted && hosted.state !== 'SUCCEEDED') {
+    if (hosted.state !== 'FAILED' && hosted.state !== 'UNKNOWN') return
+    return {
+      endpoint: 'publish-hosted',
+      label: hosted.state === 'FAILED' ? 'pluginManagement.retryHosted' : 'publicationLabels.actions.RECONCILE',
+    }
+  }
+  if (channels.some((c) => inProgress(c.state))) return
+  const eligible = channels.filter((c) => !c.sourceDisabled)
+  const names = (state: string) => eligible.filter((c) => c.state === state).map((c) => c.channel).join(', ')
+  const unknown = names('UNKNOWN')
+  const failed = names('FAILED')
+  if (!unknown && !failed) return
+  return {
+    endpoint: 'publish-channels',
+    label: unknown && failed ? 'pluginRecovery.mixed'
+      : unknown ? 'publicationLabels.actions.RECONCILE' : 'pluginRecovery.retryFailed',
+    unknown,
+    failed,
+  }
+}
+
 export function PluginRecoveryPanel({
   releaseId,
   canReview,
@@ -29,6 +60,7 @@ export function PluginRecoveryPanel({
   approved: boolean
 }) {
   const { t } = useTranslation()
+  const cache = useQueryClient()
   const channels = useQuery({
     queryKey: ['plugin-recovery', releaseId],
     enabled: approved,
@@ -39,15 +71,24 @@ export function PluginRecoveryPanel({
     refetchInterval: (q) =>
       q.state.data?.some(
         (c) =>
-          c.state === 'RUNNING' ||
-          c.operations?.some(
-            (o) => o.state === 'QUEUED' || o.state === 'RUNNING'
-          )
+          inProgress(c.state) || c.state === 'UNKNOWN' ||
+          c.operations?.some((o) => inProgress(o.state) || o.state === 'UNKNOWN')
       )
         ? 5000
         : false,
   })
+  const retry = useMutation({
+    mutationFn: (endpoint: string) => post(`${base}/releases/${releaseId}/${endpoint}`, {}),
+    onSettled: () => Promise.all([
+      cache.invalidateQueries({ queryKey: ['plugin-recovery', releaseId] }),
+      cache.invalidateQueries({ queryKey: ['plugin-recovery-attempts', releaseId] }),
+      cache.invalidateQueries({ queryKey: ['plugin-npm', 'channels', releaseId] }),
+      cache.invalidateQueries({ queryKey: ['plugin-git', 'intents', releaseId] }),
+      cache.invalidateQueries({ queryKey: ['plugin-management'] }),
+    ]),
+  })
   if (!approved) return null
+  const action = canReview && !channels.error && recoveryAction(channels.data ?? [])
   return (
     <details open className="space-y-3 rounded border p-3 text-sm">
       <summary className="cursor-pointer font-medium">
@@ -56,12 +97,21 @@ export function PluginRecoveryPanel({
       <p className="max-w-prose text-muted-foreground">
         {t('pluginRecovery.historyWarning')}
       </p>
+      {(channels.isLoading || retry.isPending) && <p role="status">{t('common.loading')}</p>}
+      {action && (
+        <Button variant="outline" className="max-w-full whitespace-normal" disabled={retry.isPending || channels.isFetching}
+          onClick={() => retry.mutate(action.endpoint)}>
+          {t(action.label, { unknown: action.unknown, failed: action.failed })}
+        </Button>
+      )}
+      {retry.error && <p role="alert" className="text-destructive">{retry.error.message}</p>}
       {channels.data?.map((c) => (
         <RecoveryChannel
-          key={c.channel}
+          key={`${c.channel}-${c.planRevision}`}
           channel={c}
           releaseId={releaseId}
-          canReview={canReview}
+          canReview={canReview && !channels.error}
+          busy={retry.isPending}
         />
       ))}
       {channels.error && <p role="alert">{channels.error.message}</p>}
@@ -72,10 +122,12 @@ function RecoveryChannel({
   channel,
   releaseId,
   canReview,
+  busy,
 }: {
   channel: Channel
   releaseId: number
   canReview: boolean
+  busy: boolean
 }) {
   const { t } = useTranslation()
   const cache = useQueryClient()
@@ -139,21 +191,27 @@ function RecoveryChannel({
           available: r.credentialAvailable,
         }))
   return (
-    <article className="space-y-3 border-t pt-3">
-      <p className="font-medium">
+    <article className="min-w-0 space-y-3 border-t pt-3 [overflow-wrap:anywhere]">
+      <p className="font-medium" role="status">
         {channel.channel} · {t(`publicationLabels.states.${channel.state}`)} · {t('pluginRecovery.revision')}{' '}
         {channel.planRevision}
       </p>
       {channel.receipt && (
-        <pre className="overflow-auto whitespace-pre-wrap text-xs">
+        <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
           {channel.receipt}
         </pre>
       )}
       {channel.state === 'UNKNOWN' && (
         <p className="text-muted-foreground">{t('pluginRecovery.unknown')}</p>
       )}
+      {channel.state === 'BLOCKED' && (
+        <p className="text-muted-foreground">{t('pluginNpm.blocked')}</p>
+      )}
       {channel.lastError && (
         <p className="text-destructive">{channel.lastError}</p>
+      )}
+      {channel.channel === 'HOSTED' && channel.state === 'FAILED' && (
+        <p className="text-destructive">{t('pluginManagement.hostedFailed')}</p>
       )}
       <details>
         <summary>{t('pluginRecovery.original')}</summary>
@@ -178,57 +236,60 @@ function RecoveryChannel({
         canReview={canReview}
       />
       {canReplace && (
-        <div className="space-y-3">
-          <label className="block space-y-1">
-            {t('pluginRecovery.target')}
-            <select
-              required
-              className="h-10 w-full rounded border bg-background px-3"
-              value={target}
-              onChange={(e) => {
-                setTarget(e.target.value)
-                setCandidate(null)
-              }}
+        <details open={channel.state === 'BLOCKED'}>
+          <summary className="cursor-pointer">{t('pluginRecovery.target')}</summary>
+          <fieldset className="mt-3 min-w-0 space-y-3" disabled={busy || preview.isPending || apply.isPending}>
+            <label className="block space-y-1">
+              <span className="sr-only">{t('pluginRecovery.target')}</span>
+              <select
+                required
+                className="h-10 w-full rounded border bg-background px-3"
+                value={target}
+                onChange={(e) => {
+                  setTarget(e.target.value)
+                  setCandidate(null)
+                }}
+              >
+                <option value="">{t('pluginNpm.select')}</option>
+                {targets.map((v) => (
+                  <option key={v.id} value={v.id} disabled={!v.available}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              {t('pluginRecovery.reason')}
+              <Textarea
+                required
+                maxLength={10000}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value)
+                  setCandidate(null)
+                }}
+              />
+            </label>
+            <Button
+              variant="outline"
+              disabled={!target || !reason.trim() || preview.isPending}
+              onClick={() => preview.mutate()}
             >
-              <option value="">{t('pluginManagement.selectNamespace')}</option>
-              {targets.map((v) => (
-                <option key={v.id} value={v.id} disabled={!v.available}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            {t('pluginRecovery.reason')}
-            <Textarea
-              required
-              maxLength={10000}
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value)
-                setCandidate(null)
-              }}
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={!target || !reason.trim() || preview.isPending}
-            onClick={() => preview.mutate()}
-          >
-            {t('pluginRecovery.preview')}
-          </Button>
-          {candidate && (
-            <>
-              <pre className="overflow-auto whitespace-pre-wrap text-xs">
-                {candidate.snapshot}
-              </pre>
-              <p>{t('pluginRecovery.preserve')}</p>
-              <Button disabled={apply.isPending} onClick={() => apply.mutate()}>
-                {t('pluginRecovery.confirm')}
-              </Button>
-            </>
-          )}
-        </div>
+              {t('pluginRecovery.preview')}
+            </Button>
+            {candidate && (
+              <>
+                <pre className="overflow-auto whitespace-pre-wrap text-xs">
+                  {candidate.snapshot}
+                </pre>
+                <p>{t('pluginRecovery.preserve')}</p>
+                <Button disabled={apply.isPending} onClick={() => apply.mutate()}>
+                  {t('pluginRecovery.confirm')}
+                </Button>
+              </>
+            )}
+          </fieldset>
+        </details>
       )}
       {[preview.error, apply.error, registries.error, git.error]
         .filter(Boolean)
@@ -388,13 +449,13 @@ function GovernanceControl({
           )}
           {op.lastError && <p>{op.lastError}</p>}
           {canReview &&
-            ['FAILED', 'UNKNOWN', 'QUEUED'].includes(op.state ?? '') && (
+            (op.state === 'FAILED' || op.state === 'UNKNOWN') && (
               <Button
                 variant="outline"
                 disabled={retry.isPending}
-                onClick={() => retry.mutate(op.id!)}
+                onClick={() => retry.mutate(op.id)}
               >
-                {t('pluginRecovery.retryWithdrawal')}
+                {t(op.state === 'UNKNOWN' ? 'publicationLabels.actions.RECONCILE_WITHDRAW' : 'pluginRecovery.retryWithdrawal')}
               </Button>
             )}
         </div>

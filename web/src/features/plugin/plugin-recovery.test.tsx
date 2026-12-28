@@ -9,11 +9,109 @@ import {
 } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
 import i18n from '@/i18n/config'
+import { PluginNpmReleasePanel } from './plugin-npm-publication'
 import { PluginRecoveryPanel } from './plugin-recovery'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+function renderRecovery(states: Record<string, string>, canReview = true, withdrawal?: string) {
+  const writes: string[] = []
+  const channels = Object.entries(states).map(([channel, state]) => ({
+    channel, state, planRevision: 0, plans: [], attempts: [],
+    sourceDisabled: Boolean(withdrawal),
+    operations: withdrawal ? [{ id: 31, action: 'WITHDRAW_CURRENT', state: withdrawal }] : [],
+  }))
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (init?.method === 'POST') {
+      writes.push(url)
+      for (const channel of channels) {
+        channel.state = 'SUCCEEDED'
+        channel.operations = []
+      }
+    }
+    const data = url.endsWith('/publication-recovery') ? channels : []
+    return Response.json({ code: 0, data, msg: 'ok' })
+  }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(<QueryClientProvider client={client}>
+    <PluginRecoveryPanel releaseId={7} canReview={canReview} approved />
+  </QueryClientProvider>)
+  return writes
+}
+
+it.each([
+  [{ GIT: 'RUNNING' }, true],
+  [{ NPM: 'QUEUED', GIT: 'FAILED' }, true],
+  [{ NPM: 'UNKNOWN', GIT: 'RUNNING' }, true],
+  [{ HOSTED: 'SUCCEEDED' }, true],
+  [{ GIT: 'FAILED' }, false],
+  [{ NPM: 'UNKNOWN' }, false],
+] as const)('does not offer execution for %j when reviewer=%s', async (states, reviewer) => {
+  await i18n.changeLanguage('en')
+  const writes = renderRecovery(states, reviewer)
+  await screen.findAllByText(/Revision 0/)
+  expect(screen.queryByRole('button', { name: /retry|reconcile|check .* and retry/i })).toBeNull()
+  expect(writes).toEqual([])
+})
+
+it.each([
+  [{ GIT: 'UNKNOWN' }, 'Reconcile publication', 'publish-channels'],
+  [{ NPM: 'FAILED' }, 'Retry failed channels', 'publish-channels'],
+  [{ HOSTED: 'FAILED', GIT: 'QUEUED' }, 'Retry hosted publication', 'publish-hosted'],
+  [{ GIT: 'UNKNOWN', NPM: 'FAILED' }, 'Check GIT and retry NPM', 'publish-channels'],
+] as const)('offers one action for %j and refreshes the result', async (states, label, endpoint) => {
+  await i18n.changeLanguage('en')
+  const writes = renderRecovery(states)
+  const action = await screen.findByRole('button', { name: label })
+  expect(screen.getAllByRole('button', { name: /retry|reconcile/i })).toHaveLength(1)
+  fireEvent.click(action)
+  await waitFor(() => expect(screen.queryByRole('button', { name: label })).toBeNull())
+  expect(writes).toEqual([`/api/v1/plugin-management/releases/7/${endpoint}`])
+})
+
+it.each([
+  ['QUEUED', null],
+  ['RUNNING', null],
+  ['UNKNOWN', 'Reconcile withdrawal'],
+  ['FAILED', 'Retry withdrawal'],
+] as const)('offers the correct withdrawal action for %s', async (state, label) => {
+  await i18n.changeLanguage('en')
+  const writes = renderRecovery({ GIT: 'SUCCEEDED' }, true, state)
+  await screen.findByText(/#31/)
+  if (label) {
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => expect(writes).toEqual(['/api/v1/plugin-management/releases/7/channel-governance/31/retry']))
+  } else {
+    expect(screen.queryByRole('button', { name: /retry|reconcile/i })).toBeNull()
+  }
+})
+
+it('shows one set of channel receipts and the npm error alongside Pi prerequisites in management', async () => {
+  await i18n.changeLanguage('en')
+  const channels = [
+    { channel: 'HOSTED', state: 'SUCCEEDED', receipt: 'hosted-proof' },
+    { channel: 'GIT', state: 'SUCCEEDED', receipt: 'git-proof' },
+    { channel: 'NPM', state: 'UNKNOWN', receipt: 'npm-proof', lastError: 'NPM_TIMEOUT' },
+  ]
+  const fetch = vi.fn(async () => Response.json({ code: 0, data: channels, msg: 'ok' }))
+  vi.stubGlobal('fetch', fetch)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}>
+    <PluginNpmReleasePanel releaseId={7} canManage draft={false} />
+    <PluginRecoveryPanel releaseId={7} canReview approved />
+  </QueryClientProvider>)
+  await screen.findByText('NPM_TIMEOUT')
+  for (const channel of channels) expect(screen.getByText(channel.receipt)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reconcile publication' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/publication-recovery$/), expect.anything())
+  client.clear()
+})
+
 it('previews retained npm packages before an explicit source-disable action', async () => {
   await i18n.changeLanguage('en')
   const writes: { url: string; body: unknown }[] = []

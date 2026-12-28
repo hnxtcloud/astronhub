@@ -38,8 +38,8 @@ it.each([
   }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><PluginManagementPage /></QueryClientProvider>)
-  fireEvent.click(await screen.findByText('@global/sample'))
-  fireEvent.click(await screen.findByText('1.2.0', { selector: 'summary' }))
+  fireEvent.click(await screen.findByRole('button', { name: /@global\/sample/ }))
+  fireEvent.click(await screen.findByText('v1.2.0'))
   const hosted = await screen.findByLabelText('xthub hosting (required)')
   expect(hosted).toMatchObject({ checked: true, disabled: true })
   for (const [channel, label] of [['GIT', /Git marketplace/], ['NPM', /npm registry \(Pi\)/]] as const) {
@@ -87,5 +87,49 @@ it('creates a namespace plugin draft through the management form', async () => {
     namespaceId: 7, slug: 'sample', displayName: 'Sample', summary: '', visibility: 'PRIVATE',
   }]))
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Sample' })).toBeTruthy())
+  client.clear()
+})
+
+it.each(['submit', 'direct-publish', 'save-error'])('saves the visible draft before %s', async mode => {
+  await i18n.changeLanguage('en')
+  const requests: string[] = []
+  const release = {
+    id: 22, version: '2.0.0', status: 'DRAFT', reviews: [], changelog: 'Before',
+    availableNativeChannels: [], distributions: [{ id: 1, runtimeKey: 'codex' }],
+  }
+  const project = {
+    id: 10, namespaceId: 7, namespace: 'team', slug: 'sample', displayName: 'Sample', visibility: 'PRIVATE',
+    canManage: true, canReview: true, releases: [release],
+  }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    let data: unknown = []
+    if (url.includes('/auth/me')) data = { id: 'owner', platformRoles: ['SUPER_ADMIN'] }
+    else if (url.includes('/projects?')) data = { items: [project], total: 1 }
+    else if (url.endsWith('/projects/10')) data = project
+    else if (url.endsWith('/settings')) data = {}
+    else if (url.includes('/files?')) data = { files: [] }
+    else if (init?.method === 'PATCH') {
+      requests.push('save ' + JSON.parse(String(init.body)).changelog)
+      if (mode === 'save-error') return Response.json({ code: 400, msg: 'Cannot save notes' }, { status: 400 })
+      release.changelog = 'After'
+      data = release
+    } else if (init?.method === 'POST') requests.push(url.split('/').pop()!)
+    return Response.json({ code: 0, data, msg: 'ok' })
+  }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(<QueryClientProvider client={client}><PluginManagementPage /></QueryClientProvider>)
+  fireEvent.click(await screen.findByText('v2.0.0'))
+  const notes = await screen.findByDisplayValue('Before')
+  fireEvent.change(notes, { target: { value: 'After' } })
+  if (mode === 'direct-publish') fireEvent.change(screen.getByLabelText('Review notes'), { target: { value: 'Reviewed' } })
+  fireEvent.click(screen.getByRole('button', { name: mode === 'direct-publish' ? 'Approve draft directly' : 'Submit for review' }))
+  if (mode === 'save-error') {
+    await screen.findByRole('alert')
+    expect(requests).toEqual(['save After'])
+    expect(notes).toMatchObject({ value: 'After', disabled: false })
+  } else {
+    await waitFor(() => expect(requests).toEqual(['save After', mode]))
+  }
   client.clear()
 })

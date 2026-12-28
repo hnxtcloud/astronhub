@@ -73,23 +73,20 @@ export function PluginNpmAdminPanel() {
   </details>
 }
 
-export function PluginNpmReleasePanel({ releaseId, canManage, canReview, draft, approved, hasPi }: { releaseId: number; canManage: boolean; canReview: boolean; draft: boolean; approved: boolean; hasPi: boolean }) {
+export function PluginNpmReleasePanel({ releaseId, canManage, draft, approved = false, hasPi = true }: { releaseId: number; canManage: boolean; canReview?: boolean; draft: boolean; approved?: boolean; hasPi?: boolean }) {
   const { t } = useTranslation()
-  const cache = useQueryClient()
   const [registryId, setRegistryId] = useState('')
   const registries = useQuery({ queryKey: ['plugin-npm', 'registries'], queryFn: () => fetchJson<Registry[]>(base + '/npm/registries'), enabled: draft && canManage && hasPi })
-  const channels = useQuery({ queryKey: ['plugin-npm', 'channels', releaseId], queryFn: () => fetchJson<Channel[]>(`${base}/releases/${releaseId}/publication-channels`), enabled: approved, refetchInterval: query => query.state.data?.some(value => value.state !== 'SUCCEEDED' && value.state !== 'BLOCKED') ? 5000 : false })
+  // Published results show receipts here. Management uses the recovery panel for live state and actions.
+  const channels = useQuery({ queryKey: ['plugin-npm', 'channels', releaseId], queryFn: () => fetchJson<Channel[]>(`${base}/releases/${releaseId}/publication-channels`), enabled: approved })
   const select = useMutation({ mutationFn: () => send<Registry>(`/releases/${releaseId}/npm-registry`, { registryId: Number(registryId) } satisfies components['schemas']['RegistrySelection'], 'PUT') })
   const prerequisites = useMutation({ mutationFn: () => send<Prerequisites>(`/releases/${releaseId}/npm-prerequisites`) })
-  const retry = useMutation({ mutationFn: () => send<Channel[]>(`/releases/${releaseId}/publish-channels`), onSuccess: () => Promise.all([cache.invalidateQueries({ queryKey: ['plugin-management'] }), cache.invalidateQueries({ queryKey: ['plugin-npm', 'channels', releaseId] })]) })
   return <section className="space-y-3 rounded border p-3 text-sm">
     <h5 className="font-medium">{t('pluginNpm.publication')}</h5>
     {hasPi && draft && canManage && <div className="flex flex-wrap gap-2"><select aria-label={t('pluginNpm.registry')} className={selectClass} value={registryId} onChange={e => setRegistryId(e.target.value)}><option value="">{t('pluginNpm.defaultSelection')}</option>{registries.data?.map(value => <option key={value.id} value={value.id}>{value.name} · {value.registry}</option>)}</select><Button variant="outline" disabled={!registryId || select.isPending} onClick={() => select.mutate()}>{t('pluginNpm.selectRegistry')}</Button>{select.isSuccess && <p role="status">{t('pluginNpm.saved')}</p>}</div>}
-    {channels.data?.map(value => <div key={value.channel}><p>{value.channel} · {t(`publicationLabels.states.${value.state}`)} · {t('pluginNpm.attempts')}: {value.attemptCount}</p>{value.lastError && <p className="text-destructive">{value.lastError}</p>}{value.receipt && <details><summary className="cursor-pointer">{t('pluginNpm.inspect')}</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs">{value.receipt}</pre></details>}</div>)}
-    {channels.data?.some(value => value.state === 'BLOCKED') && <p>{t('pluginNpm.blocked')}</p>}
-    {canReview && channels.data?.some(value => value.state !== 'SUCCEEDED' && value.state !== 'BLOCKED') && <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>{t('pluginNpm.retry')}</Button>}
+    {approved && channels.data?.map(value => <div key={value.channel}><p>{value.channel} · {t(`publicationLabels.states.${value.state}`)} · {t('pluginNpm.attempts')}: {value.attemptCount}</p>{value.lastError && <p className="text-destructive">{value.lastError}</p>}{value.receipt && <details><summary className="cursor-pointer">{t('pluginNpm.inspect')}</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs">{value.receipt}</pre></details>}</div>)}
     {hasPi && <Button variant="outline" disabled={prerequisites.isPending} onClick={() => prerequisites.mutate()}>{t('pluginNpm.check')}</Button>}
     {prerequisites.data && <div className="space-y-2"><p>{t('pluginNpm.offlineCaution')}</p><p>{prerequisites.data.registry ?? t('pluginNpm.noRegistry')}</p>{prerequisites.data.dependencies?.map((value, index) => <p key={index}>{value.name}@{value.range} · {t(`publicationLabels.dependencyKinds.${value.kind}`)} · {t(`publicationLabels.availability.${value.availability}`)}</p>)}<details><summary className="cursor-pointer">{t('pluginNpm.inspect')}</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs">{prerequisites.data.requirementsJson}</pre></details>{prerequisites.data.installCommand && <><p>{t('pluginNpm.installHelp')}</p><code className="block break-all">{prerequisites.data.registryConfiguration} {prerequisites.data.installCommand}</code></>}</div>}
-    {[channels.error, select.error, prerequisites.error, retry.error].filter(Boolean).map((error, index) => <p role="alert" className="text-destructive" key={index}>{error instanceof Error ? error.message : t('pluginNpm.failed')}</p>)}
+    {[approved && channels.error, registries.error, select.error, prerequisites.error].filter(Boolean).map((error, index) => <p role="alert" className="text-destructive" key={index}>{error instanceof Error ? error.message : t('pluginNpm.failed')}</p>)}
   </section>
 }

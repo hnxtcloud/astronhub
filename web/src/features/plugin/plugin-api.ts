@@ -24,6 +24,24 @@ type PluginProjectPage = Omit<RequiredGenerated<components['schemas']['PageRespo
   'items'> & { items: PluginProject[] }
 const base = '/api/v1/plugin-management'
 
+// Import targets span the entire catalogue, independent of the management page and review filter.
+export function usePluginTargets() {
+  return useQuery({
+    queryKey: ['plugin-management', 'import-targets'],
+    queryFn: async ({ signal }) => {
+      const projects = new Map<number, PluginProject>()
+      for (let page = 0; ; page++) {
+        const result = await fetchJson<PluginProjectPage>(
+          `${base}/projects?page=${page}&size=100&pendingReview=false`, { signal },
+        )
+        for (const project of result.items) projects.set(project.id, project)
+        if (!result.items.length || (page + 1) * (result.size || result.items.length) >= result.total) break
+      }
+      return Array.from(projects.values())
+    },
+  })
+}
+
 export function usePluginProjects(page: number, pendingReview: boolean, enabled = true) {
   return useQuery({ queryKey: ['plugin-management', 'projects', page, pendingReview], enabled, queryFn: () =>
     fetchJson<PluginProjectPage>(`${base}/projects?page=${page}&size=20&pendingReview=${pendingReview}`) })

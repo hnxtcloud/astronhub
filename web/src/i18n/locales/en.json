@@ -3047,7 +3047,7 @@
     "visibility": "Visibility",
     "summary": "Description",
     "pendingOnly": "Pending review only",
-    "empty": "No projects in this view. Create a project to import its first version.",
+    "empty": "No projects yet. Create one when publishing your first version.",
     "selectProject": "Select a project to manage its versions.",
     "editName": "Catalog display name",
     "saveMetadata": "Save metadata",
@@ -3056,7 +3056,7 @@
     "changelog": "Release notes",
     "createDraft": "Create draft",
     "versions": "Version history",
-    "noVersions": "Create a version, then import its original plugin ZIP.",
+    "noVersions": "No versions yet. Select “Publish new version” to upload a ZIP or TGZ.",
     "saveDraft": "Save release notes",
     "archive": "Claude Code ZIP",
     "archiveHelp": "Use a ZIP with .claude-plugin/plugin.json at its root. Its native version must match this release. The archive is validated without running its code.",
@@ -3112,6 +3112,20 @@
       "UNKNOWN": "Not runtime tested",
       "PASSED": "Tested successfully",
       "FAILED": "Runtime test failed"
+    },
+    "publishVersion": "Publish new version",
+    "projects": "Projects",
+    "pendingVersions": "Versions awaiting review",
+    "noPending": "No versions are awaiting review.",
+    "manualDraft": "Create a Claude Code ZIP draft",
+    "settings": "Project settings and governance",
+    "channelSettings": "Channel settings",
+    "unsaved": "Unsaved notes will be saved before submission.",
+    "downloadRuntime": "Download {{runtime}} {{format}}",
+    "decisions": {
+      "APPROVED": "Approved",
+      "DIRECT_APPROVED": "Approved directly",
+      "REJECTED": "Rejected"
     }
   },
   "pluginImport": {
@@ -3356,10 +3370,12 @@
     "disabled": "Local native installation source is disabled. Historical publication evidence is retained.",
     "newer": "Newer attempts",
     "withdraw": "Withdraw native installation source",
-    "retryWithdrawal": "Retry / reconcile withdrawal",
+    "retryWithdrawal": "Retry withdrawal",
     "older": "Older attempts",
     "npmRetained": "npm does not support remote deletion here. The package remains in the registry; this action only disables the local installation source.",
-    "pageInfo": "Page {{page}} · {{size}} per page · {{total}} attempts"
+    "pageInfo": "Page {{page}} · {{size}} per page · {{total}} attempts",
+    "retryFailed": "Retry failed channels",
+    "mixed": "Check {{unknown}} and retry {{failed}}"
   },
   "publicationLabels": {
     "states": {

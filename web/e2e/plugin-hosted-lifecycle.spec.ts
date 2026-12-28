@@ -52,19 +52,19 @@ async function createProject(page: Page, slug: string, displayName: string, visi
 }
 
 async function importAndSubmit(page: Page, version: string, zipPath: string) {
-  const versionForm = page.locator('details').filter({ has: page.locator('summary', { hasText: /^New version$/ }) }).last()
+  const versionForm = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Create a Claude Code ZIP draft$/ }) }).last()
   if (!(await versionForm.evaluate(element => (element as HTMLDetailsElement).open))) {
     await versionForm.locator('summary').first().click()
   }
-  await page.getByLabel('Version', { exact: true }).fill(version)
-  await page.getByLabel('Release notes', { exact: true }).fill(`version ${version} for ${RUN_ID}`)
+  await versionForm.getByLabel('Version', { exact: true }).fill(version)
+  await versionForm.getByLabel('Release notes', { exact: true }).fill(`version ${version} for ${RUN_ID}`)
   await page.getByRole('button', { name: 'Create draft' }).click()
   const article = page.locator('article', { hasText: version }).first()
   await expect(article).toBeVisible({ timeout: 30_000 })
   await article.locator('summary').first().click()
   await article.locator('input[type="file"]').setInputFiles(zipPath)
   await article.getByRole('button', { name: 'Import and validate' }).click()
-  await expect(article.getByText(/claude-code/i).first()).toBeVisible({ timeout: 30_000 })
+  await expect(article.getByText(/Claude Code ·/i).first()).toBeVisible({ timeout: 30_000 })
   await article.getByText('Manifest and file inventory', { exact: true }).click()
   await expect(article.getByText(/SHA256/i)).toBeVisible()
   await article.getByRole('button', { name: 'Submit for review' }).click()
@@ -94,7 +94,7 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     await reviewerPage.locator('li', { hasText: SLUG }).first().locator('button').click()
     const reviewArticle = reviewerPage.locator('article', { hasText: VERSION1 }).first()
     await expect(reviewArticle.getByText('Submitted')).toBeVisible({ timeout: 30_000 })
-    await reviewArticle.locator('summary').first().click()
+    await expect(reviewArticle.locator('details').first()).toHaveAttribute('open', '')
     const channels = reviewArticle.getByRole('group', { name: 'Publication channels' })
     await expect(channels.getByLabel('xthub hosting (required)')).toBeChecked()
     await expect(channels.getByLabel('xthub hosting (required)')).toBeDisabled()
@@ -104,7 +104,11 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     await reviewArticle.getByLabel('Review notes').fill(`approved by ${PLUGIN_ADMIN_USER} for ${RUN_ID}`)
     await reviewArticle.getByRole('button', { name: 'Approve and queue publication' }).click()
 
-    // publication runs through the backend background task
+    // The version leaves the queue once reviewed. Follow publication in the full history.
+    await expect(reviewArticle).toHaveCount(0, { timeout: 30_000 })
+    await reviewerPage.getByText('Pending review only').click()
+    await reviewerPage.locator('li', { hasText: SLUG }).first().locator('button').click()
+    await reviewArticle.locator('summary').first().click()
     await expect
       .poll(async () => reviewArticle.locator('[role="status"]').first().textContent(), { timeout: 150_000 })
       .toMatch(/Publication complete|Publication failed/)
@@ -119,8 +123,8 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     const publishedArticle = page.locator('article', { hasText: VERSION1 }).first()
     await expect(publishedArticle.getByText('Published')).toBeVisible({ timeout: 60_000 })
     await publishedArticle.locator('summary').first().click()
-    await expect(publishedArticle.getByRole('link', { name: 'Download original ZIP' })).toBeVisible({ timeout: 60_000 })
-    const href = await publishedArticle.getByRole('link', { name: 'Download original ZIP' }).getAttribute('href')
+    await expect(publishedArticle.getByRole('link', { name: 'Download Claude Code ZIP' })).toBeVisible({ timeout: 60_000 })
+    const href = await publishedArticle.getByRole('link', { name: 'Download Claude Code ZIP' }).getAttribute('href')
     expect(href, 'download link should point at the release download endpoint').toContain('/download')
     const download = await page.context().request.get(href!)
     expect(download.ok(), `download status ${download.status()}`).toBeTruthy()
@@ -153,10 +157,10 @@ test.describe('Plugin HOSTED lifecycle (Real API)', () => {
     await reviewerPage.getByText('Pending review only').click()
     await reviewerPage.locator('li', { hasText: rejectSlug }).first().locator('button').click()
     const reviewArticle = reviewerPage.locator('article', { hasText: VERSION2 }).first()
-    await reviewArticle.locator('summary').first().click()
+    await expect(reviewArticle.locator('details').first()).toHaveAttribute('open', '')
     await reviewArticle.getByLabel('Review notes').fill(`quality issues — ${randomUUID()}`)
     await reviewArticle.getByRole('button', { name: 'Reject' }).click()
-    await expect(reviewArticle.getByText('Rejected')).toBeVisible({ timeout: 30_000 })
+    await expect(reviewArticle).toHaveCount(0, { timeout: 30_000 })
 
     // author side: REJECTED is final for that release; submit is no longer offered
     await page.reload()
