@@ -126,6 +126,7 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
         assertThat(new String(rollback.body(), StandardCharsets.UTF_8)).contains("version: 1.2.3");
         assertThat(rollback.headers().firstValue("Last-Modified")).isEmpty();
         String old = "/releases/" + fixture.slug() + "/" + fixture.releaseId() + "/assets/dist/app%2Bdemo.zip";
+        assertCounts(fixture, 0, 0);
         var history = get(old);
         assertThat(history.body()).isEqualTo("0123456789".getBytes(StandardCharsets.UTF_8));
         String originalDate = history.headers().firstValue("Last-Modified").orElseThrow();
@@ -135,6 +136,7 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
                 "MACOS", "X86_64", "stable", "default", null), "admin");
         assertThat(send(feed, "HEAD", "If-None-Match", etag).statusCode()).isEqualTo(404);
         assertThat(get(old).statusCode()).isEqualTo(200);
+        assertCounts(fixture, 1, 0);
         updates.setAnonymous(fixture.applicationId(), false, "admin");
         assertThat(send(old, "GET", "Range", "bytes=0-1").statusCode()).isEqualTo(404);
     }
@@ -152,6 +154,12 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
         assertThat(document.has("data")).isFalse();
         assertThat(document.path("version").asText()).isEqualTo("1.2.3");
         assertThat(document.path("package").asText()).isEqualTo(contextPath() + "/releases/" + fixture.slug() + "/" + stable.id() + "/assets/dist/portable%2Bapp.zip");
+        assertCounts(fixture, 0, 0);
+        String installer = document.path("package").asText().substring(contextPath().length());
+        assertThat(send(installer, "GET", "Range", "bytes=3-").statusCode()).isEqualTo(206);
+        assertCounts(fixture, 1, 0);
+        assertThat(get(installer).statusCode()).isEqualTo(200);
+        assertCounts(fixture, 1, 0);
         assertThat(mapper.readTree(get("/updates/" + fixture.slug() + "/baize-preview/latest.json").body()).path("channel").asText()).isEqualTo("preview");
         assertThat(get("/updates/" + fixture.slug() + "/baize-stable/latest-mac.yml").statusCode()).isEqualTo(404);
         assertThat(get("/updates/" + fixture.slug() + "/windows-stable/preview-mac.yml").statusCode()).isEqualTo(404);
@@ -178,6 +186,7 @@ class SoftwareNativeUpdateFeedIntegrationTest extends SoftwareGitLabUpdateReadIn
         var response = get(relative);
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("<h1>Release notes + 中</h1>".getBytes(StandardCharsets.UTF_8));
+        assertCounts(fixture, 0, 0);
         var original = mapper.readTree(get("/releases/" + fixture.slug() + "/" + snapshot.id()
                 + "/assets/dist/nested/latest.json").body());
         assertThat(original.path("releasesUrl").asText()).isEqualTo("notes/release%20notes%2B%E4%B8%AD.html");

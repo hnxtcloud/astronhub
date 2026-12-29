@@ -25,6 +25,24 @@ class SoftwareCenterMigrationH2Test {
             .formatted(System.nanoTime());
 
     @Test
+    void updateDownloadsStartAtZeroAndKeepExistingManualCounts() throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE");
+            statement.execute("CREATE TABLE software_application (id BIGINT PRIMARY KEY, download_count BIGINT)");
+            statement.execute("INSERT INTO software_application VALUES (1,9)");
+            statement.execute(readMigration("db/migration/V105__software_update_downloads.sql"));
+            try (var rows = statement.executeQuery("SELECT download_count, update_download_count FROM software_application")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isEqualTo(9);
+                assertThat(rows.getObject(2)).isEqualTo(0L);
+            }
+            assertThat(statement.executeUpdate("INSERT INTO software_update_download VALUES ('key', CURRENT_TIMESTAMP)"))
+                    .isOne();
+        }
+    }
+
+    @Test
     void downloadCountsCombineSessionsAndGuestRequestsOnceAcrossRevisions() throws Exception {
         try (Connection connection = DriverManager.getConnection(URL + ";DB_CLOSE_DELAY=0", "sa", "");
              Statement statement = connection.createStatement()) {

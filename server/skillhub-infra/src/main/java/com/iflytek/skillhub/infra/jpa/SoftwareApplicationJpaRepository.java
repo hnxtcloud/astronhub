@@ -19,4 +19,13 @@ public interface SoftwareApplicationJpaRepository
     @Modifying
     @Query("update SoftwareApplication a set a.downloadCount = a.downloadCount + 1 where a.id = :id")
     void incrementDownloadCount(@Param("id") Long id);
+
+    @Override
+    @Modifying
+    @Query("""
+            update SoftwareApplication a
+            set a.downloadCount = a.downloadCount + 1, a.updateDownloadCount = a.updateDownloadCount + 1
+            where a.id = :id
+            """)
+    void incrementUpdateDownloadCount(@Param("id") Long id);
 }

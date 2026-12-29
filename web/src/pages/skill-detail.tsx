@@ -11,6 +11,7 @@ import type { FileTreeNode } from '@/features/skill/file-tree-builder'
 import type { SkillFile } from '@/api/types'
 import { InstallCommand } from '@/features/skill/install-command'
 import { ApplicationIcon } from '@/shared/components/application-icon'
+import { ShareLinkButton } from '@/shared/components/share-link-button'
 import { ContentUseAction } from '@/shared/components/content-use-action'
 import { ShareButton } from '@/features/skill/share-button'
 import { InstallForAgentButton } from '@/features/skill/install-for-agent-button'
@@ -856,15 +857,18 @@ export function SkillDetailPage() {
       {/* Main Content */}
       <div className="flex-1 min-w-0 space-y-6">
         <div className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2 px-0 text-muted-foreground hover:text-foreground"
-            onClick={handleBack}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {t('skillDetail.back')}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2 px-0 text-muted-foreground hover:text-foreground"
+              onClick={handleBack}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {t('skillDetail.back')}
+            </Button>
+            <ShareLinkButton />
+          </div>
           <div className="flex flex-wrap items-center gap-3 mb-1">
             <NamespaceBadge type="GLOBAL" name={namespace} />
             {skill.status && (

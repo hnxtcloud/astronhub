@@ -15,6 +15,8 @@ public interface SoftwareApplicationRepository {
 
     void incrementDownloadCount(Long id);
 
+    void incrementUpdateDownloadCount(Long id);
+
     Optional<SoftwareApplication> findBySlug(String slug);
 
     boolean existsBySlug(String slug);

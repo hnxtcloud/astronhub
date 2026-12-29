@@ -5,6 +5,7 @@ import { ArrowLeft, Copy } from 'lucide-react'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
 import { withBasePath } from '@/shared/lib/base-path'
 import { ApplicationIcon } from '@/shared/components/application-icon'
+import { ShareLinkButton } from '@/shared/components/share-link-button'
 import { ApiError } from '@/api/client'
 import { useMcpServerDetail, type McpConnectionProfile } from '@/features/mcp/mcp-api'
 import { buildMcpClientConfiguration } from '@/features/mcp/connection-configuration'
@@ -22,9 +23,12 @@ export function McpServerDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 text-sm [overflow-wrap:anywhere]">
-      <a href={withBasePath(catalogReturnPath('/mcp-servers'))} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" aria-hidden />{t('skillDetail.back')}
-      </a>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <a href={withBasePath(catalogReturnPath('/mcp-servers'))} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" aria-hidden />{t('skillDetail.back')}
+        </a>
+        {!query.isError && query.data && <ShareLinkButton />}
+      </div>
       {query.isLoading && <p role="status">{t('common.loading')}</p>}
       {query.isError && (
         <div role="alert" className="space-y-3 rounded-md border p-5">

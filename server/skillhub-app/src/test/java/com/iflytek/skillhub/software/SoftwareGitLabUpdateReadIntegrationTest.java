@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.iflytek.skillhub.domain.software.*;
 import com.iflytek.skillhub.dto.software.*;
 import com.iflytek.skillhub.service.SoftwareUpdateAppService;
+import com.iflytek.skillhub.service.SoftwareUpdateDownloadService;
 import com.iflytek.skillhub.service.SoftwareUploadAppService;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -30,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SoftwareGitLabUpdateReadIntegrationTest {
     @LocalServerPort int port;
     @Autowired SoftwareUpdateAppService updates;
+    @Autowired SoftwareUpdateDownloadService downloads;
     @Autowired SoftwareUploadAppService uploads;
     @Autowired SoftwareApplicationRepository applications;
     @Autowired SoftwareReleaseRepository releases;
@@ -67,6 +69,71 @@ class SoftwareGitLabUpdateReadIntegrationTest {
         var builder = HttpRequest.newBuilder(uri(path)).method(method, HttpRequest.BodyPublishers.noBody());
         if (headers.length > 0) builder.headers(headers);
         return client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    @Test
+    void countsInstallerDownloadsAcrossRoutesAndRangesButNotProbesOrMetadata() throws Exception {
+        var fixture = publish();
+        String base = "/releases/" + fixture.slug() + "/" + fixture.releaseId() + "/assets/dist/";
+        String fixed = base + "app+demo.zip";
+        String raw = "/api/v4/projects/apps%2F" + fixture.slug() + "/repository/files/dist%2Fapp%2Bdemo.zip/raw?ref=v1.2.3";
+        assertThat(get(base + "latest.yml").statusCode()).isEqualTo(200);
+        var head = send(fixed, "HEAD");
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(send(fixed, "GET", "If-None-Match", head.headers().firstValue("ETag").orElseThrow())
+                .statusCode()).isEqualTo(304);
+        assertThat(send(fixed, "GET", "Range", "bytes=100-").statusCode()).isEqualTo(416);
+        assertThat(get(fixed + ".missing").statusCode()).isEqualTo(404);
+        assertCounts(fixture, 0, 0);
+
+        assertThat(send(raw, "GET", "Range", "bytes=2-3,7-8").statusCode()).isEqualTo(206);
+        assertCounts(fixture, 1, 0);
+        assertThat(send(fixed, "GET", "Range", "bytes=4-").statusCode()).isEqualTo(206);
+        assertThat(get(fixed).statusCode()).isEqualTo(200);
+        assertThat(get(raw).statusCode()).isEqualTo(200);
+        assertCounts(fixture, 1, 0);
+
+        tx.executeWithoutResult(status -> applications.incrementDownloadCount(fixture.applicationId()));
+        assertThat(send(fixed, "GET", "User-Agent", "another-updater").statusCode()).isEqualTo(200);
+        assertCounts(fixture, 2, 1);
+        var newer = version(fixture, "2.0.0", true);
+        assertThat(get(fixed.replace("/" + fixture.releaseId() + "/assets/", "/" + newer.id() + "/assets/"))
+                .statusCode()).isEqualTo(200);
+        assertCounts(fixture, 3, 1);
+    }
+
+    void assertCounts(Fixture fixture, long updates, long manual) {
+        var app = applications.findById(fixture.applicationId()).orElseThrow();
+        assertThat(app.getDownloadCount()).isEqualTo(updates + manual);
+        assertThat(app.getUpdateDownloadCount()).isEqualTo(updates);
+        assertThat(app.getManualDownloadCount()).isEqualTo(manual);
+    }
+
+    @Test
+    void concurrentRequestsClaimOneDownloadAndExpiredKeysCanBeReusedBeforeCleanup() throws Exception {
+        var fixture = publish();
+        var release = updates.requireRelease(fixture.releaseId());
+        String address = "192.0.2.1";
+        var start = new java.util.concurrent.CyclicBarrier(6);
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var requests = java.util.stream.IntStream.range(0, 6).mapToObj(i -> pool.submit(() -> {
+                start.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                downloads.record(release, address, null);
+                return null;
+            })).toList();
+            for (var request : requests) request.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertCounts(fixture, 1, 0);
+        downloads.record(release, "192.0.2.2", null);
+        assertCounts(fixture, 2, 0);
+
+        String key = SoftwareUpdateDownload.fingerprint(release.getId(), address, null);
+        assertThat(jdbc.update("UPDATE software_update_download SET expires_at = CURRENT_TIMESTAMP WHERE fingerprint = ?", key))
+                .isOne();
+        downloads.record(release, address, null);
+        downloads.cleanup();
+        downloads.record(release, address, null);
+        assertCounts(fixture, 3, 0);
     }
 
     @Test

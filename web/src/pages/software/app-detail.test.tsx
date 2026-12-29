@@ -147,6 +147,17 @@ describe('SoftwareAppDetailPage', () => {
     cache.clear()
   })
 
+  it('formats release notes without activating embedded HTML, remote images or unsafe links', () => {
+    const releaseNotes = '## Fixes\n\n- **Startup**\n\n<script>alert(1)</script>\n\n[bad](javascript:alert) ![demo](https://example.org/demo)'
+    useAppDetail.mockReturnValue({
+      data: { ...detail, releases: [{ ...detail.releases[0], releaseNotes }] }, isLoading: false,
+    })
+    const view = render(<SoftwareAppDetailPage />)
+    expect(view.getByRole('heading', { name: 'Fixes' })).toBeTruthy()
+    expect(view.getByText('Startup').tagName).toBe('STRONG')
+    expect(view.container.querySelector('script, img[src*="example.org"], a[href^="javascript:"]')).toBeNull()
+  })
+
   it('shows the managed icon but hides editing from members and falls back on load failure', () => {
     useAppDetail.mockReturnValue({ data: { ...detail, iconVersion: 'revision1' }, isLoading: false })
     const view = render(<SoftwareAppDetailPage />)

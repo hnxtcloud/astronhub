@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 
+// Keep Vite's /src/api/ modules out of the API fixtures.
+const apiRoutes = '**/api/{v1,web}/**'
+
 const examples = [
   ['SOFTWARE', 'code-editor', 'Code Studio', '轻量代码编辑器，支持多语言开发、调试和扩展。', 'Windows'],
   ['SKILL', 'git-review', '代码审查助手', '审查提交记录，定位潜在问题并给出修改建议。', ''],
@@ -20,7 +23,7 @@ const examples = [
 test.use({ locale: 'zh-CN' })
 test('xthub discovery preserves the chosen view, search and return path', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('i18nextLng', 'zh'))
-  await page.route('**/api/**', async route => {
+  await page.route(apiRoutes, async route => {
     const { pathname, searchParams } = new URL(route.request().url())
     if (pathname.endsWith('/auth/me')) return route.fulfill({ status: 401, json: { code: 401 } })
     if (pathname.endsWith('/software/apps/code-editor')) {
@@ -64,14 +67,52 @@ test('xthub discovery preserves the chosen view, search and return path', async 
   await expect(page.getByRole('article')).toHaveCount(2)
   await page.getByRole('link', { name: 'Code Studio' }).click()
   await expect(page.getByRole('heading', { name: 'Code Studio' })).toBeVisible()
+  const detailUrl = new URL(page.url())
+  expect(detailUrl.searchParams.get('returnTo')).toContain('view=grid')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: '复制分享链接' }).click()
+  await expect(page.getByText('分享链接已复制')).toBeVisible()
+  const shared = await page.evaluate(() => navigator.clipboard.readText())
+  expect(shared).toBe(detailUrl.origin + '/software/apps/code-editor')
+  await expect(page).toHaveURL(detailUrl.href)
   await page.getByRole('link', { name: '返回上一页' }).click()
   await expect(page.getByRole('button', { name: '卡片视图' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('article')).toHaveCount(2)
+  await page.goto(shared)
+  await expect(page.getByRole('heading', { name: 'Code Studio' })).toBeVisible()
+})
+
+test('a blocked clipboard still offers the clean application link', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('i18nextLng', 'zh')
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async () => { throw new DOMException('Denied', 'NotAllowedError') },
+    } })
+  })
+  await page.route(apiRoutes, route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: { code: 401 } })
+    const data = path.endsWith('/software/apps/code-editor')
+      ? { slug: 'code-editor', name: 'Code Studio', releases: [] } : []
+    return route.fulfill({ json: { code: 0, msg: 'ok', data } })
+  })
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/software/apps/code-editor?returnTo=%2Flogin%3FreturnTo%3D%252Fcatalog#software-use')
+  const share = page.getByRole('button', { name: '复制分享链接' })
+  await expect(share).toBeInViewport({ timeout: 20000 })
+  await share.press('Enter')
+  const field = page.getByRole('dialog').getByRole('textbox')
+  await expect(field).toHaveValue(new URL(page.url()).origin + '/software/apps/code-editor')
+  await expect(field).toBeFocused()
+  await page.screenshot({ path: testInfo.outputPath('manual-copy.png') })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(field).toBeHidden()
 })
 
 test('console density follows the local preference without changing the marketplace', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('i18nextLng', 'zh'))
-  await page.route('**/api/**', async route => {
+  await page.route(apiRoutes, async route => {
     const path = new URL(route.request().url()).pathname
     const data = path.endsWith('/auth/me')
       ? { userId: 'fixture-user', displayName: 'Test User', platformRoles: [], canChangePassword: true }
@@ -98,7 +139,7 @@ test('console density follows the local preference without changing the marketpl
 for (const locale of ['en', 'ru']) {
   test('mobile marketplace fits the viewport in ' + locale, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('i18nextLng', lang), locale)
-    await page.route('**/api/**', route => route.request().url().endsWith('/auth/me')
+    await page.route(apiRoutes, route => route.request().url().endsWith('/auth/me')
       ? route.fulfill({ status: 401, json: { code: 401 } })
       : route.fulfill({ json: { code: 0, msg: 'ok', data: { items: [], total: 0 } } }))
     await page.setViewportSize({ width: 320, height: 780 })

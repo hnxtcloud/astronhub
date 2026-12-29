@@ -9,7 +9,9 @@ import { useAuth } from '@/features/auth/use-auth'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
 import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
+import { ReleaseNotes } from '@/features/software/release-notes'
 import { ApplicationIcon } from '@/shared/components/application-icon'
+import { ShareLinkButton } from '@/shared/components/share-link-button'
 import { useAppDetail, useCreateDownloadSession } from '@/features/software/use-software-queries'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
 import { cn } from '@/shared/lib/utils'
@@ -115,12 +117,15 @@ function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; gue
 
   return (
     <>
-      <nav className="flex items-center gap-2 text-sm text-muted-foreground">
-        <a href={withBasePath(catalogReturnPath('/catalog?type=SOFTWARE'))} className="shrink-0 hover:text-primary">
-          {t('skillDetail.back')}
-        </a>
-        <ChevronRight aria-hidden size={14}/><span className="truncate">{app.name}</span>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
+          <a href={withBasePath(catalogReturnPath('/catalog?type=SOFTWARE'))} className="shrink-0 hover:text-primary">
+            {t('skillDetail.back')}
+          </a>
+          <ChevronRight aria-hidden size={14}/><span className="truncate">{app.name}</span>
+        </nav>
+        <ShareLinkButton />
+      </div>
       <div className="flex items-start gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6">
         <ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} size="detail" />
         <div className="space-y-2">
@@ -134,7 +139,7 @@ function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; gue
       </div>
       {selected ? (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="sticky top-16 z-10 flex items-center justify-between bg-background py-2 lg:static lg:py-0">
               <h2 className="text-base font-semibold">{t('market.choose')}</h2>
               <a href="#software-use" className="flex items-center gap-2 text-primary lg:hidden">
@@ -147,7 +152,7 @@ function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; gue
                   <h3 className="text-base font-semibold">{release.displayVersion}</h3>
                   {release.publishedAt && <time className="text-xs text-muted-foreground">{formatLocalDateTime(release.publishedAt, i18n.language)}</time>}
                 </div>
-                {release.releaseNotes && <p className="whitespace-pre-line text-muted-foreground">{release.releaseNotes}</p>}
+                {release.releaseNotes && <ReleaseNotes content={release.releaseNotes} />}
                 {release.packages.map(pkg => (
                   <label key={pkg.id} className={cn('flex cursor-pointer items-start gap-3 rounded border p-3 hover:border-primary',
                     pkg.id === selected.id && 'border-primary bg-secondary/50')}>

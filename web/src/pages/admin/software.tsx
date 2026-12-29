@@ -1,4 +1,6 @@
 import { ApplicationIcon } from '@/shared/components/application-icon'
+import { ReleaseNotes } from '@/features/software/release-notes'
+import { ReleaseNotesDialog } from '@/features/software/release-notes-dialog'
 import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { SoftwareDeletionControl } from '@/features/software/management-controls'
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
@@ -468,8 +470,7 @@ function AppReleaseManager(props: {
   const updateReleaseNotes = useUpdateSoftwareReleaseNotes()
   const publishSearch = new URLSearchParams({ tab: 'SOFTWARE', appId: String(props.appId), slug: props.appSlug, name: props.appName })
   const setPackageStatus = useSetPackageStatus()
-  const [createReleaseOpen, setCreateReleaseOpen] = useState(false)
-  const [editRelease, setEditRelease] = useState<SoftwareRelease | null>(null)
+  const [editingRelease, setEditingRelease] = useState<SoftwareRelease | 'new' | null>(null)
   const [uploadTarget, setUploadTarget] = useState<{ id?: number; file?: File; snapshot?: UpdateRelease } | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<SoftwarePackage | null>(null)
 
@@ -490,7 +491,7 @@ function AppReleaseManager(props: {
           {t('publication.update')}
         </a>
         <Button variant="outline" onClick={() => setUploadTarget({})}>{t('softwareAdmin.uploadPackage')}</Button>
-          <Button size="sm" variant="outline" onClick={() => setCreateReleaseOpen(true)}>
+        <Button size="sm" variant="outline" onClick={() => setEditingRelease('new')}>
           {t('softwareAdmin.createRelease')}
         </Button>
       </div>
@@ -507,16 +508,16 @@ function AppReleaseManager(props: {
           const { release, pendingMetadata } = entry
           return (
           <div key={release.id} className="space-y-2 rounded-md border p-3">
-            <div className="flex items-baseline justify-between">
-              <div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+              <div className="min-w-0">
                 <div className="font-medium">{pendingMetadata ? t('softwareAdmin.pendingMetadata') : release.displayVersion}</div>
                 {!pendingMetadata && release.releaseNotes ? (
-                  <p className="mt-1 max-w-3xl whitespace-pre-line text-sm text-muted-foreground">{release.releaseNotes}</p>
+                  <div className="mt-1 max-w-3xl"><ReleaseNotes content={release.releaseNotes} /></div>
                 ) : null}
               </div>
               <div className="flex items-center gap-2">
                 {!pendingMetadata && (
-                  <Button size="sm" variant="ghost" onClick={() => setEditRelease(release)}>
+                  <Button size="sm" variant="ghost" onClick={() => setEditingRelease(release)}>
                     {t('softwareAdmin.editReleaseNotes')}
                   </Button>
                 )}
@@ -630,29 +631,21 @@ function AppReleaseManager(props: {
         })
       )}
 
-      <CreateReleaseDialog
-        appId={props.appId}
-        open={createReleaseOpen}
-        onOpenChange={setCreateReleaseOpen}
-        pending={createRelease.isPending}
-        onCreate={(request) =>
-          createRelease.mutate(request, { onSuccess: () => setCreateReleaseOpen(false) })
-        }
-      />
-
-      {editRelease ? (
-        <EditReleaseNotesDialog
-          key={editRelease.id}
-          release={editRelease}
-          open
-          pending={updateReleaseNotes.isPending}
-          onOpenChange={(open) => { if (!open) setEditRelease(null) }}
-          onSave={(releaseNotes) => updateReleaseNotes.mutate(
-            { releaseId: editRelease.id, releaseNotes },
-            { onSuccess: () => setEditRelease(null) },
-          )}
+      {editingRelease && (
+        <ReleaseNotesDialog
+          release={editingRelease === 'new' ? undefined : editingRelease}
+          pending={createRelease.isPending || updateReleaseNotes.isPending}
+          onClose={() => setEditingRelease(null)}
+          onSave={(displayVersion, releaseNotes) => {
+            const onSuccess = () => setEditingRelease(null)
+            if (editingRelease === 'new') {
+              createRelease.mutate({ appId: props.appId, displayVersion, releaseNotes: releaseNotes || undefined }, { onSuccess })
+            } else {
+              updateReleaseNotes.mutate({ releaseId: editingRelease.id, releaseNotes }, { onSuccess })
+            }
+          }}
         />
-      ) : null}
+      )}
 
       {uploadTarget ? (
         <UploadPackageDialog
@@ -676,107 +669,6 @@ function AppReleaseManager(props: {
         />
       ) : null}
     </Card>
-  )
-}
-
-function CreateReleaseDialog(props: {
-  appId: number
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  pending: boolean
-  onCreate: (request: { appId: number; displayVersion: string; releaseNotes?: string }) => void
-}) {
-  const { t } = useTranslation()
-  const [displayVersion, setDisplayVersion] = useState('')
-  const [releaseNotes, setReleaseNotes] = useState('')
-
-  const submit = () => {
-    if (!displayVersion.trim()) return
-    props.onCreate({
-      appId: props.appId,
-      displayVersion: displayVersion.trim(),
-      releaseNotes: releaseNotes.trim() || undefined,
-    })
-  }
-
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('softwareAdmin.createRelease')}</DialogTitle>
-          <DialogDescription>{t('softwareAdmin.createReleaseDescription')}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="software-release-version">{t('softwareAdmin.displayVersion')}</Label>
-            <Input
-              id="software-release-version"
-              value={displayVersion}
-              onChange={(event) => setDisplayVersion(event.target.value)}
-              placeholder="1.0.0"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="software-release-notes">{t('softwareAdmin.releaseNotes')}</Label>
-            <Textarea
-              id="software-release-notes"
-              value={releaseNotes}
-              onChange={(event) => setReleaseNotes(event.target.value)}
-              rows={4}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => props.onOpenChange(false)}>
-            {t('common.cancel')}
-          </Button>
-          <Button onClick={submit} disabled={props.pending || !displayVersion.trim()}>
-            {t('common.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function EditReleaseNotesDialog(props: {
-  release: SoftwareRelease
-  open: boolean
-  pending: boolean
-  onOpenChange: (open: boolean) => void
-  onSave: (releaseNotes: string) => void
-}) {
-  const { t } = useTranslation()
-  const [releaseNotes, setReleaseNotes] = useState(props.release.releaseNotes ?? '')
-
-  const submit = () => props.onSave(releaseNotes.trim())
-
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('softwareAdmin.editReleaseNotes')}</DialogTitle>
-          <DialogDescription>{t('softwareAdmin.editReleaseNotesDescription', { version: props.release.displayVersion })}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-2">
-          <Label htmlFor="software-release-notes-edit">{t('softwareAdmin.releaseNotes')}</Label>
-          <Textarea
-            id="software-release-notes-edit"
-            value={releaseNotes}
-            onChange={(event) => setReleaseNotes(event.target.value)}
-            rows={8}
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => props.onOpenChange(false)}>
-            {t('common.cancel')}
-          </Button>
-          <Button onClick={submit} disabled={props.pending}>
-            {t('common.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 

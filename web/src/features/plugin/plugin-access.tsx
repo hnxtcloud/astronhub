@@ -6,6 +6,7 @@ import { Textarea } from '@/shared/ui/textarea'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
 import { ApplicationIcon } from '@/shared/components/application-icon'
+import { ShareLinkButton } from '@/shared/components/share-link-button'
 import { CopyButton } from '@/shared/components/copy-button'
 import type { PluginProject, PluginRelease } from './plugin-api'
 import {
@@ -45,7 +46,10 @@ export function PluginPublishedDetail({
   const selected = distributions.find(item => item.runtimeKey === runtime) ?? distributions[0]
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 text-sm [overflow-wrap:anywhere]">
-      <a className="text-primary hover:underline" href={withBasePath(catalogReturnPath('/catalog?type=PLUGIN'))}>{t('skillDetail.back')}</a>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <a className="text-primary hover:underline" href={withBasePath(catalogReturnPath('/catalog?type=PLUGIN'))}>{t('skillDetail.back')}</a>
+        {plugin.data && !plugin.error && <ShareLinkButton />}
+      </div>
       {plugin.isLoading && <p role="status">{t('common.loading')}</p>}
       {plugin.error && <p role="alert">{plugin.error.message}</p>}
       {plugin.data && (

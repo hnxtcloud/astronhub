@@ -3,6 +3,7 @@ package com.iflytek.skillhub.controller.support;
 import com.iflytek.skillhub.domain.audit.AuditLogService;
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
 import com.iflytek.skillhub.repository.SoftwareUpdateReadQueryRepository.AssetTarget;
+import com.iflytek.skillhub.service.SoftwareUpdateDownloadService;
 import com.iflytek.skillhub.storage.software.SoftwareTransferStorage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,16 +15,25 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Bounded binary HTTP transport; callers must resolve the fully governed target before entering. */
 @Component
 public class SoftwareUpdateAssetResponder {
+    private static final Logger log = LoggerFactory.getLogger(SoftwareUpdateAssetResponder.class);
     private static final int MAX_RANGES = 16;
     private static final long MAX_MULTI_BYTES = 32L * 1024 * 1024;
     private final SoftwareTransferStorage storage;
     private final AuditLogService audit;
-    public SoftwareUpdateAssetResponder(SoftwareTransferStorage storage, AuditLogService audit) { this.storage = storage; this.audit = audit; }
+    private final SoftwareUpdateDownloadService downloads;
+    public SoftwareUpdateAssetResponder(SoftwareTransferStorage storage, AuditLogService audit,
+            SoftwareUpdateDownloadService downloads) {
+        this.storage = storage;
+        this.audit = audit;
+        this.downloads = downloads;
+    }
     public void respond(AssetTarget target, HttpServletRequest request, HttpServletResponse response) throws IOException {
         respond(target, request, response, null, null);
     }
@@ -98,10 +108,23 @@ public class SoftwareUpdateAssetResponder {
                 output.write(end);
             }
         }
+        // A differential transfer can start at any offset. Count once after writing the response.
+        if (!head && projection == null && "INSTALLER".equals(asset.getRole())) {
+            try {
+                downloads.record(target.release(), request.getRemoteAddr(), ua);
+            } catch (RuntimeException failure) {
+                // The response may already be committed. Never append an error to installer bytes.
+                log.warn("Failed to count update download for asset {}", asset.getId(), failure);
+            }
+        }
     }
     private void copy(AssetTarget target, long offset, long length, HttpServletResponse response, byte[] projection) throws IOException {
         if (projection != null) { response.getOutputStream().write(projection, Math.toIntExact(offset), Math.toIntExact(length)); return; }
-        try (var input = storage.readRange(target.asset().getObjectKey(), offset, length)) { input.transferTo(response.getOutputStream()); }
+        try (var input = storage.readRange(target.asset().getObjectKey(), offset, length)) {
+            if (input.transferTo(response.getOutputStream()) != length) {
+                throw new IOException("Incomplete software update asset read");
+            }
+        }
     }
     private static boolean dateAtLeast(String value, Instant modified) {
         if (value == null) return false;

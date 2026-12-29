@@ -253,6 +253,45 @@ describe('AdminSoftwarePage', () => {
     expect(view.container.querySelector('img[src*="/icon/old-version"]')).toBeNull()
   })
 
+  it('imports UTF-8 Markdown into a new release and saves the edited source', async () => {
+    const create = vi.fn()
+    hooks.useCreateSoftwareRelease.mockReturnValue({ mutate: create, isPending: false })
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.createRelease' }))
+    fireEvent.change(view.getByLabelText('softwareAdmin.displayVersion'), { target: { value: '2.0' } })
+    const file = new File(['\uFEFF## 更新\r\n\r\n- **更快**'], '版本.MD')
+    fireEvent.change(view.getByLabelText('softwareAdmin.importMarkdown'), { target: { files: [file] } })
+    const notes = view.getByLabelText('softwareAdmin.releaseNotes') as HTMLTextAreaElement
+    await waitFor(() => expect(notes.value).toBe('## 更新\n\n- **更快**'))
+    fireEvent.change(notes, { target: { value: notes.value + '\n- 更稳定' } })
+    expect(create).not.toHaveBeenCalled()
+    const buttons = view.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(buttons[buttons.length - 1])
+    expect(create).toHaveBeenCalledWith(
+      { appId: 1, displayVersion: '2.0', releaseNotes: '## 更新\n\n- **更快**\n- 更稳定' }, expect.anything(),
+    )
+  })
+
+  it('keeps the draft intact when a Markdown import fails validation', async () => {
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.editReleaseNotes' }))
+    const notes = view.getByLabelText('softwareAdmin.releaseNotes') as HTMLTextAreaElement
+    fireEvent.change(notes, { target: { value: '草稿' } })
+    const input = view.getByLabelText('softwareAdmin.importMarkdown')
+    for (const [file, message] of [
+      [new File(['text'], 'wrong.txt'), 'invalidNotesType'],
+      [new File(['   \n'], 'empty.md'), 'emptyNotesFile'],
+      [new File(['字'.repeat(20_001)], 'long.md'), 'notesTooLong'],
+      [new File([new Uint8Array([0xff])], 'invalid.md'), 'notesReadFailed'],
+    ] as const) {
+      fireEvent.change(input, { target: { files: [file] } })
+      expect(await view.findByText(`softwareAdmin.${message}`)).toBeTruthy()
+      expect(notes.value).toBe('草稿')
+    }
+  })
+
   it('edits release notes for an existing release', () => {
     const updateNotes = vi.fn()
     hooks.useUpdateSoftwareReleaseNotes.mockReturnValue({ mutate: updateNotes, isPending: false })

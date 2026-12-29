@@ -51,6 +51,9 @@ public class SoftwareApplication {
     @Column(name = "download_count", nullable = false, updatable = false)
     private Long downloadCount = 0L;
 
+    @Column(name = "update_download_count", nullable = false, updatable = false)
+    private Long updateDownloadCount = 0L;
+
     @Column(name = "guest_access_enabled", nullable = false)
     private boolean guestAccessEnabled;
 
@@ -177,6 +180,14 @@ public class SoftwareApplication {
 
     public Long getDownloadCount() {
         return downloadCount;
+    }
+
+    public long getUpdateDownloadCount() {
+        return updateDownloadCount;
+    }
+
+    public long getManualDownloadCount() {
+        return downloadCount - updateDownloadCount;
     }
 
     public boolean isGuestAccessEnabled() {
