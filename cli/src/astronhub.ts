@@ -17,6 +17,8 @@ import { renderError } from './shared/output'
 import { configPath, defaultSkillRegistry, readConfig, registryUrl, resolveSkillRegistry, setConfig } from './astronhub/config'
 import { fetchDependencySources } from './astronhub/dependency-sources'
 import { nodeInstall, type NodeOptions } from './astronhub/node-install'
+import { nodeManagement, type NodeManagementOptions } from './astronhub/node-management'
+import { npmRegistryCommand } from './astronhub/npm-registry'
 import { nvmCommand, type NvmOptions } from './astronhub/nvm'
 import { initializeAgent } from './astronhub/agent-init'
 import { Catalog, parseResource, type CatalogOptions } from './astronhub/catalog'
@@ -78,8 +80,10 @@ cli.command('self-update', 'Verify and update the global npm installation of xth
     return selfUpdate(version, options)
   }, options.json))
 
-cli.command('nvm <action> [version]', 'List Node.js versions or use a major or exact version with an existing nvm')
-  .example('  xthub nvm list\n  xthub nvm use 24 --dry-run\n  xthub nvm use 24.19.0 --yes')
+cli.command('nvm <action> [value]', 'List or switch Node.js versions, or configure the nvm-windows mirror')
+  .example('  xthub nvm list\n  xthub nvm use 24 --dry-run\n  xthub nvm use 24.19.0 --yes\n  xthub nvm mirror https://mirror.example.org/nodejs/ --dry-run')
+  .option('--expect-plan-sha256 <digest>', 'Require the previewed nvm switch')
+  .option('--elevate', 'Request Windows UAC for the nvm switch only')
   .option('--dry-run', 'Preview the nvm switch without installing or changing versions')
   .option('-y, --yes', 'Confirm switching Node.js and installing from the nvm mirror if missing')
   .option('--json', 'Output JSON')
@@ -155,17 +159,44 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .option('--filter <selector>', 'pnpm workspace filter')
     .option('-w, --workspace-root', 'Install at pnpm workspace root')
     .option('--json', 'Machine-readable result on stdout; package-manager logs on stderr')
-  if (grouped) command.action((action: string, packages: string[], options: NodeOptions) => run(async () => {
-    if (action !== 'add' && action !== 'install') throw new CliError('Node action must be add or install', EXIT.usage)
-    return nodeInstall(packages, options)
-  }, options.json))
-  else command
+  if (grouped) {
+    const node = pattern.startsWith('node ')
+    command.option('-y, --yes', 'Confirm environment changes')
+      .option('--expect-plan-sha256 <digest>', 'Require the previewed environment plan')
+      .example(node
+        ? '  xthub node doctor\n  xthub node setup 24 --dry-run\n  xthub node setup 24 --from software:nodejs --yes --elevate\n  xthub node use 24 --yes\n  xthub node repair --dry-run'
+        : '  xthub npm doctor\n  xthub npm registry get\n  xthub npm registry sync --dry-run\n  xthub npm registry set https://npm.example.org/ --yes\n  xthub npm registry restore --yes')
+    if (node) command
+      .option('--from <coordinate>', 'Node software entry, e.g. software:nodejs')
+      .option('--package-id <id>', 'Select a compatible Node package')
+      .option('--portable', 'Use an isolated runtime without changing the system PATH')
+      .option('--elevate', 'Request Windows UAC for MSI installation or nvm switching')
+    command.action((action: string, packages: string[], options: NodeOptions & NodeManagementOptions) => run(async () => {
+      if (action === 'add' || action === 'install') {
+        if (options.from || options.packageId !== undefined || options.portable || options.elevate || options.yes || options.expectPlanSha256 !== undefined) {
+          throw new CliError('Environment options do not apply to dependency installation', EXIT.usage)
+        }
+        return nodeInstall(packages, options)
+      }
+      if (options.dev || options.pm || options.exact || options.filter || options.workspaceRoot || options.ignoreScripts) {
+        throw new CliError('Dependency options require add or install', EXIT.usage)
+      }
+      if (node) {
+        if (packages.length > 1) throw new CliError('Specify only one Node.js version', EXIT.usage)
+        return nodeManagement(action, packages[0], options)
+      }
+      return npmRegistryCommand(action, packages, options)
+    }, options.json))
+    return
+  }
+  command
     .option('-a, --agent <name>', 'Agent host')
     .option('-g, --global', 'Install for the current user')
     .option('-y, --yes', 'Confirm the installation plan or switch to an installed Node.js version with nvm')
     .option('--force', 'Replace a managed resource')
     .option('--package-id <id>', 'Select a specific compatible software package')
     .option('--expect-plan-sha256 <digest>', 'Require the previewed resource plan')
+    .option('--elevate', 'Ask Windows for consent to install a verified MSI silently or switch nvm')
     .option('--interactive', 'Open the Windows MSI, NSIS or Inno Setup wizard instead of using --yes')
     .option('--download-only', 'Save the verified software package in the current directory without installing')
     .option('--installer <mode>', 'Windows EXE: portable, nsis or inno')
@@ -176,6 +207,10 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     .action((packages: string[], options: ResourceOptions & { downloadOnly?: boolean }) => run(async () => {
       if (options.expectPlanSha256 !== undefined && !/^(software|tool|plugin|mcp|skill):/.test(packages[0] ?? '')) {
         throw new CliError('Expected one supported resource coordinate', EXIT.usage)
+      }
+      if (options.elevate !== undefined && (options.elevate !== true || options.downloadOnly || options.interactive ||
+          options.nonInteractive || !packages[0]?.startsWith('software:') || (!options.dryRun && options.yes !== true))) {
+        throw new CliError('--elevate requires a desktop software installation with --yes or --dry-run', EXIT.usage)
       }
       if ((options.interactive !== undefined && options.interactive !== true) ||
           (options.downloadOnly !== undefined && options.downloadOnly !== true)) {
@@ -221,8 +256,8 @@ function nodeCommand(pattern: string, description: string, grouped = false) {
     }, options.json))
 }
 nodeCommand('install [...packages]', 'Install a CLI on your PATH (tool:rtk), a catalog resource or Node dependencies')
-nodeCommand('node <action> [...packages]', 'Node add/install: aliases for install', true)
-nodeCommand('npm <action> [...packages]', 'Node dependencies through the npm registry', true)
+nodeCommand('node <action> [...packages]', 'Node doctor, setup, use or repair [version]; add or install dependencies', true)
+nodeCommand('npm <action> [...packages]', 'npm registry get, set <url>, sync or restore; doctor, add or install', true)
 
 cli.command('org <action>', 'Organizations: list, create, member, roles, add, suspend, reactivate, grant or revoke-role')
   .option('--org <id>', 'Organization ID')
@@ -660,7 +695,7 @@ else {
     const argv = process.argv.map((arg, i) => {
       if (i < 2 || i >= cliArgs.length + 2) return arg
       if (arg === '--download-only' && cliArgs.includes('install')) return '--downloadOnly'
-      if (arg === '--dry-run' && cliArgs.includes('nvm')) return '--dryRun'
+      if (arg === '--dry-run' && cliArgs.some(value => ['nvm', 'node', 'npm', 'install'].includes(value))) return '--dryRun'
       return arg
     })
     const parsed = cli.parse(argv, { run: false })
@@ -673,6 +708,7 @@ else {
       !['search', 'install'].includes(firstArgument)
     const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
       || command === 'hosts' || command === 'nvm' || command === 'dependency'
+      || ((command === 'node' || command === 'npm') && !['add', 'install'].includes(firstArgument))
       || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
       || (command === 'mcp' && ['serve', 'bridge'].includes(firstArgument))
       || usesInstalledProgram

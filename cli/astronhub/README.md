@@ -3,6 +3,39 @@
 搜索企业内网资源，安装和管理软件、Agent Skills、插件、MCP 配置与 Node 依赖。安装 `xthub-cli` 后可运行 `xthub`、`xthub-cli` 或 `astronhub`。
 运行要求为 Node.js 22 或更高版本。安装 Node 依赖时需已安装 npm 或 pnpm。
 
+## 管理当前用户的 Node.js 环境
+
+从普通终端运行。xthub-cli 本身需要 Node.js 22+，机器只有旧版 Node 时，需由宿主提供可运行 CLI 的 Node，或用单独的便携版 Node 启动 CLI。诊断按当前终端的 PATH 查找目标版本。以下命令按需要选择执行。
+
+```powershell
+xthub node doctor --json
+xthub node setup 24 --dry-run --elevate --json
+xthub node setup 24 --yes --elevate
+xthub node use 24.19.0 --yes --elevate
+xthub node repair --dry-run
+```
+
+- `doctor` 列出 PATH 中的 Node、npm、实际版本、nvm 状态和冲突。未指定版本时，`setup` 和 `repair` 保留可用的 Node 24 或更高版本，缺失或过低时补齐。显式指定 24 表示限定主版本。修复只执行可确认的安装与切换，不删除旧目录、不自动改系统 PATH。遇到占用链接、旧版 nvm 仅支持终端、路径抢占等情况，先处理冲突再复检。
+- Windows 无 nvm 时默认从 `software:node` 选择匹配架构的 MSI。内网条目名不同可增加 `--from software:nodejs`，有重名包时增加 `--package-id <id>`。支持显示版本 24、包完整版本为 24.x.y 的条目。已有软件安装入口也支持 `xthub install software:nodejs --yes --elevate`。使用可信站点，确认产品和版本。校验目录摘要不能替代发布者身份验证。
+- 有 nvm 时优先选择已安装的版本。缺少版本时，`node setup` 和 `node use` 从 nvm 镜像下载。内网 nvm-windows 可运行 `xthub nvm mirror https://mirror.example.org/nodejs/ --dry-run` 核对后改用 `--yes`。镜像需支持 nvm 使用的 Node 发行目录。单个 MSI 和 npm 私服都不能作为该镜像。已有 nvm 时不会自动执行系统 MSI。
+- `--yes` 确认 CLI 操作，`--elevate` 显式请求 Windows 提权。预览不下载软件或触发 UAC。只有 Windows Installer 或切换已安装版本的 nvm.exe 请求授权。禁止与 `--non-interactive`、`--interactive`、`--download-only` 或 `--portable` 混用。Windows 策略决定是否显示安全桌面、请求管理员凭据或直接拒绝。取消返回 `UAC_CANCELLED`，不会自动重试。nvm 已下载的版本可能保留。安装后重开终端运行 `xthub node doctor`。返回 `rebootRequired` 时按需重启。
+- 无管理员权限时可显式使用 `xthub node setup 24 --portable --from software:node-portable --yes`。此方式需要以完整版本发布的 ZIP 或 TAR 包，沿用 runtime 独立安装目录，不修改系统默认版本。
+
+### 管理 npm 用户默认源
+
+```powershell
+xthub npm registry get --json
+xthub npm registry sync --dry-run --json
+xthub npm registry sync --yes
+xthub npm registry set https://npm.example.internal/repository/npm-public/ --yes
+xthub npm doctor --json
+xthub npm registry restore --yes
+```
+
+`sync` 从当前 xthub 站点读取管理员发布的 npm 中转地址，`--registry` 可指定站点。也可直接 `set` 可信地址。仅写当前用户的默认 registry，保留其他配置、认证、作用域和项目设置。连续修改后 `restore` 恢复首次接管前的值，若期间手动改过则拒绝覆盖。请勿在提权终端下替其他用户修改配置。与 `xthub config set npmRegistry` 各自独立。
+
+`get` 区分用户值和当前目录生效值，环境变量、项目和作用域配置仍可能覆盖默认值。`doctor` 对生效源匿名请求 `-/ping`，401/403 表示需要认证，未测试带凭据下载。写入操作可加 `--dry-run --json`，预览返回 `planSha256` 时可在相同参数下改用 `--yes --expect-plan-sha256 <摘要>`，发生 `STALE_PLAN` 后须重新预览。
+
 ## 应用市场对接
 
 运行 `xthub dependency --help` 查看项目依赖命令。执行前将当前目录切到已授权的项目根。以下示例使用已配置的 npm 源。
@@ -54,7 +87,7 @@ xthub self-update
 
 使用 `xthub self-update --check` 只检查版本，`--dry-run` 效果相同。添加 `--json` 可读取当前版本、最新版本和是否已更新。追加 `--registry https://hub.example/internal/` 可为本次更新指定 xthub 站点，包含部署前缀。更新完成后执行 `xthub --version` 查看版本。已是最新版或当前版本更高时不会重新安装。
 
-0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.6.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
+0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.7.0.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
 
 更新从站点读取 `registry/cli/xthub-cli/latest.json`，核对包大小和 SHA-256。使用 CLI 专用 npm 仓库时，读取 `xthub-cli/latest`，校验同一仓库内的 `dist.tarball` 和 `dist.integrity`（SHA-512 或 SHA-256）。请使用可信的发布源，优先选择 HTTPS。摘要来自同一发布源，无法替代发布者签名。CLI 会核对包名、版本、命令入口，再让 npm 离线安装已校验的包并禁用安装脚本。缺少摘要或校验不通过时停止，保留当前版本。
 
@@ -101,7 +134,7 @@ npm pack ./dist/xthub-cli --pack-destination ./dist
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.6.1.tgz
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.7.0.tgz
 xthub --version
 ```
 
@@ -109,7 +142,7 @@ xthub --version
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
 制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
-产物为 `dist/xthub-cli-intranet-0.6.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+产物为 `dist/xthub-cli-intranet-0.7.0.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
 ## 查看和修改配置

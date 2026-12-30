@@ -1,13 +1,17 @@
-import { readdir, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { maxSatisfying, rcompare, valid } from 'semver'
 import { EXIT } from '../shared/constants'
 import { CliError } from '../shared/errors'
+import { registryUrl } from './config'
 import { readOptional } from './local-files'
 import { checked, runNative, type Command } from './native-command'
+import { bindResourcePlan } from './resource-plan'
+import { elevateNvm } from './windows-elevation'
 
-export interface NvmOptions { dryRun?: boolean; yes?: boolean; json?: boolean }
+export interface NvmOptions { expectPlanSha256?: string; dryRun?: boolean; yes?: boolean; json?: boolean; elevate?: boolean; nonInteractive?: boolean }
 
 interface State {
   versions: string[]
@@ -15,12 +19,12 @@ interface State {
   defaultVersion?: string | null
 }
 
-interface Nvm {
+export interface Nvm {
   scope: 'windows-symlink' | 'new-shells'
   path: string
   list(): Promise<State>
   install(version: string): Promise<unknown>
-  use(version: string): Promise<unknown>
+  use(version: string, elevate?: boolean): Promise<unknown>
 }
 
 function invalid(message: string, next: string): never {
@@ -55,7 +59,7 @@ export function windowsNvm(home: string, symlink: string, command: Command = run
       return { versions: versions.sort(rcompare), currentVersion }
     },
     install: version => run('install', version),
-    use: version => run('use', version)
+    use: (version, elevate) => elevate ? elevateNvm(home, symlink, version, command) : run('use', version)
   }
 }
 
@@ -89,6 +93,28 @@ export function unixNvm(dir: string, bin: string | undefined, command: Command =
   }
 }
 
+// Older nvm-windows binaries open a blocking dialog even for 'list' when stdout is piped.
+export async function checkWindowsNvm(file: string, link: string) {
+  const entry = await lstat(link).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+    return undefined
+  })
+  if (entry && !entry.isSymbolicLink()) {
+    throw new CliError('A physical directory or file occupies NVM_SYMLINK', EXIT.validation, {
+      code: 'NVM_LINK_OCCUPIED', next: 'Check the existing Node.js installation before changing the nvm link'
+    })
+  }
+  const marker = 'NVM for Windows should be run from a terminal such as CMD or PowerShell.'
+  let tail = ''
+  for await (const chunk of createReadStream(file, { encoding: 'latin1' })) {
+    const data = tail + chunk
+    if (data.includes(marker)) throw new CliError('This version of nvm-windows requires a terminal', EXIT.validation, {
+      code: 'NVM_TERMINAL_ONLY', next: 'Upgrade nvm-windows or use nvm in a terminal'
+    })
+    tail = data.slice(1 - marker.length)
+  }
+}
+
 export async function detectNvm(): Promise<Nvm | undefined> {
   const { NVM_HOME, NVM_SYMLINK, NVM_DIR, NVM_BIN, XDG_CONFIG_HOME } = process.env
   if (process.platform === 'win32') {
@@ -104,6 +130,7 @@ export async function detectNvm(): Promise<Nvm | undefined> {
         NVM_SYMLINK.includes(';') || !await isFile(join(NVM_HOME, 'nvm.exe'))) {
       invalid('Incomplete nvm-windows installation', 'Check NVM_HOME and NVM_SYMLINK and reopen the terminal')
     }
+    await checkWindowsNvm(join(NVM_HOME, 'nvm.exe'), NVM_SYMLINK)
     return windowsNvm(NVM_HOME, NVM_SYMLINK)
   }
   const dirs = NVM_DIR ? [NVM_DIR] : [XDG_CONFIG_HOME && join(XDG_CONFIG_HOME, 'nvm'), join(homedir(), '.nvm')]
@@ -114,7 +141,7 @@ export async function detectNvm(): Promise<Nvm | undefined> {
   return undefined
 }
 
-function nodeVersion(input: string | undefined) {
+export function nodeVersion(input: string | undefined) {
   const version = input?.toString().replace(/^v/, '')
   if (!version || !/^[1-9]\d{0,2}(?:\.\d+\.\d+)?$/.test(version) || (version.includes('.') && !valid(version))) {
     throw new CliError('Specify a Node.js major or exact version, e.g. xthub nvm use 24', EXIT.usage)
@@ -124,14 +151,21 @@ function nodeVersion(input: string | undefined) {
 
 export async function useNvm(nvm: Nvm, input: string, options: NvmOptions, source: 'catalog' | 'nvm', snapshot?: State) {
   const requested = nodeVersion(input)
+  if (options.elevate && (options.elevate !== true || nvm.scope !== 'windows-symlink' || options.nonInteractive)) {
+    throw new CliError('--elevate requires an interactive Windows desktop', EXIT.usage)
+  }
   const state = snapshot ?? await nvm.list()
   const installed = maxSatisfying(state.versions, requested)
   const target = installed ?? requested
   const selected = (s: State) => nvm.scope === 'new-shells' ? s.defaultVersion : s.currentVersion
-  const plan = { ok: true, installer: 'nvm', operation: 'use', scope: nvm.scope, currentVersion: state.currentVersion,
+  const binding = source === 'catalog' ? {} : bindResourcePlan(
+    { site: 'local', coordinate: 'runtime:node', path: nvm.path, host: 'nvm', scope: nvm.scope },
+    state, { requested, target, elevate: Boolean(options.elevate) }, options.expectPlanSha256)
+  const plan = { ok: true, ...binding, installer: 'nvm', operation: 'use', scope: nvm.scope, currentVersion: state.currentVersion,
     defaultVersion: state.defaultVersion, version: target, requiresInstall: !installed, dryRun: Boolean(options.dryRun),
-    requiresConfirmation: !installed || selected(state) !== target, changed: false }
-  const next = `xthub nvm use ${target} --yes`
+    requiresConfirmation: !installed || selected(state) !== target, changed: false,
+    ...(options.elevate ? { elevate: selected(state) !== target } : {}) }
+  const next = `xthub nvm use ${target} --yes${options.elevate ? ' --elevate' : ''}`
   const result = (version: string, changed: boolean) => ({ ...plan, version, changed,
     ...(nvm.scope === 'new-shells' && state.currentVersion !== version ? { next: `nvm use ${version}` } : {}) })
   if (options.dryRun) return { ...plan, ...(plan.requiresConfirmation ? { next } : {}) }
@@ -151,15 +185,47 @@ export async function useNvm(nvm: Nvm, input: string, options: NvmOptions, sourc
     version = maxSatisfying((await nvm.list()).versions, requested)
     if (!version) invalid('nvm did not install the requested Node.js version', 'Check the nvm mirror and run nvm list')
   }
-  await nvm.use(version)
+  // Never elevate a mirror download. Resolve major versions to an installed patch before prompting.
+  await nvm.use(version, options.elevate)
   if (selected(await nvm.list()) !== version) {
     invalid('Cannot verify the nvm switch', `Check nvm list and run nvm use ${version}`)
   }
   return result(version, true)
 }
 
+// Use nvm's supported command to persist a Node distribution mirror. npm
+// package registries and xthub software coordinates are separate settings.
+export async function configureNodeMirror(home: string, symlink: string, input: string, options: NvmOptions, command = runNative) {
+  if (options.elevate || /[\s\p{Cc}]/u.test(input)) throw new CliError('Use a plain nvm mirror URL without elevation', EXIT.usage)
+  const mirror = registryUrl(input)
+  const path = join(home, 'settings.txt')
+  const configured = async () => {
+    const raw = await readOptional(path)
+    if (!raw) throw new CliError('Cannot read nvm-windows settings', EXIT.validation)
+    const entries = [...raw.matchAll(/^[ \t]*node_mirror:[ \t]*(.*)$/gim)]
+    if (entries.length > 1) throw new CliError('Duplicate node_mirror entries', EXIT.validation)
+    const value = entries[0]?.[1]?.trim()
+    return value && value !== 'none' ? registryUrl(value) : null
+  }
+  const previous = await configured()
+  const plan = { ok: true, operation: 'mirror', previous, mirror, dryRun: Boolean(options.dryRun),
+    ...bindResourcePlan({ site: 'local', coordinate: 'nvm:mirror', path, host: 'nvm', scope: 'windows-symlink' },
+      previous, { mirror }, options.expectPlanSha256) }
+  if (options.dryRun || previous === mirror) return { ...plan, changed: false }
+  if (options.yes !== true) throw new CliError('Confirm changing the Node.js distribution mirror with --yes', EXIT.usage)
+  await checked(command, join(home, 'nvm.exe'), ['node_mirror', mirror], { NVM_HOME: home, NVM_SYMLINK: symlink })
+  if (await configured() !== mirror) throw new CliError('Could not verify the nvm download mirror', EXIT.validation)
+  return { ...plan, changed: true }
+}
+
 export async function nvmCommand(action: string, version: string | undefined, options: NvmOptions) {
-  if (action !== 'use' && (action !== 'list' || version)) throw new CliError('Use xthub nvm list or xthub nvm use <version>', EXIT.usage)
+  if (action === 'mirror') {
+    if (!version || process.platform !== 'win32') throw new CliError('Use xthub nvm mirror <url> on Windows', EXIT.usage)
+    const manager = await detectNvm()
+    if (!manager || !process.env.NVM_HOME) throw new CliError('No existing nvm-windows installation', EXIT.validation)
+    return configureNodeMirror(process.env.NVM_HOME, manager.path, version, options)
+  }
+  if (action !== 'use' && (action !== 'list' || version || options.elevate)) throw new CliError('Use xthub nvm list or xthub nvm use <version>', EXIT.usage)
   const requested = action === 'use' ? nodeVersion(version) : undefined
   const nvm = await detectNvm()
   if (!nvm) invalid('No existing nvm installation found', 'Check nvm-windows or NVM_DIR before switching Node.js')

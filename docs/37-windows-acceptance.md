@@ -13,6 +13,20 @@ node .\scripts\smoke-windows-native.mjs --self-test
 
 自测使用模拟的产品记录校验既有安装、版本不符、重复卸载登记和 MSI 升级系列冲突。三种安装器都通过真实 CLI 预览静默安装、交互安装和仅下载，验证缺少确认及交互选项冲突时的拒绝行为。此模式禁用二进制下载，没有系统安装或卸载步骤。
 
+## Node MSI 提权确认
+
+在普通权限终端进入 `cli`。脚本使用临时回环软件目录及仅有产品元数据的 MSI，无文件、安装动作或注册步骤。每次执行都检查预览阶段零下载，结束后清理临时目录。
+
+```powershell
+node scripts/smoke-windows-uac.mjs --preview
+node scripts/smoke-windows-uac.mjs --simulate-cancel
+node scripts/smoke-windows-uac.mjs --simulate-allow
+```
+
+模拟拒绝会在真实 PowerShell 进程启动安装器的位置抛出 Windows 1223，核对取消码、回执清理及再次预览。模拟批准会使用普通权限启动真实 Windows Installer，验证参数传递和测试包拒绝码。两者均不验证安全桌面。
+
+交互验收需启用 Windows UAC。执行 `node scripts/smoke-windows-uac.mjs --cancel`，在 Windows Installer 请求中选择「否」，应识别 1223 且可以重试。执行 `node scripts/smoke-windows-uac.mjs --allow`，核对目标后选择「是」，安装器应拒绝仅含元数据的包。该检查只验证授权边界。完整安装、产品登记和升级仍按下节在隔离虚拟机验收。
+
 ## 准备专用测试包
 
 完整验收会静默安装、升级、卸载、恢复并再次卸载软件。**只允许使用自行构建、经过审核且能完全销毁的一次性测试虚拟机和测试包**。不要使用办公电脑、真实业务安装包或来源不明的附件。脚本核对文件摘要及产品登记，安装包内部的自定义逻辑仍具有安装者权限。测试包应只创建自己的版本标记和卸载信息，禁止操作其他软件、联网、执行额外程序或要求重启。

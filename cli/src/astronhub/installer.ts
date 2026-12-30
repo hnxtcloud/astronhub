@@ -61,8 +61,8 @@ export async function verifyNative(next: NativePackage, previous?: NativePackage
   return state.uninstallHash
 }
 
-export async function applyNative(next: NativePackage, file: string, previous?: NativePackage, command = runNative, interactive = false) {
-  const rebootRequired = await installNative(next, file, command, interactive)
+export async function applyNative(next: NativePackage, file: string, previous?: NativePackage, command = runNative, interactive = false, elevateSha256?: string) {
+  const rebootRequired = await installNative(next, file, command, interactive, elevateSha256)
   return { rebootRequired, uninstallHash: await verifyNative(next, previous, command) }
 }
 

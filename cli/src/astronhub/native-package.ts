@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { CliError } from '../shared/errors'
 import { EXIT } from '../shared/constants'
 import { checked, runNative, type Command } from './native-command'
+import { elevateMsi } from './windows-elevation'
 import { hashFile } from './software-archive'
 
 export type NativeOptions = { installer?: string; productKey?: string; yes?: boolean }
@@ -131,11 +132,11 @@ export function sameProduct(old: NativePackage, next: NativePackage): boolean {
   return old.id === next.id && 'arch' in old && 'arch' in next && old.arch === next.arch
 }
 
-export async function installNative(pkg: NativePackage, file: string, command = runNative, interactive = false) {
+export async function installNative(pkg: NativePackage, file: string, command = runNative, interactive = false, elevateSha256?: string) {
   switch (pkg.format) {
     case 'DEB': await checked(command, '/usr/bin/dpkg', ['--install', file]); break
     case 'RPM': await checked(command, '/usr/bin/rpm', ['-U', file]); break
-    case 'MSI': return msiexec(command, '/i', file, interactive)
+    case 'MSI': return msiexec(command, '/i', file, interactive, elevateSha256)
     case 'EXE': {
       if (!interactive) {
         await checked(command, file, quietOptions(pkg.installer))
@@ -159,9 +160,10 @@ function cancelled(code: number) {
   return new CliError('Installation cancelled', EXIT.generic, { cancelled: true, nativeExitCode: code })
 }
 
-async function msiexec(command: Command, action: '/i' | '/x', value: string, interactive = false) {
-  const { code } = await command(systemTool('msiexec.exe'), [action, value, interactive ? '/qf' : '/qn', '/norestart'], undefined, interactive)
-  if (interactive && code === 1602) throw cancelled(code)
+async function msiexec(command: Command, action: '/i' | '/x', value: string, interactive = false, elevateSha256?: string) {
+  const code = elevateSha256 !== undefined ? await elevateMsi(value, elevateSha256, command)
+    : (await command(systemTool('msiexec.exe'), [action, value, interactive ? '/qf' : '/qn', '/norestart'], undefined, interactive)).code
+  if (code === 1602) throw cancelled(code)
   if (code !== 0 && code !== 3010) throw new CliError('Windows Installer failed', EXIT.generic, { nativeExitCode: code })
   return code === 3010
 }

@@ -25,6 +25,7 @@ export type SoftwareOptions = NativeOptions & {
   asTool?: boolean
   context?: 'project' | 'export'
   interactive?: boolean
+  elevate?: boolean
   nonInteractive?: boolean
   expectPlanSha256?: string
   dryRun?: boolean; check?: boolean; force?: boolean; packageId?: number; expectedIntegrity?: string; versionRange?: string
@@ -82,13 +83,11 @@ export function selectPackage(detail: Schema['SoftwareAppDetailResponse'], resou
     targetOs: pkg.targetOs, targetArch: pkg.targetArch, targetDistro, ...softwareMetadata(pkg) }
 }
 
-async function nodeManager(detail: Schema['SoftwareAppDetailResponse'], packageId: number) {
+export function isNodePackage(detail: Schema['SoftwareAppDetailResponse'], packageId: number) {
   const file = detail.releases?.flatMap(r => r.packages ?? []).find(p => p.id === packageId)?.fileName
-  if (/^node(?:[._-]?js)?(?:[-_]?(?:lts|v?\d+))?$/i.test(detail.slug ?? '') ||
+  return /^node(?:[._-]?js)?(?:[-_]?(?:lts|v?\d+))?$/i.test(detail.slug ?? '') ||
       /^node\.js(?:$|\s+(?:v?\d|lts\b))/i.test(detail.name ?? '') ||
-      /^node-v\d+\.\d+\.\d+-(?:x64|x86|arm64)\.msi$/i.test(file ?? '')) {
-    return detectNvm()
-  }
+      /^node-v\d+\.\d+\.\d+-(?:x64|x86|arm64)\.msi$/i.test(file ?? '')
 }
 
 export async function download(catalog: Catalog, pkg: ReturnType<typeof selectPackage>, file: string) {
@@ -175,7 +174,7 @@ async function repairSoftware(catalog: Catalog, resource: Resource, coordinate: 
         (receipt.native.format === 'EXE' && (pkg.productKey !== receipt.native.id || pkg.fullVersion !== receipt.native.version))) {
       invalid('Original package no longer matches')
     }
-    if (await nodeManager(detail, pkg.packageId)) invalid('Refusing to restore a native Node.js installer alongside nvm')
+    if (isNodePackage(detail, pkg.packageId) && await detectNvm()) invalid('Refusing to restore a native Node.js installer alongside nvm')
     const product = await identifyNative(installerFile(directory, receipt.native), pkg.format, pkg.fullVersion,
       { installer: pkg.installer, ...(pkg.productKey ? { productKey: pkg.productKey } : {}) })
     if (resourceRevision(product) !== resourceRevision(receipt.native)) invalid('Original installer identity changed')
@@ -206,6 +205,10 @@ async function repairSoftware(catalog: Catalog, resource: Resource, coordinate: 
 }
 
 export async function manageSoftware(catalog: Catalog, resource: Resource, operation: Operation, options: SoftwareOptions) {
+  if (options.elevate !== undefined && (options.elevate !== true || operation !== 'install' || options.interactive ||
+      options.nonInteractive || options.asTool || (!options.dryRun && options.yes !== true))) {
+    throw new CliError('--elevate requires a desktop MSI installation with --yes or --dry-run', EXIT.usage)
+  }
   const paths = locations(catalog.site, resource)
   const { base, directory, backup, pending } = paths
   const preview = Boolean(options.dryRun || options.check)
@@ -271,9 +274,11 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
     if (pkg.installer && !pkg.supportedModes.includes(options.interactive ? 'interactive' : 'unattended')) {
       unsupported('Unsupported installation mode')
     }
+    if (options.elevate && mode !== 'msi') throw new CliError('--elevate requires a Windows MSI', EXIT.usage)
+    const elevation = options.elevate ? { elevate: true } : {}
     const native = isNative(mode)
     if (installed && native !== Boolean(installed.native)) invalid('Uninstall before switching between portable and system packages')
-    const intent = { operation, ...pkg, installer: mode, requiresConfirmation: native, command,
+    const intent = { operation, ...pkg, ...elevation, installer: mode, requiresConfirmation: native, command,
       productKey: selected.productKey ?? null, interactive: Boolean(options.interactive) }
     if (installed?.status === 'ok' && installed.packageId === pkg.packageId && installed.sha256 === pkg.sha256 &&
         (!command || installed.tool)) {
@@ -291,7 +296,7 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
     }
     // Never run a system Node installer over nvm. A switch is not a package installation:
     // it cannot replace a managed receipt or satisfy a project/offline integrity pin.
-    const nvm = native && options.context !== 'export' && await nodeManager(detail, pkg.packageId)
+    const nvm = native && options.context !== 'export' && isNodePackage(detail, pkg.packageId) && await detectNvm()
     if (nvm) {
       if (installed) invalid('Both nvm and a managed Node.js installation exist. Resolve the conflict before updating')
       if (options.context === 'project' || options.expectedIntegrity || catalog.forResource) {
@@ -303,7 +308,7 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
       const version = /^v?\d+$/.test(pkg.version) && satisfies(pkg.fullVersion, pkg.version) ? pkg.fullVersion : pkg.version
       const state = await nvm.list()
       const identity = { site: catalog.site, coordinate, host: 'nvm', scope: nvm.scope, path: nvm.path }
-      const binding = bindResourcePlan(identity, state, { operation: 'use', pkg, version }, options.expectPlanSha256)
+      const binding = bindResourcePlan(identity, state, { operation: 'use', pkg, version, ...elevation }, options.expectPlanSha256)
       const result = await useNvm(nvm, version, { ...options, dryRun: preview }, 'catalog', state)
       return { ...identity, ...binding, ...result, revision: result.changed ? resourceRevision(await nvm.list()) : binding.revision }
     }
@@ -353,12 +358,13 @@ export async function manageSoftware(catalog: Catalog, resource: Resource, opera
       if (product) {
         await rename(temp, pending)
         try {
-          const result = await applyNative(product, installerFile(pending, product), previous, undefined, options.interactive)
+          const result = await applyNative(product, installerFile(pending, product), previous, undefined, options.interactive,
+            options.elevate ? pkg.sha256 : undefined)
           rebootRequired = result.rebootRequired
           receipt.uninstallHash = result.uninstallHash
           await saveReceipt(pending, receipt)
         } catch (error) {
-          if (error instanceof CliError && error.details.cancelled) {
+          if (error instanceof CliError && (error.details.cancelled || ['ELEVATION_FAILED', 'MSI_INTEGRITY_FAILED'].includes(String(error.details.code)))) {
             // Discard the pending receipt only if the original system state is intact.
             const unchanged = await preflightNative(product, previousRecord).then(() => true, () => false)
             if (unchanged) {

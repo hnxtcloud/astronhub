@@ -1,4 +1,13 @@
-# 白泽应用市场与 xthub-cli 0.6.1
+# 白泽应用市场与 xthub-cli 0.7.0
+
+## Node 环境接入
+
+使用 [Node 环境管理命令](../cli/astronhub/README.md) 检测外部环境和管理当前用户的 npm 默认源。运行 CLI 的宿主可使用独立 Node.js 22+，目标环境以传入 PATH 为准。白泽进程不需要管理员权限。
+
+1. 读取 `node doctor --json` 和 `npm registry get --json`。以实际项目为工作目录才会展示该项目的覆盖配置。
+2. 根据用户选择执行 `node setup`、`node use`、`node repair` 或 `npm registry sync` 的 `--dry-run --json`。有提权意图时在预览和执行中同时指定 `--elevate`，勿传 `--non-interactive`。若返回无需变更则直接复检。
+3. 保留同一来源、目标和操作身份。确认后将 `--dry-run` 换成 `--yes --expect-plan-sha256 <planSha256>`。nvm 镜像缺少本地目标时预览不能保证下载成功，按需固定完整版本。授权取消、计划失效和环境验证失败应分别处理，不自动重试。
+4. 确认系统 PATH 是否已刷新，分别验证终端版本与白泽实际使用的版本。npm 配置独立确认，保存后复读当前生效值。可用 [提权验收脚本](37-windows-acceptance.md) 做隔离验证。
 
 ## 应用市场对接
 

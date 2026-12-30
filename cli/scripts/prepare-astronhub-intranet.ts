@@ -37,7 +37,7 @@ const extras = [
   'cli/scripts/dependency-fixture.mjs', 'docs/xthub-cli-app-market.md',
   'cli/dist/xthub-cli/bin/xthub.mjs', 'cli/astronhub/README.md',
   'cli/scripts/smoke-native.mjs', 'cli/scripts/smoke-dmg.mjs',
-  'cli/scripts/smoke-windows-native.mjs', 'cli/scripts/smoke-enterprise-ai.mjs',
+  'cli/scripts/smoke-windows-native.mjs', 'cli/scripts/smoke-windows-uac.mjs', 'cli/scripts/smoke-enterprise-ai.mjs',
   'docs/31-environment-profiles.md', 'docs/32-environment-access.md', 'docs/33-offline-distribution.md',
   'docs/34-environment-feedback.md', 'docs/35-dmg-acceptance.md',
   'docs/36-enterprise-ai-acceptance.md', 'docs/37-windows-acceptance.md'
