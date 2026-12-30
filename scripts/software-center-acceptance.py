@@ -69,6 +69,12 @@ def main():
     size = args.file.stat().st_size
     def upload(index):
         app = api('/api/v1/admin/software/apps', 'POST', {'slug': 'acceptance-' + uuid.uuid4().hex, 'name': 'Acceptance ' + args.label})
+        app_id = app['id']
+        display_name = 'Acceptance ' + args.label + ' ' + str(index)
+        api(f'/api/v1/admin/software/apps/{app_id}', 'PUT', {'name': display_name})
+        managed = api(f'/api/v1/admin/software/apps?appId={app_id}')
+        assert managed['total'] == 1 and managed['items'][0]['name'] == display_name
+        assert managed['items'][0]['slug'] == app['slug']
         session = api('/api/v1/admin/software/uploads', 'POST', {'applicationId': app['id'], 'fileName': args.file.name, 'format': args.format.upper().replace('.', '_'), 'byteSize': size})
         with args.file.open('rb') as source:
             for number in range(1, session['totalChunks'] + 1):
@@ -106,7 +112,7 @@ def main():
             published = next(pkg for release in detail['releases'] for pkg in release['packages'] if pkg['id'] == package_id)
             for key in ('installer', 'productKey', 'supportedModes'):
                 assert published.get(key) == confirmed.get(key)
-        return {'packageId': package_id, 'appId': app['id'], 'previewFields': sorted(preview)}
+        return {'packageId': package_id, 'appId': app['id'], 'slug': app['slug'], 'previewFields': sorted(preview)}
     started = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.uploads) as pool:
         packages = list(pool.map(upload, range(1 if args.coexist else args.uploads)))
@@ -174,6 +180,9 @@ def main():
                 if deletion['status'] == 'COMPLETED': break
                 if time.monotonic() >= deadline: raise TimeoutError('Deletion did not complete; inspect retained package IDs')
                 time.sleep(1)
+            app_id = package['appId']
+            api(f"/api/v1/admin/software/apps/{app_id}?confirmSlug={package['slug']}", 'DELETE')
+            assert api(f'/api/v1/admin/software/apps?appId={app_id}')['total'] == 0
             package['deleted'] = True
     print(json.dumps({'label': args.label, 'coexist': args.coexist, 'host': platform.platform(), 'bytes': size, 'sha256': digest, 'uploads': args.uploads, 'uploadSeconds': upload_seconds, 'concurrentDownloads': args.downloads, 'downloadSeconds': download_seconds, 'transfers': downloads, 'packages': packages}, indent=2))
 

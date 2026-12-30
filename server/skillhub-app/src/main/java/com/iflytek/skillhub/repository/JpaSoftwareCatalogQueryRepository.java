@@ -172,11 +172,12 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
     }
 
     @Override
-    public Page<SoftwareAppAdminSummaryResponse> searchAppsForAdmin(String keyword,
+    public Page<SoftwareAppAdminSummaryResponse> searchAppsForAdmin(Long appId, String keyword,
                                                                     String categoryCode,
                                                                     SoftwareApplicationStatus status,
                                                                     Pageable pageable) {
         StringBuilder where = new StringBuilder();
+        if (appId != null) where.append(" and a.id = :appId");
         if (StringUtils.hasText(keyword)) {
             where.append(" and (lower(a.name) like :keywordLike")
                     .append(" or lower(a.slug) like :keywordLike")
@@ -199,6 +200,7 @@ public class JpaSoftwareCatalogQueryRepository implements SoftwareCatalogQueryRe
         TypedQuery<Long> countQuery = entityManager.createQuery(
                 "select count(a) " + APPS_JOIN + predicateSql, Long.class);
         for (TypedQuery<?> bindable : List.of(query, countQuery)) {
+            if (appId != null) bindable.setParameter("appId", appId);
             if (StringUtils.hasText(keyword)) {
                 bindable.setParameter("keywordLike", "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%");
             }

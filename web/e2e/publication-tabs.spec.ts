@@ -91,3 +91,77 @@ test('uploads a versioned installer and publishes without typing package metadat
   await page.getByRole('button', { name: 'Submit for publication' }).click()
   await expect(page.getByRole('status').filter({ hasText: /submission complete|submitted/i })).toBeVisible()
 })
+
+test('checks local MCP dependencies, submits both files and requests the pinned installation', async ({ page }) => {
+  const main = { name: 'dbx-server.tgz', mimeType: 'application/gzip', buffer: Buffer.from('launcher') }
+  const platform = { name: 'runtime.tgz', mimeType: 'application/gzip', buffer: Buffer.from('native') }
+  const manifest = {
+    displayName: 'DBX', slug: 'dbx', kind: 'NPM', entrypoint: 'bin/main.js',
+    files: [{ fileName: main.name, sha256: '1'.repeat(64) }, { fileName: platform.name, sha256: '2'.repeat(64) }],
+    supportedPlatforms: ['win32-x64'], missingDependencies: [],
+  }
+  await page.route('**/api/v1/mcp-management/packages/inspect', route => {
+    const complete = route.request().postDataBuffer()?.includes('runtime.tgz')
+    return route.fulfill({ json: success(complete ? manifest : { ...manifest,
+      files: manifest.files.slice(0, 1), missingDependencies: ['runtime@1.0.0'] }) })
+  })
+  await page.route('**/api/v1/mcp-management/packages', route => {
+    const data = route.request().postDataBuffer()?.toString()
+    expect(data).toContain('launcher')
+    expect(data).toContain('native')
+    expect(data).toContain('dbx')
+    return route.fulfill({ json: success({ id: 55 }) })
+  })
+  await page.goto('/dashboard/publish?tab=MCP')
+  await page.getByRole('button', { name: 'Local MCP package' }).click()
+  await page.getByLabel('Main package').setInputFiles(main)
+  await expect(page.getByText('runtime@1.0.0')).toBeVisible()
+  const submit = page.getByRole('button', { name: 'Submit for review' })
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('Dependency packages').setInputFiles(platform)
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('DBX')
+  await expect(submit).toBeEnabled()
+  await submit.click()
+  await expect(page.getByRole('region', { name: /Submitted for review/ })).toBeVisible()
+  await page.route('**/api/v1/mcp-servers/tools/dbx', route =>
+    route.fulfill({ json: success({ displayName: 'DBX', coordinate: 'mcp:@tools/dbx' }) }))
+  await page.route('**/api/v1/mcp-servers/tools/dbx/connection-profiles', route =>
+    route.fulfill({ json: success({ revision: 2, localPackage: manifest, profiles: [] }) }))
+  await page.route('http://localhost:47836/mcp/install', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ coordinate: 'mcp:@tools/dbx@2', agent: 'claude-code' })
+    return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
+  await page.goto('/mcp-servers/tools/dbx')
+  await page.getByRole('combobox', { name: 'Install target' }).selectOption('claude-code')
+  await expect(page.getByText(/xthub install mcp:@tools\/dbx@2 -a claude-code/)).toBeVisible()
+  await page.getByRole('button', { name: 'Install now' }).click()
+  await expect(page.getByText(/Configuration written/)).toBeVisible()
+})
+
+test('publishes a standalone Node OCR ZIP and explains personal configuration', async ({ page }) => {
+  const name = 'ocr-mcp-node.zip'
+  const manifest = {
+    displayName: 'ocr-mcp-node', slug: 'ocr-mcp-node', kind: 'NODE_ZIP',
+    entrypoint: 'ocr-mcp-node/dist/ocr-mcp.mjs', files: [{ fileName: name, sha256: 'a'.repeat(64) }],
+    supportedPlatforms: [], missingDependencies: [],
+  }
+  await page.route('**/api/v1/mcp-management/packages/inspect', route => route.fulfill({ json: success(manifest) }))
+  await page.route('**/api/v1/mcp-management/packages', route => {
+    expect(route.request().postDataBuffer()?.toString()).toContain(name)
+    return route.fulfill({ json: success({ id: 56 }) })
+  })
+  await page.goto('/dashboard/publish?tab=MCP')
+  await page.getByRole('button', { name: 'Local MCP package' }).click()
+  await page.getByLabel('Main package').setInputFiles({ name, mimeType: 'application/zip', buffer: Buffer.from('fixture') })
+  await expect(page.getByText(/ocr-mcp-node\/dist\/ocr-mcp.mjs/)).toBeVisible()
+  await expect(page.getByLabel('Dependency packages')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByRole('region', { name: /Submitted for review/ })).toBeVisible()
+  await page.route('**/api/v1/mcp-servers/tools/ocr-mcp-node', route =>
+    route.fulfill({ json: success({ displayName: 'OCR', coordinate: 'mcp:@tools/ocr-mcp-node' }) }))
+  await page.route('**/api/v1/mcp-servers/tools/ocr-mcp-node/connection-profiles', route =>
+    route.fulfill({ json: success({ revision: 1, localPackage: manifest, profiles: [] }) }))
+  await page.goto('/mcp-servers/tools/ocr-mcp-node')
+  await expect(page.getByText(/OCR_API_KEY/)).toBeVisible()
+  await expect(page.getByText(/xthub install mcp:@tools\/ocr-mcp-node@1 -a codex/)).toBeVisible()
+})

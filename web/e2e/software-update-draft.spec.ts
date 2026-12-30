@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 
-test('recover a misplaced draft and reuse a published EXE with its update files', async ({ page, baseURL }) => {
+test('recover a misplaced draft and reuse a published EXE with its update files', async ({ page, baseURL }, testInfo) => {
   test.slow()
   const bytes = Buffer.from('synthetic-installer')
   const digest = (algorithm: string) => createHash(algorithm).update(bytes)
@@ -17,6 +17,7 @@ test('recover a misplaced draft and reuse a published EXE with its update files'
     channel: 'stable', variant: 'default', protocol: 'ELECTRON' }
   const assets: { id: number; role: string; relativePath: string; byteSize: number; packageRevisionId?: number }[] = []
   let draft = { ...target, id: 10, catalogReleaseId: 2, status: 'DRAFT', assets }
+  const channels: { id: number; slug: string; virtualProjectPath: string }[] = []
   const writes: string[] = []
   await page.addInitScript(() => { localStorage.setItem('i18nextLng', 'zh') })
   await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'fixture', url: baseURL }])
@@ -29,10 +30,15 @@ test('recover a misplaced draft and reuse a published EXE with its update files'
     if (pathname.endsWith('/auth/me')) data = { userId: 'admin', displayName: 'Admin', platformRoles: ['SOFTWARE_ADMIN'] }
     if (path === '/apps') data = { items: [{ id: 1, slug: 'demo', name: 'Demo', status: 'PUBLISHED', updatedAt: '2026-12-01T00:00:00Z' }], total: 1 }
     if (path === '/apps/1/releases') data = releases
-    if (path.endsWith('/update-source')) data = { channels: [], anonymousEnabled: false }
+    if (path.endsWith('/update-source')) data = { channels, anonymousEnabled: false }
+    if (path.endsWith('/update-channels')) {
+      channels.push({ id: 1, ...req.postDataJSON() })
+      data = channels[0]
+    }
     if (path === '/update-releases' && req.method() === 'GET') {
       data = draft.id && draft.catalogReleaseId === Number(searchParams.get('catalogReleaseId')) ? [draft] : []
     }
+    if (path === '/update-releases' && searchParams.has('applicationId')) data = [{ ...target, id: 8, assets: [] }]
     if (req.method() !== 'GET' && (path.startsWith('/update-releases') || path.startsWith('/uploads'))) {
       writes.push(req.method() + ' ' + path)
       if (path === '/update-releases/10') draft.id = 0
@@ -54,6 +60,24 @@ test('recover a misplaced draft and reuse a published EXE with its update files'
     await route.fulfill({ json: { code: 0, msg: 'ok', data } })
   })
   await page.goto('/admin/software?appId=1')
+  const project = page.getByLabel('虚拟 GitLab 项目路径', { exact: true })
+  await expect(project).toHaveValue('apps/demo')
+  await page.getByLabel('已发布目标').selectOption('8')
+  await page.getByRole('button', { name: '保存渠道目标' }).click()
+  await expect(page.getByLabel('更新清单地址')).toBeVisible()
+  expect(channels[0]).toMatchObject({ slug: 'windows-stable', virtualProjectPath: 'apps/demo', targetReleaseId: 8 })
+  await page.getByLabel('渠道标识', { exact: true }).fill('preview')
+  await expect(project).toHaveValue('apps/demo-preview')
+  await page.getByRole('button', { name: /回填最近渠道/ }).click()
+  await expect(project).toHaveValue('apps/demo')
+  channels[0].virtualProjectPath = 'tools/new-path'
+  await page.reload()
+  await expect(project).toHaveValue('tools/new-path')
+  await page.getByRole('button', { name: '使用默认路径' }).click()
+  await expect(project).toHaveValue('apps/demo')
+  await page.getByRole('button', { name: '恢复已保存路径' }).click()
+  await expect(project).toHaveValue('tools/new-path')
+  await page.screenshot({ path: testInfo.outputPath('source.png') })
   const conflict = page.getByRole('link', { name: /查看快照 #10/ })
   await expect(conflict).toBeVisible({ timeout: 90000 })
   await expect(page.getByText('待确认版本', { exact: true })).toHaveCount(1)

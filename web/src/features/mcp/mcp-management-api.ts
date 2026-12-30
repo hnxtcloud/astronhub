@@ -10,7 +10,7 @@ export type McpProfile = Omit<RequiredGenerated<components['schemas']['McpProfil
 }
 export type McpReview = RequiredGenerated<components['schemas']['McpReviewDecisionView']>
 type McpRevision = Omit<RequiredGenerated<components['schemas']['McpRevisionView'],
-  'description' | 'localCuration' | 'publishedAt'>, 'profiles' | 'reviews'> & {
+  'description' | 'localCuration' | 'publishedAt' | 'localPackage'>, 'profiles' | 'reviews'> & {
   profiles: McpProfile[]
   reviews: McpReview[]
 }
@@ -23,14 +23,10 @@ export type McpCommandBody = components['schemas']['McpEntryUpdateRequest']
   | components['schemas']['McpReviewRequest']
   | components['schemas']['McpRejectRequest']
   | components['schemas']['McpGovernanceRequest']
-type McpEntryPage = Omit<RequiredGenerated<components['schemas']['PageResponseMcpEntryView']>,
+export type McpEntryPage = Omit<RequiredGenerated<components['schemas']['PageResponseMcpEntryView']>,
   'items'> & { items: McpEntry[] }
 const base = '/api/v1/mcp-management'
 
-export function useMcpEntries(page: number, pendingReview: boolean, enabled = true) {
-  return useQuery({ queryKey: ['mcp-management', 'entries', page, pendingReview], enabled, queryFn: () =>
-    fetchJson<McpEntryPage>(`${base}/entries?page=${page}&size=20&pendingReview=${pendingReview}`) })
-}
 export function useMcpEntry(id: number | null) {
   return useQuery({ queryKey: ['mcp-management', 'entry', id], enabled: id !== null,
     queryFn: () => fetchJson<McpEntry>(`${base}/entries/${id}`) })
@@ -40,7 +36,27 @@ export function useMcpNamespaces() {
 }
 
 type McpRevisionInput = components['schemas']['McpRevisionCreateRequest']
-type McpSubmission = { entry: McpEntryInput } | { entryId: number; revision: McpRevisionInput }
+export type LocalPackage = components['schemas']['McpLocalPackage']
+export type PackageUpload = { files: File[]; entrypoint: string }
+type PackageSubmission = PackageUpload & {
+  entryId?: number
+  entry?: Pick<McpEntryInput, 'namespaceId' | 'slug' | 'displayName' | 'visibility'>
+}
+
+async function uploadPackage<T>(path: string, input: PackageSubmission) {
+  const body = new FormData()
+  for (const file of input.files) body.append('files', file)
+  if (input.entrypoint.trim()) body.append('entrypoint', input.entrypoint.trim())
+  if (input.entryId) body.append('entryId', String(input.entryId))
+  for (const [key, value] of Object.entries(input.entry ?? {})) body.append(key, String(value))
+  return fetchJson<T>(base + path, { method: 'POST', headers: await ensureCsrfHeaders(), body, timeoutMs: 180000 })
+}
+
+export function useInspectMcpPackage() {
+  return useMutation({ mutationFn: (input: PackageUpload) => uploadPackage<LocalPackage>('/packages/inspect', input) })
+}
+
+type McpSubmission = PackageSubmission | { entry: McpEntryInput } | { entryId: number; revision: McpRevisionInput }
 const submitQuery = { submitForReview: true } satisfies NonNullable<
   paths['/api/v1/mcp-management/entries']['post']['parameters']['query']>
 const submitSearch = new URLSearchParams({ submitForReview: String(submitQuery.submitForReview) })
@@ -49,6 +65,7 @@ export function useSubmitMcpPublication() {
   const queries = useQueryClient()
   return useMutation({
     mutationFn: async (submission: McpSubmission) => {
+      if ('files' in submission) return (await uploadPackage<McpEntry>('/packages', submission)).id
       const headers = await ensureCsrfHeaders({ 'Content-Type': 'application/json' })
       const options = { method: 'POST', headers }
       if ('entry' in submission) {
@@ -72,7 +89,11 @@ export function useCreateMcpEntry(onCreated: (id: number) => void) {
   const queries = useQueryClient()
   return useMutation({ mutationFn: (input: McpEntryInput) => fetchJson<McpEntry>(`${base}/entries`, {
     method: 'POST', headers: getCsrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(input),
-  }), onSuccess: (entry) => { onCreated(entry.id); void queries.invalidateQueries({ queryKey: ['mcp-management'] }) } })
+  }), onSuccess: (entry) => {
+    onCreated(entry.id)
+    void queries.invalidateQueries({ queryKey: ['mcp-management'] })
+    void queries.invalidateQueries({ queryKey: ['publications', 'content'] })
+  } })
 }
 export function useMcpCommand() {
   const queries = useQueryClient()
@@ -80,5 +101,10 @@ export function useMcpCommand() {
     fetchJson<McpEntry | McpRevision>(`${base}${command.path}`, { method: command.method ?? 'POST',
       headers: getCsrfHeaders({ 'Content-Type': 'application/json' }),
       body: command.body === undefined ? undefined : JSON.stringify(command.body),
-    }), onSuccess: () => queries.invalidateQueries({ queryKey: ['mcp-management'] }) })
+    }), onSuccess: () => Promise.all([
+      queries.invalidateQueries({ queryKey: ['mcp-management'] }),
+      queries.invalidateQueries({ queryKey: ['publications', 'content'] }),
+      queries.invalidateQueries({ queryKey: ['capability-catalog'] }),
+      queries.invalidateQueries({ queryKey: ['mcp-server-detail'] }),
+    ]) })
 }

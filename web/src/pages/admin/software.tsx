@@ -1,10 +1,13 @@
 import { ApplicationIcon } from '@/shared/components/application-icon'
 import { ReleaseNotes } from '@/features/software/release-notes'
 import { ReleaseNotesDialog } from '@/features/software/release-notes-dialog'
+import { SoftwareProfileEditor } from '@/features/software/software-profile-editor'
 import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { SoftwareDeletionControl } from '@/features/software/management-controls'
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useAuth } from '@/features/auth/use-auth'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatLocalDateTime } from '@/shared/lib/date-time'
 import { Card } from '@/shared/ui/card'
@@ -41,7 +44,7 @@ import {
   runChunkedUpload,
   useAdminSoftwareApps,
   useCreateSoftwareApp,
-  useUpdateSoftwareApp,
+  useDeleteSoftwareApp,
   useCreateSoftwareRelease,
   useUpdateSoftwareReleaseNotes,
   useSetPackageStatus,
@@ -77,34 +80,27 @@ const TARGET_ARCHES = ['X86_64', 'ARM64', 'X86', 'NOARCH']
  */
 export function AdminSoftwarePage() {
   const { t, i18n } = useTranslation()
-  const initial = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
-  const [search, setSearch] = useState(initial.get('slug') ?? '')
-  const [searchInput, setSearchInput] = useState(initial.get('slug') ?? '')
+  const { appId, slug } = useSearch({ from: '/admin/software' })
+  const navigate = useNavigate()
+  const { hasRole } = useAuth()
+  const [search, setSearch] = useState(appId ? '' : slug ?? '')
+  const [searchInput, setSearchInput] = useState(search)
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
   const [createAppOpen, setCreateAppOpen] = useState(false)
-  const [selectedApp, setSelectedApp] = useState<SoftwareAppAdminSummary | null>(null)
+  const [deleting, setDeleting] = useState<SoftwareAppAdminSummary>()
 
-  const { data, isLoading } = useAdminSoftwareApps({
-    keyword: search || undefined,
-    status: statusFilter || undefined,
-    page,
-    size: 20,
-  })
+  const { data, isLoading, error } = useAdminSoftwareApps(appId
+    ? { appId, page: 0, size: 1 }
+    : { keyword: search || undefined, status: statusFilter || undefined, page, size: 20 })
   const categories = useSoftwareCategories()
   const createApp = useCreateSoftwareApp()
   const setAppStatus = useSetSoftwareAppStatus()
   const setGuestAccess = useSetSoftwareGuestAccess()
 
   const apps = data?.items ?? []
-  const activeApp = selectedApp ?? apps.find(app => app.id === Number(initial.get('appId')))
-  useEffect(() => {
-    const refreshed = data?.items.find(app => app.id === selectedApp?.id)
-    if (!refreshed) return
-    // Keep the managed application in sync with catalog refetches so replaced
-    // icons and other server-side edits immediately refresh the detail header.
-    setSelectedApp(current => current?.id === refreshed.id ? { ...current, ...refreshed } : current)
-  }, [data, selectedApp?.id])
+  const activeApp = apps.find(app => app.id === appId)
+  const showList = () => navigate({ to: '/admin/software', search: {}, replace: true })
   const changingActiveApp = activeApp != null && setGuestAccess.variables?.appId === activeApp.id
   const totalElements = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(totalElements / 20))
@@ -120,133 +116,137 @@ export function AdminSoftwarePage() {
 
   const formatDate = (iso: string) => formatLocalDateTime(iso, i18n.language)
   const statusLabel = (status: string) => t(`softwareAdmin.status.${status}`, status)
+  const appActions = (app: SoftwareAppAdminSummary) => (
+    <>
+      <SoftwareProfileEditor app={app} />
+      <Button size="sm" variant="ghost" disabled={setAppStatus.isPending}
+        onClick={() => setAppStatus.mutate({ appId: app.id,
+          action: app.status === 'PUBLISHED' ? 'takedown' : app.status === 'TAKEN_DOWN' ? 'restore' : 'publish' })}>
+        {app.status === 'PUBLISHED' ? t('softwareAdmin.takedown')
+          : app.status === 'TAKEN_DOWN' ? t('softwareAdmin.restore') : t('softwareAdmin.publish')}
+      </Button>
+      {hasRole('SUPER_ADMIN') && (
+        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDeleting(app)}>
+          {t('softwareAdmin.deleteApp')}
+        </Button>
+      )}
+    </>
+  )
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t('softwareAdmin.title')}</h1>
-        <div className="flex flex-wrap items-center gap-3">
+        {appId ? (
+          <Button variant="outline" onClick={showList}>{t('softwareAdmin.backToList')}</Button>
+        ) : <div className="flex flex-wrap items-center gap-3">
           <a className="text-sm font-medium text-primary hover:underline" href={withBasePath('/dashboard/publish?tab=SOFTWARE')}>{t('publication.new')}</a>
           <Button variant="outline" onClick={() => setCreateAppOpen(true)}>{t('softwareAdmin.createApp')}</Button>
+        </div>}
+      </div>
+
+      {error && <p role="alert" className="text-destructive">{error.message}</p>}
+      {!appId && <>
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={t('softwareAdmin.searchPlaceholder')}
+            className="w-64"
+          />
+          <Select value={statusFilter || ALL_STATUS} onValueChange={(value) => setStatusFilter(normalizeSelectValue(value) === ALL_STATUS ? '' : (normalizeSelectValue(value) ?? ''))}>
+            <SelectTrigger className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_STATUS}>{t('softwareAdmin.allStatuses')}</SelectItem>
+              <SelectItem value="DRAFT">{statusLabel('DRAFT')}</SelectItem>
+              <SelectItem value="PUBLISHED">{statusLabel('PUBLISHED')}</SelectItem>
+              <SelectItem value="TAKEN_DOWN">{statusLabel('TAKEN_DOWN')}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          onKeyDown={handleSearchKeyDown}
-          placeholder={t('softwareAdmin.searchPlaceholder')}
-          className="w-64"
-        />
-        <Select value={statusFilter || ALL_STATUS} onValueChange={(value) => setStatusFilter(normalizeSelectValue(value) === ALL_STATUS ? '' : (normalizeSelectValue(value) ?? ''))}>
-          <SelectTrigger className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_STATUS}>{t('softwareAdmin.allStatuses')}</SelectItem>
-            <SelectItem value="DRAFT">{statusLabel('DRAFT')}</SelectItem>
-            <SelectItem value="PUBLISHED">{statusLabel('PUBLISHED')}</SelectItem>
-            <SelectItem value="TAKEN_DOWN">{statusLabel('TAKEN_DOWN')}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <Card>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('softwareAdmin.app')}</TableHead>
-              <TableHead>{t('softwareAdmin.category')}</TableHead>
-              <TableHead>{t('softwareAdmin.status')}</TableHead>
-              <TableHead>{t('softwareAdmin.updatedAt')}</TableHead>
-              <TableHead className="text-right">{t('softwareAdmin.actions')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
+        <Card>
+          <Table className="max-md:block">
+            <TableHeader className="max-md:sr-only">
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  {t('common.loading')}
-                </TableCell>
+                <TableHead>{t('softwareAdmin.app')}</TableHead>
+                <TableHead>{t('softwareAdmin.category')}</TableHead>
+                <TableHead>{t('softwareAdmin.statusColumn')}</TableHead>
+                <TableHead>{t('softwareAdmin.updatedAt')}</TableHead>
+                <TableHead className="text-right">{t('softwareAdmin.actions')}</TableHead>
               </TableRow>
-            ) : apps.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  {t('softwareAdmin.empty')}
-                </TableCell>
-              </TableRow>
-            ) : (
-              apps.map((app) => (
-                <TableRow key={app.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} size="row" />
-                      <div>
-                        <div className="font-medium">{app.name}</div>
-                        <div className="font-mono text-xs text-muted-foreground">@{app.slug}</div>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm">{app.categoryName ?? '—'}</TableCell>
-                  <TableCell className="text-sm">{statusLabel(app.status)}</TableCell>
-                  <TableCell className="text-sm">{formatDate(app.updatedAt)}</TableCell>
-                  <TableCell className="space-x-2 text-right">
-                    <Button size="sm" variant="outline" onClick={() => setSelectedApp(app)}>
-                      {t('softwareAdmin.manage')}
-                    </Button>
-                    {app.status === 'PUBLISHED' ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={setAppStatus.isPending}
-                        onClick={() => setAppStatus.mutate({ appId: app.id, action: 'takedown' })}
-                      >
-                        {t('softwareAdmin.takedown')}
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={setAppStatus.isPending}
-                        onClick={() =>
-                          setAppStatus.mutate({
-                            appId: app.id,
-                            action: app.status === 'TAKEN_DOWN' ? 'restore' : 'publish',
-                          })
-                        }
-                      >
-                        {app.status === 'TAKEN_DOWN'
-                          ? t('softwareAdmin.restore')
-                          : t('softwareAdmin.publish')}
-                      </Button>
-                    )}
+            </TableHeader>
+            <TableBody className="max-md:block">
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    {t('common.loading')}
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-        {totalPages > 1 ? (
-          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
-        ) : null}
-      </Card>
+              ) : apps.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    {t('softwareAdmin.empty')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                apps.map((app) => (
+                  <TableRow key={app.id} className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-3 max-md:p-4">
+                    <TableCell className="max-md:h-auto max-md:p-0">
+                      <div className="flex items-center gap-3">
+                        <ApplicationIcon type="SOFTWARE" slug={app.slug} appId={app.id} iconVersion={app.iconVersion} size="row" />
+                        <div className="min-w-0 [overflow-wrap:anywhere]">
+                          <div className="font-medium">{app.name}</div>
+                          <div className="font-mono text-xs text-muted-foreground">@{app.slug}</div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-sm max-md:hidden">{app.categoryName ?? '—'}</TableCell>
+                    <TableCell className="text-sm max-md:h-auto max-md:p-0">{statusLabel(app.status)}</TableCell>
+                    <TableCell className="text-sm max-md:hidden">{formatDate(app.updatedAt)}</TableCell>
+                    <TableCell className="max-md:col-span-2 max-md:h-auto max-md:p-0">
+                      <div className="flex flex-wrap gap-2 md:justify-end">
+                        <Button size="sm" variant="outline" onClick={() => navigate({
+                          to: '/admin/software', search: { appId: app.id, slug: app.slug },
+                        })}>{t('softwareAdmin.manage')}</Button>
+                        {appActions(app)}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+          {totalPages > 1 ? (
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+          ) : null}
+        </Card>
+      </>}
 
+      {appId && !activeApp && !error && (
+        <p role="status" className="text-muted-foreground">
+          {isLoading ? t('common.loading') : t('softwareAdmin.appMissing')}
+        </p>
+      )}
       {activeApp && (
         <>
-          <Card className="space-y-2 p-4">
+          <Card role="region" aria-label={activeApp.slug} className="space-y-2 p-4">
             <div className="flex flex-wrap items-center gap-3 border-b pb-4">
               <ApplicationIcon type="SOFTWARE" slug={activeApp.slug} appId={activeApp.id} iconVersion={activeApp.iconVersion} />
-              <div className="min-w-0 flex-1">
-                <div className="break-words font-semibold">{activeApp.name}</div>
+              <div className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
+                <div className="font-semibold">{activeApp.name}</div>
+                <p className="break-all text-xs text-muted-foreground">@{activeApp.slug} · {statusLabel(activeApp.status)}</p>
                 <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">
                   {activeApp.description || t('softwareAdmin.noDescription')}
                 </p>
               </div>
-              <SoftwareDescriptionEditor key={`${activeApp.id}-${activeApp.description ?? ''}`} app={activeApp}
-                onSaved={updated => setSelectedApp(updated)} />
-              <SoftwareIconEditor key={activeApp.id} app={activeApp}
-                onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
+              <div className="flex flex-wrap items-center gap-2">
+                <SoftwareIconEditor key={activeApp.id} app={activeApp} />
+                {appActions(activeApp)}
+              </div>
             </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input type="checkbox" className="accent-primary"
@@ -254,24 +254,27 @@ export function AdminSoftwarePage() {
                   ? setGuestAccess.variables.enabled : activeApp.guestAccessEnabled}
                 disabled={setGuestAccess.isPending}
                 aria-describedby="software-guest-access-hint"
-                onChange={event => setGuestAccess.mutate({ appId: activeApp.id, enabled: event.currentTarget.checked }, {
-                  onSuccess: data => setSelectedApp(app => app?.id === activeApp.id
-                    ? { ...app, guestAccessEnabled: data.enabled } : app),
-                })} />
+                onChange={event => setGuestAccess.mutate({ appId: activeApp.id, enabled: event.currentTarget.checked })} />
               {t('softwareAdmin.guestAccess')}
             </label>
             <p id="software-guest-access-hint" className="text-sm text-muted-foreground">{t('softwareAdmin.guestAccessHint')}</p>
             {changingActiveApp && setGuestAccess.error && (
               <p role="alert" className="text-sm text-destructive">{setGuestAccess.error.message}</p>
             )}
-            <CliCommandSetting key={activeApp.id} app={activeApp}
-              onSaved={updated => setSelectedApp(app => app?.id === updated.id ? updated : app)} />
+            <CliCommandSetting key={activeApp.id} app={activeApp} />
           </Card>
           <AppReleaseManager key={activeApp.id} appId={activeApp.id} appSlug={activeApp.slug} appName={activeApp.name}
             formatDate={formatDate} />
         </>
       )}
 
+      {deleting && hasRole('SUPER_ADMIN') && (
+        <DeleteSoftwareDialog app={deleting} onClose={() => setDeleting(undefined)} onDeleted={() => {
+          setDeleting(undefined)
+          if (appId === deleting.id) void showList()
+          else if (apps.length === 1 && page > 0) setPage(page - 1)
+        }} />
+      )}
       <CreateAppDialog
         open={createAppOpen}
         onOpenChange={setCreateAppOpen}
@@ -286,70 +289,45 @@ export function AdminSoftwarePage() {
   )
 }
 
-function SoftwareDescriptionEditor(props: {
+function DeleteSoftwareDialog({ app, onClose, onDeleted }: {
   app: SoftwareAppAdminSummary
-  onSaved: (app: SoftwareAppAdminSummary) => void
+  onClose: () => void
+  onDeleted: () => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const [description, setDescription] = useState(props.app.description ?? '')
-  const save = useUpdateSoftwareApp()
-
-  const submit = () => {
-    save.mutate({
-      appId: props.app.id,
-      request: {
-        name: props.app.name,
-        description: description.trim() || undefined,
-        iconObjectKey: props.app.iconObjectKey ?? undefined,
-        categoryCode: props.app.categoryCode ?? undefined,
-      },
-    }, {
-      onSuccess: app => {
-        // The profile endpoint returns the public summary. Keep admin-only
-        // fields from the selected row until the admin list refetch completes.
-        props.onSaved({ ...props.app, description: app.description })
-        setOpen(false)
-      },
-    })
-  }
+  const [confirmation, setConfirmation] = useState('')
+  const remove = useDeleteSoftwareApp()
+  const matches = confirmation.trim() === app.slug
 
   return (
-    <>
-      <Button size="sm" variant="outline" onClick={() => {
-        setDescription(props.app.description ?? '')
-        setOpen(true)
-      }}>
-        {t('softwareAdmin.editDescription')}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('softwareAdmin.editDescription')}</DialogTitle>
-            <DialogDescription>{t('softwareAdmin.editDescriptionDescription', { name: props.app.name })}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="software-app-description-edit">{t('softwareAdmin.description')}</Label>
-            <Textarea
-              id="software-app-description-edit"
-              value={description}
-              maxLength={20000}
-              rows={8}
-              onChange={event => setDescription(event.target.value)}
-            />
-          </div>
-          {save.error ? <p role="alert" className="text-sm text-destructive">{save.error.message}</p> : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-            <Button onClick={submit} disabled={save.isPending}>{t('common.save')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open onOpenChange={open => { if (!open && !remove.isPending) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="break-words">{t('softwareAdmin.deleteAppTitle', { name: app.name })}</DialogTitle>
+          <DialogDescription>{t('softwareAdmin.deleteAppWarning')}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label className="break-all" htmlFor="delete-app-slug">{t('softwareAdmin.confirmAppSlug', { slug: app.slug })}</Label>
+          <Input id="delete-app-slug" autoComplete="off" value={confirmation} disabled={remove.isPending}
+            onChange={event => setConfirmation(event.target.value)} />
+        </div>
+        {remove.error && <p role="alert" className="text-sm text-destructive">{remove.error.message}</p>}
+        <DialogFooter>
+          <Button variant="outline" disabled={remove.isPending} onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="destructive" disabled={!matches || remove.isPending}
+            onClick={() => remove.mutate({ id: app.id, slug: confirmation.trim() }, {
+              onSuccess: () => {
+                toast.success(t('softwareAdmin.appDeleted', { name: app.name }))
+                onDeleted()
+              },
+            })}>{t('softwareAdmin.confirmDeleteApp')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
-function CliCommandSetting({ app, onSaved }: { app: SoftwareAppAdminSummary; onSaved: (app: SoftwareAppAdminSummary) => void }) {
+function CliCommandSetting({ app }: { app: SoftwareAppAdminSummary }) {
   const { t } = useTranslation()
   const save = useSetSoftwareCliCommand()
   const [draft, setDraft] = useState<string>()
@@ -364,7 +342,7 @@ function CliCommandSetting({ app, onSaved }: { app: SoftwareAppAdminSummary; onS
         aria-describedby="software-cli-hint" onChange={event => setDraft(event.target.value)} />
       <Button variant="outline" disabled={invalid || value === (app.cliCommand ?? '') || save.isPending}
         onClick={() => save.mutate({ appId: app.id, cliCommand: value || null }, {
-          onSuccess: updated => { setDraft(undefined); onSaved(updated) },
+          onSuccess: () => setDraft(undefined),
         })}>{t('common.save')}</Button>
     </div>
     <p id="software-cli-hint" className="text-sm text-muted-foreground">{t('softwareAdmin.cliHint')}</p>

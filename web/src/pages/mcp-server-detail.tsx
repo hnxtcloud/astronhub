@@ -10,6 +10,7 @@ import { ApiError } from '@/api/client'
 import { useMcpServerDetail, type McpConnectionProfile } from '@/features/mcp/mcp-api'
 import { buildMcpClientConfiguration } from '@/features/mcp/connection-configuration'
 import { copyToClipboard } from '@/shared/lib/clipboard'
+import { LocalPackageInstall } from '@/features/mcp/local-package-install'
 import { Button } from '@/shared/ui/button'
 
 export function McpServerDetailPage() {
@@ -47,7 +48,10 @@ export function McpServerDetailPage() {
               <p className="text-sm text-muted-foreground">{t('mcpDetail.revision', { revision: query.data.configuration.revision })}</p>
             </div>
           </header>
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          {query.data.configuration.localPackage && query.data.configuration.revision
+            ? <LocalPackageInstall namespace={namespace} slug={slug} revision={query.data.configuration.revision}
+                key={`${namespace}/${slug}@${query.data.configuration.revision}`} manifest={query.data.configuration.localPackage} />
+            : <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <div className="space-y-4 rounded-lg border bg-card p-5">
               {query.data.configuration.description && <p className="max-w-[70ch] whitespace-pre-wrap leading-7">{query.data.configuration.description}</p>}
 
@@ -66,7 +70,7 @@ export function McpServerDetailPage() {
               ))}
             </div>
             {selected && <ConnectionProfile key={`${slug}-${query.data.configuration.revision}-${selected.profileKey}`} profile={selected} serverName={slug} />}
-          </div>
+          </div>}
         </>
       )}
     </div>

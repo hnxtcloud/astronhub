@@ -54,7 +54,7 @@ xthub self-update
 
 使用 `xthub self-update --check` 只检查版本，`--dry-run` 效果相同。添加 `--json` 可读取当前版本、最新版本和是否已更新。追加 `--registry https://hub.example/internal/` 可为本次更新指定 xthub 站点，包含部署前缀。更新完成后执行 `xthub --version` 查看版本。已是最新版或当前版本更高时不会重新安装。
 
-0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.5.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
+0.3.0 及更早版本需先从首页下载新版，在下载目录执行一次 `npm install -g ./xthub-cli-0.6.1.tgz --offline --ignore-scripts`。自更新要求 Node.js 22+ 和 npm，当前命令须来自同一 npm 的全局安装目录。通过 npx 或 pnpm dlx 运行时，直接指定新版包即可。
 
 更新从站点读取 `registry/cli/xthub-cli/latest.json`，核对包大小和 SHA-256。使用 CLI 专用 npm 仓库时，读取 `xthub-cli/latest`，校验同一仓库内的 `dist.tarball` 和 `dist.integrity`（SHA-512 或 SHA-256）。请使用可信的发布源，优先选择 HTTPS。摘要来自同一发布源，无法替代发布者签名。CLI 会核对包名、版本、命令入口，再让 npm 离线安装已校验的包并禁用安装脚本。缺少摘要或校验不通过时停止，保留当前版本。
 
@@ -101,7 +101,7 @@ npm pack ./dist/xthub-cli --pack-destination ./dist
 在另一个项目中安装打包产物：
 
 ```powershell
-npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.5.1.tgz
+npm install -g C:/Project/astronhub/cli/dist/xthub-cli-0.6.1.tgz
 xthub --version
 ```
 
@@ -109,7 +109,7 @@ xthub --version
 首次获取 CLI 时，npm/pnpm 本身也需要配置公司 registry。
 
 制作可拷贝到内网的发布工具包：在 `cli` 目录执行 `bun run prepare:xthub-intranet`。
-产物为 `dist/xthub-cli-intranet-0.5.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
+产物为 `dist/xthub-cli-intranet-0.6.1.zip`，包含安装包、校验文件、跨平台发布脚本和内网操作说明。
 内网无需源码或 Bun，使用 Node/npm 即可上传；发布应指定可写的 hosted 仓库地址。
 
 ## 查看和修改配置
@@ -232,9 +232,38 @@ astronhub mcp update @team/demo -a codex --yes
 astronhub mcp remove @team/demo -a codex --yes
 ```
 
-有多个可用连接时需选定 `--profile`。Codex 使用 `CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），Claude Code 和 generic 使用当前项目的 `.mcp.json`。支持 stdio 和流式 HTTP，后两种宿主还支持旧版 HTTP SSE。预览后核对命令、参数、目标 URL 和配置路径。CLI 只写入并核对配置，宿主启动或连接服务后才能验证服务可用性。
+有多个可用连接时需选定 `--profile`。Codex 使用 `CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），Claude Code 和 generic 使用当前项目的 `.mcp.json`。支持 stdio 和流式 HTTP，后两种宿主还支持旧版 HTTP SSE。预览后核对命令、参数、目标 URL 和配置路径。导入 `server.json` 或填写地址的条目仅写入配置，宿主启动或连接服务后才能验证服务可用性。
 
 `--set` 可重复，仅用于公开变量，值会保存在本机。密钥由宿主环境提供。HTTP 的 `--bearer-env` 接受环境变量名。stdio 的秘密变量通过配置中的环境引用传入，禁止把它们嵌入命令参数。遇到同名的非受管配置或本地改动时停止，保留原配置。
+
+#### 本地 MCP 安装包
+
+0.6.0 起，详情页可为选定宿主生成一次性授权命令。例如在目标项目终端运行以下命令，再在该站点的详情页点击「一键安装」。
+
+```powershell
+xthub mcp bridge @team/dbx@1 -a claude-code --registry https://xthub.example.com --yes
+```
+
+仅在本机回环地址监听 47836 端口。命令限定站点、宿主和修订，成功后关闭，最多等待 10 分钟。去掉坐标、宿主和 `--yes` 时，终端会在安装前显示文件摘要和目标路径，等待确认。私有资源需要 CLI 登录。浏览器不允许连接 localhost 时可以直接使用下面的安装命令。
+
+以 DBX 为例，`@1` 指 xthub 的修订号，省略时使用当前已发布修订。可将 `codex` 改为 `claude-code` 或 `generic`。非默认站点可附加 `--registry https://xthub.example.com`。
+
+```powershell
+xthub install mcp:@team/dbx@1 -a codex --dry-run
+xthub install mcp:@team/dbx@1 -a codex --yes
+xthub update mcp:@team/dbx -a codex --yes
+xthub uninstall mcp:@team/dbx -a codex --yes
+```
+
+预览只读取元数据。确认后，CLI 从同一站点下载适配当前平台的文件，逐个核对长度和 SHA-256，安装到 CLI 数据目录下的 `mcp-packages`，再写入宿主配置。
+
+- npm TAR / TGZ 需要 Node.js，所有依赖须随包提供且能平铺为每个包名一个版本。CLI 不执行安装脚本。DBX 在 Windows x64 上需要主包与对应版本的 `@dbx-app/mcp-win32-x64`。
+- Python wheel 需要 Python 3 和 pip。CLI 只在上传的 wheel 中解析依赖，拒绝 URL 依赖。
+- 0.6.1 起支持打包好的 Node.js ZIP。CLI 使用 node 加载包内 JS、MJS 或 CJS 入口，不安装 npm 依赖。对于小写 `<name>-mcp.mjs` 等入口，CLI 通过 `<NAME>_CONFIG_DIR` 指向独立的个人目录，升级和卸载均保留该目录。
+- 内网 OCR 使用 `ocr-mcp-node.zip`。在安装结果的 `localPackage.configDir` 或网页授权终端提示的目录内编辑 `.env`，填写 `OCR_API_KEY`。文件放在 `input` 下，重启 MCP 客户端。真实识别需要内网服务和有效密钥。
+- 原生 ZIP 或 Windows EXE 使用包内指定的启动文件。
+
+安装不会启动程序。重新加载宿主后验证服务。DBX 可先在「设置 → MCP」授权只读连接，再调用 `dbx_list_connections`。本地安装目录发生改动时 CLI 会保留文件并停止操作。当前离线清单导出不支持本地 MCP 安装包。
 
 ### 清单、更新与恢复
 

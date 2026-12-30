@@ -121,6 +121,7 @@ public class RouteSecurityPolicyRegistry {
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers/*/*"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers/*/*/connection-profiles"),
+            RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/mcp-servers/*/*/packages/*/*"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/v1/catalog/search"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/web/skills"),
             RouteAuthorizationPolicy.permitAll(HttpMethod.GET, "/api/web/skills/*/*"),

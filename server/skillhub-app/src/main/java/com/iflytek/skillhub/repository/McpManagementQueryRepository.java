@@ -134,7 +134,8 @@ public class McpManagementQueryRepository {
                 .toList();
         return new McpRevisionView(revision.getId(), revision.getRevisionNumber(), revision.getStatus().name(),
                 revision.getDescription(), revision.getSourceKind(), revision.getLocalCuration(),
-                revision.getCreatedAt(), revision.getPublishedAt(), profileViews, reviewViews);
+                revision.getCreatedAt(), revision.getPublishedAt(), profileViews, reviewViews,
+                McpPackageSnapshot.read(revision, mapper));
     }
 
     private McpProfileView profileView(McpConnectionProfile profile) {

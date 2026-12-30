@@ -91,6 +91,8 @@ class SoftwareTransferIntegrationTest {
 
     @Autowired
     private com.iflytek.skillhub.service.SoftwarePackageDeletionService deletionService;
+    @Autowired
+    private com.iflytek.skillhub.service.SoftwareApplicationDeletionService applicationDeletion;
 
     @Autowired private SoftwareApplicationService applicationService;
 
@@ -210,6 +212,28 @@ class SoftwareTransferIntegrationTest {
         java.nio.file.Files.write(java.nio.file.Path.of("./target/sw-transfer-base").resolve(intent.getObjectKey()), "xyz".getBytes());
         assertThatThrownBy(() -> uploadAppService.complete(session.id(), "admin-1"))
                 .isInstanceOf(DomainConflictException.class).hasMessageContaining("error.software.upload.chunkConflict");
+    }
+
+    @Test
+    void deletingAnApplicationBlocksOldReleaseUploadsAndReclaimsPackageStorage() throws Exception {
+        seedPolicyAndAccount();
+        Long appId = createPublishedApp();
+        Long releaseId = createRelease(appId);
+        String slug = applicationRepository.findById(appId).orElseThrow().getSlug();
+        var request = new SoftwareUploadSessionCreateRequest(
+                releaseId, "wrong.zip", "ZIP", "WINDOWS", "X86_64", null, null, "1", 3);
+        var session = uploadAppService.createSession(request, "admin-1");
+        uploadAppService.putChunk(session.id(), 1, 3, new ByteArrayInputStream("abc".getBytes()), "admin-1");
+        Long id = uploadAppService.complete(session.id(), "admin-1").packageRevisionId();
+        applicationDeletion.deleteApp(appId, slug, "super-admin",
+                new com.iflytek.skillhub.service.AuditRequestContext("127.0.0.1", "test"));
+        assertThat(applicationRepository.findById(appId)).isEmpty();
+        assertThatThrownBy(() -> uploadAppService.createSession(request, "admin-1"))
+                .hasMessageContaining("error.software.app.notFound");
+        assertThat(deletionService.status(id).status()).isEqualTo("PENDING");
+        deletionService.process(id);
+        assertThat(deletionService.status(id).status()).isEqualTo("COMPLETED");
+        assertThat(quotaService.totalCommittedBytes()).isZero();
     }
 
     @Test

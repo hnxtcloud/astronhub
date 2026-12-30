@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Clock;
 import java.time.Instant;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * A software application in the software center. Applications are a
@@ -22,13 +23,14 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "software_application")
+@SQLRestriction("deleted_at is null")
 public class SoftwareApplication {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 100)
+    @Column(nullable = false, length = 100)
     private String slug;
 
     @Column(nullable = false, length = 200)
@@ -59,6 +61,9 @@ public class SoftwareApplication {
 
     @Column(name = "cli_command", length = 64)
     private String cliCommand;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @Version
     @Column(name = "entity_version", nullable = false)
@@ -116,6 +121,13 @@ public class SoftwareApplication {
             throw new DomainBadRequestException("error.software.icon.invalid");
         }
         return key;
+    }
+
+    public void markDeleted(String actorId, Instant now) {
+        status = SoftwareApplicationStatus.TAKEN_DOWN;
+        guestAccessEnabled = false;
+        deletedAt = now;
+        updatedBy = actorId;
     }
 
     public void publish() {

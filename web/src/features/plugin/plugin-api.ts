@@ -20,7 +20,7 @@ export type PluginCommandBody = components['schemas']['PluginProjectUpdateReques
   | components['schemas']['PluginReleaseCreateRequest']
   | components['schemas']['PluginDraftUpdateRequest']
   | components['schemas']['PluginReviewRequest']
-type PluginProjectPage = Omit<RequiredGenerated<components['schemas']['PageResponsePluginProjectView']>,
+export type PluginProjectPage = Omit<RequiredGenerated<components['schemas']['PageResponsePluginProjectView']>,
   'items'> & { items: PluginProject[] }
 const base = '/api/v1/plugin-management'
 
@@ -42,10 +42,6 @@ export function usePluginTargets() {
   })
 }
 
-export function usePluginProjects(page: number, pendingReview: boolean, enabled = true) {
-  return useQuery({ queryKey: ['plugin-management', 'projects', page, pendingReview], enabled, queryFn: () =>
-    fetchJson<PluginProjectPage>(`${base}/projects?page=${page}&size=20&pendingReview=${pendingReview}`) })
-}
 export function usePluginProject(id: number | null) {
   return useQuery({ queryKey: ['plugin-management', 'project', id], enabled: id !== null,
     queryFn: () => fetchJson<PluginProject>(`${base}/projects/${id}`),

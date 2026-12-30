@@ -353,7 +353,7 @@ test('E. 软件手工ZIP发布与真实下载SHA256 E01–E27', async ({ browser
   await step('E19', async () => { await page.locator('#software-confirm-raw-fields').fill(JSON.stringify({ ProductVersion: '1.0.0', ManualEntry: runId })); expect(JSON.parse(await page.locator('#software-confirm-raw-fields').inputValue())).toHaveProperty('ProductVersion', '1.0.0') })
   await step('E20', async () => { await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click(); await expect(row.getByRole('button', { name: '发布', exact: true })).toBeVisible() })
   await step('E21', async () => { await row.getByRole('button', { name: '发布', exact: true }).click(); await expect(row.getByText('已发布', { exact: true })).toBeVisible() })
-  await step('E22', async () => { await appRow(page).getByRole('button', { name: '发布', exact: true }).click(); await expect(appRow(page).getByRole('button', { name: '下架', exact: true })).toBeVisible(); const value = ledger(); value.application!.published = true; save(value) })
+  await step('E22', async () => { const app = page.getByRole('region', { name: appSlug, exact: true }); await app.getByRole('button', { name: '发布', exact: true }).click(); await expect(app.getByRole('button', { name: '下架', exact: true })).toBeVisible(); const value = ledger(); value.application!.published = true; save(value) })
   const user = await session(browser, 'ordinary-user'); await login(user, 'author')
   await step('E23', async () => { await user.goto('/software'); await expect(user.getByText(appName, { exact: true })).toBeVisible() })
   await step('E24', async () => { await user.getByText(appName, { exact: true }).click(); await expect(user.getByText('1.0.0', { exact: true }).first()).toBeVisible() })

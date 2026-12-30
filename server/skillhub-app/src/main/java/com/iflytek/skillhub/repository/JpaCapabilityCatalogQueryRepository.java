@@ -155,7 +155,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
             return new McpConnectionProfilesResponse(
                     revision.getRevisionNumber(), revision.getDescription(), revision.getPublishedAt(),
                     mcpConnectionProfileRepository.findByRevisionIdOrderByProfileKey(revision.getId()).stream()
-                            .map(this::toMcpProfile).toList());
+                            .map(this::toMcpProfile).toList(), revision.getId(), McpPackageSnapshot.read(revision, objectMapper));
         });
     }
 
@@ -201,7 +201,7 @@ public class JpaCapabilityCatalogQueryRepository implements CapabilityCatalogQue
         };
         return new McpConnectionProfileResponse(profile.getProfileKey(), profile.getDisplayName(),
                 profile.getTransportType(), profile.getEndpointTemplate(), profile.getCommandTemplate(),
-                arguments, variables, valid);
+                arguments, variables, valid && !"xthub-local-package".equals(profile.getCommandTemplate()));
     }
 
     private JsonNode profileArray(String value) throws java.io.IOException {

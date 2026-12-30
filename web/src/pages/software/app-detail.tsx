@@ -8,6 +8,7 @@ import type { SoftwareAppDetail, SoftwarePackage } from '@/api/types'
 import { useAuth } from '@/features/auth/use-auth'
 import { withBasePath } from '@/shared/lib/base-path'
 import { catalogReturnPath } from '@/features/catalog-search/catalog-path'
+import { SoftwareProfileEditor } from '@/features/software/software-profile-editor'
 import { SoftwareIconEditor } from '@/features/software/software-icon-editor'
 import { ReleaseNotes } from '@/features/software/release-notes'
 import { ApplicationIcon } from '@/shared/components/application-icon'
@@ -106,7 +107,7 @@ function DownloadPanel({ app, pkg, guest }: { app: SoftwareAppDetail; pkg: Softw
   )
 }
 
-function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; guest: boolean; canEditIcon: boolean }) {
+function PublishedApp({ app, guest, canEditProfile }: { app: SoftwareAppDetail; guest: boolean; canEditProfile: boolean }) {
   const { t, i18n } = useTranslation()
   const [selectedId, setSelectedId] = useState<number>()
   const releases = app.releases.map(release => ({
@@ -131,7 +132,12 @@ function PublishedApp({ app, guest, canEditIcon }: { app: SoftwareAppDetail; gue
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold leading-7">{app.name}</h1>
-            {canEditIcon && <SoftwareIconEditor app={app} />}
+            {canEditProfile && (
+              <>
+                <SoftwareProfileEditor app={app} />
+                <SoftwareIconEditor app={app} />
+              </>
+            )}
             {app.categoryName && <span className="rounded bg-secondary px-2 text-xs leading-6 text-primary">{app.categoryName}</span>}
           </div>
           {app.description && <p className="whitespace-pre-line text-muted-foreground">{app.description}</p>}
@@ -188,12 +194,12 @@ export function SoftwareAppDetailPage() {
   const { t } = useTranslation()
   const { slug } = useParams({ from: '/software/apps/$slug' })
   const { user, isLoading: authLoading } = useAuth()
-  const canEditIcon = user?.platformRoles?.some(role => role === 'SOFTWARE_ADMIN' || role === 'SUPER_ADMIN') ?? false
+  const canEditProfile = user?.platformRoles?.some(role => role === 'SOFTWARE_ADMIN' || role === 'SUPER_ADMIN') ?? false
   const detail = useAppDetail(slug, user?.userId ?? null, authLoading)
   return (
     <div className="market-container space-y-6 py-6 text-sm leading-[22px] [overflow-wrap:anywhere]">
       {authLoading || detail.isLoading ? <p role="status">{t('common.loading')}</p> : !detail.isError && detail.data ? (
-        <PublishedApp key={slug} app={detail.data} guest={!user} canEditIcon={canEditIcon} />
+        <PublishedApp key={slug} app={detail.data} guest={!user} canEditProfile={canEditProfile} />
       ) : (
         <div role="alert" className="space-y-3">
           <p>{detail.error?.message || t('softwareAppDetail.notFound')}</p>

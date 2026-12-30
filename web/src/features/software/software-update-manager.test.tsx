@@ -155,3 +155,56 @@ it('leaves a business label blank and derives the Mac platform from the package'
   expect((screen.getByLabelText('softwareUpdates.os') as HTMLSelectElement).value).toBe('MACOS')
   expect((screen.getByLabelText('softwareUpdates.arch') as HTMLSelectElement).value).toBe('ARM64')
 })
+
+it('restores the last successful channel per app from fresh server data without preselecting a release', async () => {
+  const channels = [
+    { id: 10, slug: 'windows-stable', virtualProjectPath: 'team/app' },
+    { id: 11, slug: 'mac-stable', virtualProjectPath: 'apps/demo' },
+  ]
+  const writes: unknown[] = []
+  document.cookie = 'XSRF-TOKEN=test'
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body))
+      writes.push(body)
+      if (body.slug !== channels[0].slug) return Response.json({ code: 400, msg: 'Rejected' }, { status: 400 })
+      Object.assign(channels[0], body)
+      return Response.json({ code: 0, data: channels[0] })
+    }
+    const data = url.includes('update-source') ? { anonymousEnabled: false, channels: url.includes('/7/') ? channels : [] }
+      : [{ id: 5, tag: 'v1.0.0', targetOs: 'WINDOWS', targetArch: 'X86_64', channel: 'stable', variant: 'default' }]
+    return Response.json({ code: 0, data })
+  }))
+  const form = (appId: number) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <SoftwareUpdateSourceManager appId={appId} appSlug={appId === 7 ? 'demo' : 'other'} />
+  </QueryClientProvider>
+  const view = render(form(7))
+  const path = () => screen.getByLabelText('softwareUpdates.project') as HTMLInputElement
+  const slug = () => screen.getByLabelText('softwareUpdates.channelSlug')
+  const save = () => screen.getByRole('button', { name: 'softwareUpdates.saveChannel' })
+  await waitFor(() => expect(slug()).toMatchObject({ value: 'mac-stable' }))
+  fireEvent.change(slug(), { target: { value: 'windows-stable' } })
+  expect(path().value).toBe('team/app')
+  fireEvent.change(path(), { target: { value: 'apps/demo' } })
+  expect(screen.getByRole('alert').textContent).toBe('softwareUpdates.pathTaken')
+  fireEvent.click(screen.getByText('softwareUpdates.useSaved'))
+  expect(path().value).toBe('team/app')
+  fireEvent.change(path(), { target: { value: 'team/custom' } })
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '5' } })
+  fireEvent.click(save())
+  await screen.findByText(/windows-stable → team\/custom/)
+  expect(writes[0]).toMatchObject({ slug: 'windows-stable', virtualProjectPath: 'team/custom', targetReleaseId: 5 })
+  fireEvent.change(slug(), { target: { value: 'preview' } })
+  expect(path().value).toBe('apps/demo-preview')
+  fireEvent.click(save())
+  await screen.findByText('Rejected')
+  view.rerender(form(8))
+  await waitFor(() => expect(path().value).toBe('apps/other'))
+  channels[0].virtualProjectPath = 'team/renamed'
+  view.rerender(form(7))
+  await waitFor(() => expect(path().value).toBe('team/renamed'))
+  expect(slug()).toMatchObject({ value: 'windows-stable' })
+  expect(screen.getByRole('combobox')).toMatchObject({ value: '' })
+  expect(save()).toMatchObject({ disabled: true })
+  localStorage.removeItem('/admin/software/7/last-channel')
+})

@@ -56,6 +56,7 @@ export async function capture(catalog: Catalog, entry: Requirement, pin: Pin, di
   } else if (ref.kind === 'mcp') {
     const path = 'mcp-servers/' + ref.namespace + '/' + ref.slug + '/connection-profiles'
     const detail = await catalog.data<Schema['McpConnectionProfilesResponse']>(path)
+    if ('localPackage' in detail && detail.localPackage != null) invalid('Local MCP packages cannot be exported as configuration-only snapshots')
     if (String(detail.revision) !== pin.version) invalid('MCP revision changed')
     const candidates = detail.profiles?.filter(p => p.configurationAvailable && p.transportType !== 'CUSTOM' &&
       (!entry.profile || p.profileKey === entry.profile)) ?? []

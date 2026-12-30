@@ -6,6 +6,7 @@ import java.util.Optional;
 /** Aggregate persistence port for update snapshots. */
 public interface SoftwareUpdateReleaseRepository {
     SoftwareUpdateRelease save(SoftwareUpdateRelease release);
+    List<SoftwareUpdateRelease> findByApplicationIdOrderByIdAsc(Long applicationId);
     void delete(SoftwareUpdateRelease release);
     Optional<SoftwareUpdateRelease> findById(Long id);
     Optional<SoftwareUpdateRelease> findLockedById(Long id);

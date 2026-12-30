@@ -283,6 +283,10 @@ Public API 的可见性规则：
 
 使用 Bearer Token 时，统一搜索 `GET /api/v1/catalog/search` 仅向具有 `software:read` 的令牌返回软件。该范围允许读取 `GET /api/v1/software/apps`、`GET /api/v1/software/apps/{slug}` 和 `GET /api/v1/software/categories`，通过 `POST /api/v1/software/packages/{packageId}/download-sessions` 创建下载会话，并通过 `GET` 或 `HEAD /api/v1/software/downloads/{sessionId}` 读取文件或元数据。下载会话继续校验所属用户、有效期和发布状态。该范围不允许软件管理和机器发布。
 
+软件管理列表 `GET /api/v1/admin/software/apps` 支持可选的 `appId` 精确筛选，计数和分页使用同一条件。软件管理员或超级管理员可以通过 `PUT /api/v1/admin/software/apps/{id}` 更新显示名称、说明、图标引用和分类，名称必填且最多 200 个字符。软件标识不变。
+
+只有超级管理员能调用 `DELETE /api/v1/admin/software/apps/{id}?confirmSlug={slug}`。服务端锁定应用并逐字核对标识，标识不匹配返回 400，安装包或更新文件正在上传时返回 409。写操作要求会话和 CSRF。成功后应用立即退出目录和管理列表，原 ID 不可恢复，标识可以重新使用。删除记录和审计保留，后台清理安装包及更新文件，清理完成后才释放相应配额。
+
 软件管理员可以通过 `PUT /api/v1/admin/software/apps/{id}/guest-access` 和请求体 `{"enabled":true}` 为单个应用开启访客访问。写入需要软件管理员或超级管理员会话及 CSRF。该设置默认关闭，管理员列表通过 `guestAccessEnabled` 返回当前值。
 
 软件管理员或超级管理员可在软件详情页或软件管理中选择「替换图标」。使用带 CSRF 的会话向 `/api/v1/admin/software/apps/{id}/icon` 发送 POST（multipart 的 `file` 字段）或 DELETE（恢复默认图标）。上传仅支持 PNG 和 JPEG，最大 2 MiB，宽高各不超过 2048 像素。服务端等比缩放至最长边 256 像素以内并转存为 PNG，不修改发布状态、版本或安装包。
@@ -618,3 +622,10 @@ Parts:
 生成两份独立的 OpenAPI spec：
 - `openapi-native.json`：skillhub Native API，用于前端 SDK 生成
 - `openapi-compat-clawhub.json`：ClawHub 兼容层 API，用于兼容性测试和文档
+
+## 本地 MCP 包
+
+- `POST /api/v1/mcp-management/packages/inspect` 接收 multipart 的重复字段 `files`（首项为主包）及可选 `entrypoint`，返回 `McpLocalPackage`。检查阶段不保存包。
+- `POST /api/v1/mcp-management/packages` 以相同方式重新提交文件。新条目需提供 `namespaceId`、`displayName`、`slug`，`visibility` 默认 `PRIVATE`。已有条目提供 `entryId`。服务端重算摘要，提交审核并返回管理视图。两个写入口均使用登录会话及 CSRF。
+- `GET /api/v1/mcp-servers/{namespace}/{slug}/connection-profiles` 在本地包修订上返回 `localPackage`，包含类型、入口、支持平台、有序文件清单、字节数和 SHA-256。旧客户端通过 `configurationAvailable=false` 跳过本地包占位模板。
+- `GET /api/v1/mcp-servers/{namespace}/{slug}/packages/{revision}/{sha256}` 下载指定文件。`revision` 为修订序号，`sha256` 为小写十六进制摘要。每次读取均检查当前已发布修订与目录权限。隐藏、归档、不可见、修订或摘要不匹配时返回 404。成功返回 `application/octet-stream`。

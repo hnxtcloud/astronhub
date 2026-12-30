@@ -39,8 +39,10 @@ class SoftwareUploadSessionServiceTest {
         releaseRepository = mock(SoftwareReleaseRepository.class);
         policyService = mock(SoftwarePolicyService.class);
         quotaService = mock(SoftwareQuotaService.class);
+        var applications = mock(SoftwareApplicationRepository.class);
+        when(applications.findLockedById(1L)).thenReturn(Optional.of(mock(SoftwareApplication.class)));
         service = new SoftwareUploadSessionService(sessionRepository, chunkRepository,
-                releaseRepository, policyService, quotaService);
+                releaseRepository, applications, policyService, quotaService);
 
         release = new SoftwareRelease(1L, "1.0.0", "notes", "admin-1");
         when(releaseRepository.findById(10L)).thenReturn(Optional.of(release));

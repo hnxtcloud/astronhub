@@ -67,6 +67,7 @@ public class SoftwareUpdateAppService {
                 if (grouping.isPendingMetadata()) {
                     throw new DomainBadRequestException("error.software.update.pendingMetadata");
                 }
+                applications.findLockedById(grouping.getApplicationId()).orElseThrow(() -> missing("application"));
                 requireAvailableIdentity(grouping.getApplicationId(), request);
                 var release = releases.save(new SoftwareUpdateRelease(grouping.getApplicationId(), grouping.getId(),
                         request.machineVersion(), request.tag(), request.targetOs(), request.targetArch(), request.channel(),
@@ -114,7 +115,7 @@ public class SoftwareUpdateAppService {
 
     public SoftwareUpdateSourceResponse setAnonymous(Long applicationId, boolean enabled, String actor) {
         return tx.execute(status -> {
-            applications.findById(applicationId).orElseThrow(() -> missing("application"));
+            applications.findLockedById(applicationId).orElseThrow(() -> missing("application"));
             var source = sources.findById(applicationId).orElseGet(() -> new SoftwareUpdateSource(applicationId));
             source.setAnonymousEnabled(enabled);
             sources.save(source);
@@ -125,7 +126,7 @@ public class SoftwareUpdateAppService {
 
     public SoftwareUpdateChannelResponse saveChannel(Long applicationId, SoftwareUpdateChannelRequest request, String actor) {
         return tx.execute(status -> {
-            applications.findById(applicationId).orElseThrow(() -> missing("application"));
+            applications.findLockedById(applicationId).orElseThrow(() -> missing("application"));
             var channel = channels.findByApplicationIdAndSlug(applicationId, request.slug())
                     .orElseGet(() -> new SoftwareUpdateChannel(applicationId, request.slug()));
             channels.findByVirtualProjectPath(request.virtualProjectPath()).ifPresent(existing -> {
@@ -284,18 +285,33 @@ public class SoftwareUpdateAppService {
         List<Long> cleanupIds = tx.execute(status -> {
             var release = locked(id);
             release.requireDraft();
-            List<Long> pending = new ArrayList<>();
-            for (var upload : uploads.findLockedByReleaseIdOrderByIdAsc(id)) {
-                upload.detachFromDeletedDraft();
-                if (!"CLEANED".equals(upload.getState())) pending.add(upload.getId());
-            }
-            // Only auxiliary uploads belong to the draft. Installer bytes belong to the package.
-            assets.findByReleaseIdOrderByIdAsc(id).forEach(assets::delete);
-            releases.delete(release);
+            List<Long> pending = detachRelease(release);
             record("software.update.draft.delete", id, actor);
             return pending;
         });
         cleanupIds.forEach(this::cleanupDetachedUpload);
+    }
+
+    // Called with the application locked. The scheduled cleaner can only see detached
+    // uploads after commit, so a later failure cannot destroy files on rollback.
+    void deleteApplicationUpdates(Long appId, String actor) {
+        channels.findByApplicationIdOrderByIdAsc(appId).forEach(channels::delete);
+        for (var release : releases.findByApplicationIdOrderByIdAsc(appId)) {
+            detachRelease(locked(release.getId()));
+            record("software.update.delete", release.getId(), actor);
+        }
+    }
+
+    private List<Long> detachRelease(SoftwareUpdateRelease release) {
+        List<Long> pending = new ArrayList<>();
+        for (var upload : uploads.findLockedByReleaseIdOrderByIdAsc(release.getId())) {
+            upload.detachFromDeletedRelease();
+            if (!"CLEANED".equals(upload.getState())) pending.add(upload.getId());
+        }
+        // Only auxiliary uploads belong to the release. Installer bytes belong to the package.
+        assets.findByReleaseIdOrderByIdAsc(release.getId()).forEach(assets::delete);
+        releases.delete(release);
+        return pending;
     }
 
     private void cleanupDetachedUpload(Long cleanupId) {

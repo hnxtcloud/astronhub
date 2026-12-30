@@ -29,7 +29,8 @@ import java.util.Set;
 public class McpCatalogWorkflow {
     public static final String SOURCE_MANUAL = "MANUAL";
     public static final String SOURCE_SERVER_JSON = "SERVER_JSON";
-    private static final Set<String> SOURCE_KINDS = Set.of(SOURCE_MANUAL, SOURCE_SERVER_JSON);
+    public static final String SOURCE_LOCAL_PACKAGE = "LOCAL_PACKAGE";
+    private static final Set<String> SOURCE_KINDS = Set.of(SOURCE_MANUAL, SOURCE_SERVER_JSON, SOURCE_LOCAL_PACKAGE);
     private static final int MAX_TEMPLATE_LENGTH = 2000;
     private static final int MAX_METADATA_LENGTH = 30000;
     private static final int MAX_SNAPSHOT_LENGTH = 200000;
@@ -127,6 +128,9 @@ public class McpCatalogWorkflow {
                                                 String localCuration, McpActor actor) {
         McpEntryRevision revision = lockedRevision(revisionId);
         requireWritable(requireEntry(revision.getEntryId()), actor);
+        if (SOURCE_LOCAL_PACKAGE.equals(revision.getSourceKind())) {
+            throw new DomainBadRequestException("error.mcp.notEditable");
+        }
         requireMetadataLength(description);
         requireMetadataLength(localCuration);
         validateTemplates(templates);

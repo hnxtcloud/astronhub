@@ -31,13 +31,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class McpManagementAppService {
     private final McpCatalogWorkflow workflow;
+    private final McpPackageService packages;
     private final ServerJsonImportParser parser;
     private final McpManagementQueryRepository queries;
     private final AuditLogService audit;
     private final RequestIdAccessor requestIds;
 
     public McpManagementAppService(McpCatalogWorkflow workflow, ServerJsonImportParser parser,
-            McpManagementQueryRepository queries, AuditLogService audit, RequestIdAccessor requestIds) {
+            McpManagementQueryRepository queries, AuditLogService audit, RequestIdAccessor requestIds,
+            McpPackageService packages) {
+        this.packages = packages;
         this.workflow = workflow;
         this.parser = parser;
         this.queries = queries;
@@ -104,9 +107,12 @@ public class McpManagementAppService {
 
     @Transactional
     public McpRevisionView deleteRevision(Long revisionId, McpActor actor, AuditRequestContext context) {
-        var revision = workflow.deleteRevision(revisionId, actor);
+        var removed = queries.revision(revisionId, actor);
+        workflow.deleteRevision(revisionId, actor);
+        packages.cleanupAfter(revisionId, removed.localPackage(),
+                org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
         record("mcp.revision.delete", revisionId, "MCP_REVISION", actor, context, "{}");
-        return queries.revision(revision.getId(), actor);
+        return removed;
     }
 
     @Transactional

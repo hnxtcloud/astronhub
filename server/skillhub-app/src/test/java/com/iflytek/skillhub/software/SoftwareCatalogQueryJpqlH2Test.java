@@ -69,7 +69,7 @@ class SoftwareCatalogQueryJpqlH2Test {
                 .extracting(com.iflytek.skillhub.dto.software.SoftwareAppSummaryResponse::slug)
                 .containsExactly("jpql-slug-target");
 
-        var adminBySlug = catalogQueryRepository.searchAppsForAdmin(
+        var adminBySlug = catalogQueryRepository.searchAppsForAdmin(null,
                 "jpql-admin-slug-target", null, null, PageRequest.of(0, 20));
         assertThat(adminBySlug.getContent())
                 .extracting(com.iflytek.skillhub.dto.software.SoftwareAppAdminSummaryResponse::slug)
@@ -80,19 +80,19 @@ class SoftwareCatalogQueryJpqlH2Test {
     void searchAppsForAdmin_executesJpqlWithKeywordAndStatus() {
         seedApp("jpql-admin", "JPQL Admin App", "admin haystack", false);
 
-        var byKeyword = catalogQueryRepository.searchAppsForAdmin(
+        var byKeyword = catalogQueryRepository.searchAppsForAdmin(null,
                 "haystack", null, null, PageRequest.of(0, 20));
         assertThat(byKeyword.getContent())
                 .extracting(com.iflytek.skillhub.dto.software.SoftwareAppAdminSummaryResponse::slug)
                 .contains("jpql-admin");
 
-        var byStatus = catalogQueryRepository.searchAppsForAdmin(
+        var byStatus = catalogQueryRepository.searchAppsForAdmin(null,
                 null, null, SoftwareApplicationStatus.DRAFT, PageRequest.of(0, 20));
         assertThat(byStatus.getContent())
                 .extracting(com.iflytek.skillhub.dto.software.SoftwareAppAdminSummaryResponse::slug)
                 .contains("jpql-admin");
 
-        var unfiltered = catalogQueryRepository.searchAppsForAdmin(
+        var unfiltered = catalogQueryRepository.searchAppsForAdmin(null,
                 null, null, null, PageRequest.of(0, 20));
         assertThat(unfiltered.getTotalElements()).isGreaterThanOrEqualTo(1);
     }

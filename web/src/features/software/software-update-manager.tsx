@@ -14,28 +14,94 @@ const targets = ['WINDOWS', 'MACOS']
 const arches = ['X86_64', 'ARM64', 'X86', 'NOARCH']
 
 export function SoftwareUpdateSourceManager({ appId, appSlug }: { appId: number; appSlug: string }) {
+  return <UpdateSourceForm key={appId} appId={appId} appSlug={appSlug} />
+}
+
+function UpdateSourceForm({ appId, appSlug }: { appId: number; appSlug: string }) {
   const { t } = useTranslation()
   const cache = useQueryClient()
-  const [slug, setSlug] = useState('windows-stable')
-  const [project, setProject] = useState('')
+  const storageKey = withBasePath(`/admin/software/${appId}/last-channel`)
+  // Remember only a pointer. The current path always comes from the authorized source response.
+  const [lastId, setLastId] = useState(() => {
+    try { return Number(localStorage.getItem(storageKey)) } catch { return 0 }
+  })
+  const [editedSlug, setSlug] = useState<string>()
+  const [editedProject, setProject] = useState<string>()
   const [target, setTarget] = useState('')
   const source = useQuery({ queryKey: [...updateKey, 'source', appId], queryFn: () => softwareUpdates.source(appId) })
   const published = useQuery({ queryKey: [...updateKey, 'published', appId], queryFn: () => softwareUpdates.published(appId) })
   const mutation = useMutation({ mutationFn: async (operation: () => Promise<unknown>) => operation(), onSuccess: () => cache.invalidateQueries({ queryKey: updateKey }) })
+  const channels = source.data?.channels ?? []
+  const recent = channels.find(item => item.id === lastId) ?? channels.at(-1)
+  const slug = editedSlug ?? recent?.slug ?? 'windows-stable'
+  const current = channels.find(item => item.slug === slug.trim())
+  const suggested = slug.trim() === 'windows-stable' ? `apps/${appSlug}` : `apps/${appSlug}-${slug.trim()}`
+  const taken = (path: string) => channels.some(item => item !== current && item.virtualProjectPath === path)
+  const defaultPath = taken(suggested) ? `apps/${appSlug}/${slug.trim()}` : suggested
+  const project = editedProject ?? current?.virtualProjectPath ?? defaultPath
   const selected = published.data?.find(release => release.id === Number(target))
+  function saveChannel() {
+    if (!selected) return
+    mutation.mutate(async () => {
+      const saved = await softwareUpdates.channel(appId, {
+        slug: slug.trim(), virtualProjectPath: project.trim(), targetOs: selected.targetOs,
+        targetArch: selected.targetArch, channel: selected.channel, variant: selected.variant, targetReleaseId: selected.id,
+      })
+      setLastId(saved.id)
+      try { localStorage.setItem(storageKey, String(saved.id)) } catch { /* Storage is optional. */ }
+      setSlug(saved.slug)
+      setProject(undefined)
+    })
+  }
   return <section className="space-y-3 rounded border p-3">
     <h3 className="font-medium">{t('softwareUpdates.sourceTitle')}</h3>
     <p className="text-sm text-muted-foreground">{t('softwareUpdates.anonymousHint')}</p>
     {source.data && !source.data.anonymousEnabled && <p role="status" className="text-sm">{t('softwareUpdates.sourceDisabled')}</p>}
     <p className="text-sm text-muted-foreground">{t('softwareUpdates.migrationHint')}</p>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={source.data?.anonymousEnabled ?? false} disabled={!source.data || mutation.isPending} onChange={event => { const enabled = event.currentTarget.checked; mutation.mutate(() => softwareUpdates.anonymous(appId, enabled)) }} />{t('softwareUpdates.anonymous')}</label>
-    <div className="grid gap-3 sm:grid-cols-3">
-      <label className="text-sm">{t('softwareUpdates.channelSlug')}<Input value={slug} onChange={event => setSlug(event.target.value)} /></label>
-      <label className="text-sm">{t('softwareUpdates.project')}<Input value={project} onChange={event => setProject(event.target.value)} placeholder="apps/intelli-dev" /></label>
-      <label className="text-sm">{t('softwareUpdates.target')}<select className="block w-full rounded border bg-background p-2" value={target} onChange={event => setTarget(event.target.value)}><option value="">{t('softwareUpdates.chooseTarget')}</option>{published.data?.map(release => <option key={release.id} value={release.id}>{release.tag} · {release.targetOs}/{release.targetArch} · {release.channel}/{release.variant}</option>)}</select></label>
-    </div>
-    <Button size="sm" disabled={mutation.isPending || !slug || !project || !selected} onClick={() => mutation.mutate(() => softwareUpdates.channel(appId, { slug, virtualProjectPath: project, targetOs: selected?.targetOs, targetArch: selected?.targetArch, channel: selected?.channel, variant: selected?.variant, targetReleaseId: selected?.id }))}>{t('softwareUpdates.saveChannel')}</Button>
-    <ul className="space-y-2 text-sm">{source.data?.channels.map(channel => <li key={channel.id} className="flex flex-wrap items-center gap-2"><code>{channel.slug} → {channel.virtualProjectPath} → #{channel.targetReleaseId ?? '—'}</code><Button size="sm" variant="ghost" onClick={() => { setSlug(channel.slug); setProject(channel.virtualProjectPath); setTarget(String(channel.targetReleaseId ?? '')) }}>{t('softwareUpdates.editChannel')}</Button><Button size="sm" variant="ghost" disabled={mutation.isPending || !channel.targetReleaseId} onClick={() => mutation.mutate(() => softwareUpdates.channel(appId, { ...channel, targetReleaseId: undefined }))}>{t('softwareUpdates.clearTarget')}</Button></li>)}</ul>
+    <fieldset disabled={!source.data || source.isError || mutation.isPending} className="min-w-0 space-y-3">
+      <div className="grid gap-3 md:grid-cols-[1fr_1.3fr_1.6fr]">
+        <label className="min-w-0 space-y-1 text-sm">{t('softwareUpdates.channelSlug')}
+          <Input maxLength={64} value={slug} onChange={event => {
+            setSlug(event.target.value)
+            setProject(undefined)
+          }} />
+        </label>
+        <div className="min-w-0 space-y-1">
+          <label className="block space-y-1 text-sm">{t('softwareUpdates.project')}
+            <Input maxLength={512} value={project} onChange={event => setProject(event.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-x-3 text-xs text-primary">
+            {project !== defaultPath && <button type="button" className="min-h-6 hover:underline" onClick={() => setProject(defaultPath)}>{t('softwareUpdates.useDefault')}</button>}
+            {current && current.virtualProjectPath !== defaultPath && project !== current.virtualProjectPath && <button type="button" className="min-h-6 hover:underline" onClick={() => setProject(undefined)}>{t('softwareUpdates.useSaved')}</button>}
+          </div>
+          {taken(project.trim()) && <p className="text-xs text-destructive" role="alert">{t('softwareUpdates.pathTaken')}</p>}
+        </div>
+        <label className="min-w-0 space-y-1 text-sm">{t('softwareUpdates.target')}
+          <select className="block h-[var(--xt-input-height)] w-full rounded-sm border border-input bg-card px-2" value={target} onChange={event => setTarget(event.target.value)}>
+            <option value="">{t('softwareUpdates.chooseTarget')}</option>
+            {published.data?.map(release => <option key={release.id} value={release.id}>{release.tag} · {release.targetOs}/{release.targetArch} · {release.channel}/{release.variant}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={!slug.trim() || !project.trim() || taken(project.trim()) || !selected} onClick={saveChannel}>{t('softwareUpdates.saveChannel')}</Button>
+        {recent && slug !== recent.slug && <Button size="sm" variant="ghost" className="h-auto max-w-full whitespace-normal break-all" onClick={() => {
+          setSlug(undefined)
+          setProject(undefined)
+          setTarget('')
+        }}>{t('softwareUpdates.useRecent', { slug: recent.slug })}</Button>}
+      </div>
+    </fieldset>
+    <ul className="space-y-2 text-sm">{channels.map(channel => <li key={channel.id} className="flex flex-wrap items-center gap-2">
+      <code className="break-all">{channel.slug} → {channel.virtualProjectPath} → {published.data?.find(item => item.id === channel.targetReleaseId)?.tag ?? (channel.targetReleaseId ? '#' + channel.targetReleaseId : '—')}</code>
+      <Button size="sm" variant="ghost" disabled={mutation.isPending} onClick={() => {
+        setSlug(channel.slug)
+        setProject(undefined)
+        setTarget(String(channel.targetReleaseId ?? ''))
+      }}>{t('softwareUpdates.editChannel')}</Button>
+      <Button size="sm" variant="ghost" disabled={mutation.isPending || !channel.targetReleaseId} onClick={() => mutation.mutate(() => softwareUpdates.channel(appId, { ...channel, targetReleaseId: undefined }))}>{t('softwareUpdates.clearTarget')}</Button>
+    </li>)}</ul>
     {source.data?.channels.map(channel => {
       const release = published.data?.find(item => item.id === channel.targetReleaseId)
       if (!release) return null

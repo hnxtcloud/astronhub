@@ -15,11 +15,11 @@ test('plugin management keeps review, import and publication scoped to the selec
   const reviewed = { ...pending, id: 12, version: '1.1.0', reviews: [
     { reviewerId: 'reviewer', decision: 'APPROVED', runtimeTestResult: 'PASSED', createdAt: '2026-12-24T08:00:00Z' },
   ], publication: { requiredChannels: 'HOSTED,NPM', completedChannels: 'HOSTED', status: 'FAILED' } }
-  const project = { id: 1, namespace: 'tools', namespaceId: 7, slug: 'baize', displayName: 'Baize 研发流程',
+  const project = { id: 1, namespace: 'tools', namespaceId: 7, slug: 'baize', displayName: 'Baize 研发流程', latestReleaseId: 10,
     status: 'ACTIVE', visibility: 'PUBLIC', canManage: true, canReview: true, canGovern: true,
     releases: [reviewed, pending, { ...pending, id: 10, status: 'PUBLISHED', version: '1.0.0' }] }
   const draft = { ...pending, id: 21, status: 'DRAFT', version: '2.0.0', changelog: '原说明' }
-  const other = { ...project, id: 2, slug: 'code-review', displayName: '代码审查助手', releases: [draft] }
+  const other = { ...project, id: 2, slug: 'code-review', displayName: '代码审查助手', latestReleaseId: undefined, releases: [draft] }
   const commands: string[] = []
   const preview = { id: 'preview', namespaceId: 7, expiresAt: '2026-12-29T08:00:00Z',
     candidates: hosts.map(runtime => ({ id: runtime, runtime, directory: 'package', nativeName: 'baize',
@@ -82,10 +82,17 @@ test('plugin management keeps review, import and publication scoped to the selec
   await expect(page.getByText('Claude Code · Codex · Pi').first()).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.screenshot({ path: testInfo.outputPath('projects.png') })
+  const versions = page.getByRole('searchbox', { name: '搜索版本号、宿主或版本说明' })
+  await versions.fill('1.1.0')
+  await expect(page.getByText('v1.2.0')).toBeHidden()
+  await versions.clear()
   await page.getByText('v1.1.0').click()
   await expect(page.getByRole('button', { name: '重试失败渠道' })).toHaveCount(0)
   await page.getByRole('button', { name: '核对发布结果' }).click()
   await expect.poll(() => checked).toBe(true)
+  await page.getByRole('searchbox', { name: '搜索名称、标识或命名空间' }).fill('CODE-review')
+  await expect(publish).toHaveAttribute('href', /projectId=2/)
+  await page.getByRole('button', { name: '清除筛选' }).click()
   await page.getByRole('button', { name: /代码审查助手/ }).click()
   await expect(publish).toHaveAttribute('href', /projectId=2/)
   await page.getByText('v2.0.0').click()

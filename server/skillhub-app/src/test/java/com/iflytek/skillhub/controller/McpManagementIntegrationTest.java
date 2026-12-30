@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -294,6 +295,80 @@ class McpManagementIntegrationTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+    }
+
+    @Test
+    void localPackagesFollowReviewVisibilityDigestAndRevisionBoundaries() throws Exception {
+        fixture();
+        byte[] bytes = new byte[]{77, 90, 1, 2};
+        var file = new org.springframework.mock.web.MockMultipartFile("files", "demo-win32-x64.exe",
+                "application/octet-stream", bytes);
+        mvc.perform(multipart(BASE + "/packages/inspect").file(file).with(authentication(auth("owner"))).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.kind").value("NATIVE"));
+        String response = mvc.perform(multipart(BASE + "/packages").file(file)
+                        .param("namespaceId", Long.toString(namespaceId())).param("slug", "demo")
+                        .param("displayName", "Demo").param("visibility", "PUBLIC")
+                        .with(authentication(auth("owner"))).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revisions[0].status").value("PENDING_REVIEW"))
+                .andReturn().getResponse().getContentAsString();
+        var entry = mapper.readTree(response).path("data");
+        var revision = entry.at("/revisions/0");
+        String path = "/api/v1/mcp-servers/mcp-team/demo";
+        String digest = revision.at("/localPackage/files/0/sha256").asText();
+        assertThat(digest).hasSize(64);
+        String download = path + "/packages/1/" + digest;
+        mvc.perform(get(download)).andExpect(status().isNotFound());
+        mvc.perform(post(BASE + "/revisions/" + revision.path("id").asLong() + "/approve")
+                        .with(authentication(auth("ns-admin"))).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(path + "/connection-profiles")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profiles[0].configurationAvailable").value(false))
+                .andExpect(jsonPath("$.data.localPackage.files[0].sha256").value(digest));
+        mvc.perform(get(path + "/packages/2/" + digest)).andExpect(status().isNotFound());
+        mvc.perform(get(download + "0")).andExpect(status().isNotFound());
+        assertThat(mvc.perform(get(download)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray()).isEqualTo(bytes);
+        mvc.perform(post(BASE + "/entries/" + entry.path("id").asLong() + "/governance")
+                        .with(authentication(auth("ns-admin"))).with(csrf())
+                        .contentType("application/json").content("{\"action\":\"HIDE\",\"reason\":\"test\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(download)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void showingAnImportedServerDoesNotSkipReviewOrChangePrivateVisibility() throws Exception {
+        fixture();
+        var request = mapper.createObjectNode()
+                .put("namespaceId", namespaceId()).put("slug", "dbx").put("displayName", "DBX")
+                .put("visibility", "PRIVATE").put("serverJson", """
+                        {"name":"io.github.t8y2/dbx","packages":[{"registryType":"npm",
+                         "identifier":"@dbx-app/mcp-server","version":"0.4.142","transport":{"type":"stdio"}}]}
+                        """);
+        var entry = mapper.readTree(mvc.perform(post(BASE + "/entries?submitForReview=true")
+                        .with(authentication(auth("owner"))).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsString(request)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+        String governance = BASE + "/entries/" + entry.path("id").asLong() + "/governance";
+        String path = "/api/v1/mcp-servers/mcp-team/dbx";
+        mvc.perform(post(governance).with(authentication(auth("owner"))).with(csrf())
+                        .contentType("application/json").content("{\"action\":\"SHOW\",\"reason\":\"list\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingReview").value(true));
+        mvc.perform(get(path).with(authentication(auth("owner")))).andExpect(status().isNotFound());
+        mvc.perform(post(BASE + "/revisions/" + entry.at("/revisions/0/id").asLong() + "/approve")
+                        .with(authentication(auth("ns-admin"))).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(path + "/connection-profiles").with(authentication(auth("owner"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profiles[0].arguments[1]").value("@dbx-app/mcp-server@0.4.142"));
+        mvc.perform(get(path).with(authentication(auth("other")))).andExpect(status().isNotFound());
+        mvc.perform(post(governance).with(authentication(auth("owner"))).with(csrf())
+                        .contentType("application/json").content("""
+                                {"action":"VISIBILITY","visibility":"PUBLIC","reason":"approved for sharing"}
+                                """))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/mcp-servers?q=dbx")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].slug").value("dbx"));
     }
 
     // ---------------------------------------------------------------- helpers

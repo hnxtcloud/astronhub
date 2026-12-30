@@ -61,6 +61,7 @@ export function useCreateDownloadSession() {
 // ---- admin catalog ----
 
 export function useAdminSoftwareApps(params: {
+  appId?: number
   keyword?: string
   status?: string
   page: number
@@ -69,7 +70,6 @@ export function useAdminSoftwareApps(params: {
   return useQuery({
     queryKey: [...SOFTWARE_KEY, 'admin', 'apps', params],
     queryFn: () => softwareApi.listAdminApps(params),
-    placeholderData: keepPreviousData,
   })
 }
 
@@ -84,19 +84,33 @@ export function useCreateSoftwareApp() {
   })
 }
 
+function useInvalidateSoftwareProfile() {
+  const cache = useQueryClient()
+  return (slug: string) => Promise.all([
+    cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
+    cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', slug] }),
+    cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'catalog'] }),
+    cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'publication-targets'] }),
+    cache.invalidateQueries({ queryKey: ['publications', 'content'] }),
+    cache.invalidateQueries({ queryKey: ['capability-catalog'] }),
+  ])
+}
+
+export function useDeleteSoftwareApp() {
+  const invalidate = useInvalidateSoftwareProfile()
+  return useMutation({
+    mutationFn: ({ id, slug }: Pick<SoftwareAppAdminSummary, 'id' | 'slug'>) =>
+      softwareApi.deleteSoftwareApp(id, slug),
+    onSuccess: (_, app) => invalidate(app.slug),
+  })
+}
+
 export function useUpdateSoftwareApp() {
-  const queryClient = useQueryClient()
+  const invalidate = useInvalidateSoftwareProfile()
   return useMutation({
     mutationFn: ({ appId, request }: { appId: number; request: SoftwareAppUpdate }) =>
       softwareApi.updateApp(appId, request),
-    onSuccess: async (app) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
-        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', app.slug] }),
-        queryClient.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'catalog'] }),
-        queryClient.invalidateQueries({ queryKey: ['capability-catalog'] }),
-      ])
-    },
+    onSuccess: app => invalidate(app.slug),
   })
 }
 
@@ -112,18 +126,10 @@ export function useSetSoftwareAppStatus() {
 }
 
 export function useSetSoftwareIcon(appId: number) {
-  const cache = useQueryClient()
+  const invalidate = useInvalidateSoftwareProfile()
   return useMutation({
     mutationFn: (file: File | null) => softwareApi.setIcon(appId, file),
-    onSuccess: async app => {
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'admin', 'apps'] }),
-        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'app', app.slug] }),
-        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'catalog'] }),
-        cache.invalidateQueries({ queryKey: [...SOFTWARE_KEY, 'publication-targets'] }),
-        cache.invalidateQueries({ queryKey: ['capability-catalog'] }),
-      ])
-    },
+    onSuccess: app => invalidate(app.slug),
   })
 }
 

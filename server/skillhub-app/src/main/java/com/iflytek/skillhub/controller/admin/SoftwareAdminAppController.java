@@ -23,6 +23,7 @@ import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
 import com.iflytek.skillhub.repository.SoftwareCatalogQueryRepository;
 import com.iflytek.skillhub.service.AuditRequestContext;
 import com.iflytek.skillhub.service.SoftwareAdminAppService;
+import com.iflytek.skillhub.service.SoftwareApplicationDeletionService;
 import com.iflytek.skillhub.service.SoftwareCatalogAppService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -52,15 +53,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class SoftwareAdminAppController extends BaseApiController {
 
     private final SoftwareAdminAppService adminAppService;
+    private final SoftwareApplicationDeletionService deletions;
     private final SoftwareCatalogAppService catalogAppService;
     private final SoftwareCatalogQueryRepository catalogQueryRepository;
 
     public SoftwareAdminAppController(SoftwareAdminAppService adminAppService,
+                                      SoftwareApplicationDeletionService deletions,
                                       SoftwareCatalogAppService catalogAppService,
                                       SoftwareCatalogQueryRepository catalogQueryRepository,
                                       ApiResponseFactory responseFactory) {
         super(responseFactory);
         this.adminAppService = adminAppService;
+        this.deletions = deletions;
         this.catalogAppService = catalogAppService;
         this.catalogQueryRepository = catalogQueryRepository;
     }
@@ -69,6 +73,7 @@ public class SoftwareAdminAppController extends BaseApiController {
     @GetMapping("/apps")
     @PreAuthorize("hasAnyRole('SOFTWARE_ADMIN', 'SUPER_ADMIN')")
     public ApiResponse<PageResponse<SoftwareAppAdminSummaryResponse>> listApps(
+            @RequestParam(required = false) Long appId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String status,
@@ -83,7 +88,7 @@ public class SoftwareAdminAppController extends BaseApiController {
             }
         }
         Page<SoftwareAppAdminSummaryResponse> result = catalogQueryRepository.searchAppsForAdmin(
-                keyword, category, statusFilter,
+                appId, keyword, category, statusFilter,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
                         Sort.by(Sort.Direction.DESC, "updatedAt")));
         return ok("response.success.read", new PageResponse<>(
@@ -137,6 +142,18 @@ public class SoftwareAdminAppController extends BaseApiController {
             HttpServletRequest httpRequest) {
         return ok("response.success.updated", adminAppService.setCliCommand(
                 id, request.cliCommand(), principal.userId(), AuditRequestContext.from(httpRequest)));
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Delete software and schedule removal of its packages and update assets")
+    @DeleteMapping("/apps/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ApiResponse<Void> deleteSoftwareApp(
+            @PathVariable Long id,
+            @RequestParam String confirmSlug,
+            @AuthenticationPrincipal PlatformPrincipal principal,
+            HttpServletRequest httpRequest) {
+        deletions.deleteApp(id, confirmSlug, principal.userId(), AuditRequestContext.from(httpRequest));
+        return ok("response.success.deleted", null);
     }
 
     @io.swagger.v3.oas.annotations.Operation(summary = "Publish app (admin app)")

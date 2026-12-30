@@ -1025,7 +1025,8 @@ export interface paths {
         /** Update app (admin app) */
         put: operations["updateApp"];
         post?: never;
-        delete?: never;
+        /** Delete software and schedule removal of its packages and update assets */
+        delete: operations["deleteSoftwareApp"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3563,6 +3564,40 @@ export interface paths {
         put?: never;
         /** Approve a pending revision and publish it as the entry's latest */
         post: operations["approve_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-management/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a local MCP distribution as a new entry or revision and submit it for review */
+        post: operations["submitMcpPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp-management/packages/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect local MCP files without executing or persisting them */
+        post: operations["inspectMcpPackage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7548,6 +7583,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp-servers/{namespace}/{slug}/packages/{revision}/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download an artifact of the current visible published MCP revision */
+        get: operations["downloadMcpPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp-servers/{namespace}/{slug}/connection-profiles": {
         parameters: {
             query?: never;
@@ -9074,6 +9126,15 @@ export interface components {
             timestamp?: string;
             requestId?: string;
         };
+        McpLocalPackage: {
+            kind?: string;
+            entrypoint?: string;
+            files?: components["schemas"]["PackageFile"][];
+            displayName?: string;
+            slug?: string;
+            missingDependencies?: string[];
+            supportedPlatforms?: string[];
+        };
         McpProfileView: {
             profileKey?: string;
             displayName?: string;
@@ -9106,6 +9167,7 @@ export interface components {
             publishedAt?: string;
             profiles?: components["schemas"]["McpProfileView"][];
             reviews?: components["schemas"]["McpReviewDecisionView"][];
+            localPackage?: components["schemas"]["McpLocalPackage"];
         };
         McpVariableView: {
             name?: string;
@@ -9114,6 +9176,16 @@ export interface components {
             secret?: boolean;
             defaultValue?: string;
             validationHint?: string;
+        };
+        PackageFile: {
+            fileName?: string;
+            sha256?: string;
+            /** Format: int64 */
+            size?: number;
+            name?: string;
+            version?: string;
+            os?: string;
+            cpu?: string;
         };
         ResourceBudgetRequest: {
             coordinate?: string;
@@ -10741,18 +10813,6 @@ export interface components {
         McpReviewRequest: {
             notes?: string;
         };
-        McpEntryCreateRequest: {
-            /** Format: int64 */
-            namespaceId: number;
-            slug: string;
-            displayName: string;
-            summary?: string;
-            /** @enum {string} */
-            visibility: "PUBLIC" | "NAMESPACE_ONLY" | "PRIVATE";
-            profiles?: components["schemas"]["McpProfileInput"][];
-            /** @description Optional raw server.json content; remotes and packages prefill connection templates */
-            serverJson?: string;
-        };
         ApiResponseMcpEntryView: {
             /** Format: int32 */
             code?: number;
@@ -10784,6 +10844,27 @@ export interface components {
             canGovern?: boolean;
             pendingReview?: boolean;
             revisions?: components["schemas"]["McpRevisionView"][];
+        };
+        ApiResponseMcpLocalPackage: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["McpLocalPackage"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        McpEntryCreateRequest: {
+            /** Format: int64 */
+            namespaceId: number;
+            slug: string;
+            displayName: string;
+            summary?: string;
+            /** @enum {string} */
+            visibility: "PUBLIC" | "NAMESPACE_ONLY" | "PRIVATE";
+            profiles?: components["schemas"]["McpProfileInput"][];
+            /** @description Optional raw server.json content; remotes and packages prefill connection templates */
+            serverJson?: string;
         };
         McpRevisionCreateRequest: {
             description?: string;
@@ -13286,6 +13367,9 @@ export interface components {
             /** Format: date-time */
             publishedAt?: string;
             profiles?: components["schemas"]["McpConnectionProfileResponse"][];
+            /** Format: int64 */
+            revisionId?: number;
+            localPackage?: components["schemas"]["McpLocalPackage"];
         };
         McpVariableResponse: {
             name?: string;
@@ -16589,6 +16673,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSoftwareAppSummaryResponse"];
+                };
+            };
+        };
+    };
+    deleteSoftwareApp: {
+        parameters: {
+            query: {
+                confirmSlug: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };
@@ -20903,6 +21011,67 @@ export interface operations {
             };
         };
     };
+    submitMcpPackage: {
+        parameters: {
+            query?: {
+                entrypoint?: string;
+                entryId?: number;
+                namespaceId?: number;
+                slug?: string;
+                displayName?: string;
+                visibility?: "PUBLIC" | "NAMESPACE_ONLY" | "PRIVATE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMcpEntryView"];
+                };
+            };
+        };
+    };
+    inspectMcpPackage: {
+        parameters: {
+            query?: {
+                entrypoint?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMcpLocalPackage"];
+                };
+            };
+        };
+    };
     list_9: {
         parameters: {
             query?: {
@@ -22386,6 +22555,7 @@ export interface operations {
     listApps_1: {
         parameters: {
             query?: {
+                appId?: number;
                 keyword?: string;
                 category?: string;
                 status?: string;
@@ -27200,6 +27370,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCapabilityCatalogItem"];
+                };
+            };
+        };
+    };
+    downloadMcpPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                slug: string;
+                revision: number;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

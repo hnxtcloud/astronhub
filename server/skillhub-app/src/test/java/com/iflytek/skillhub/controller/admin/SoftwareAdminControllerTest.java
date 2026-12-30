@@ -45,6 +45,9 @@ class SoftwareAdminControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
+    private com.iflytek.skillhub.service.SoftwareApplicationDeletionService deletions;
+
+    @MockBean
     private SoftwareAdminAppService adminAppService;
 
     @MockBean
@@ -61,6 +64,22 @@ class SoftwareAdminControllerTest {
         mockMvc.perform(get("/api/v1/admin/software/apps")
                         .with(authentication(skillAdminAuth())))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deletionRequiresSuperAdminCsrfAndExplicitSlug() throws Exception {
+        String path = "/api/v1/admin/software/apps/7";
+        mockMvc.perform(delete(path).param("confirmSlug", "baize-harness")
+                        .with(authentication(softwareAdminAuth())).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete(path).param("confirmSlug", "baize-harness").with(authentication(superAdminAuth())))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(path).with(authentication(superAdminAuth())).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete(path).param("confirmSlug", "baize-harness")
+                        .with(authentication(superAdminAuth())).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+        verify(deletions).deleteApp(eq(7L), eq("baize-harness"), eq("admin"), any());
     }
 
     @Test
@@ -102,7 +121,7 @@ class SoftwareAdminControllerTest {
 
     @Test
     void listApps_showsDraftAndTakenDownForSoftwareAdmin() throws Exception {
-        when(catalogQueryRepository.searchAppsForAdmin(any(), any(), any(), any(Pageable.class)))
+        when(catalogQueryRepository.searchAppsForAdmin(any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(new SoftwareAppAdminSummaryResponse(
                         1L, "vscode", "VS Code", null, null, null, null, null, "DRAFT", false, null,
                         Instant.parse("2026-09-29T00:00:00Z"), Instant.parse("2026-09-29T00:00:00Z"))),

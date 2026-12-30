@@ -1920,6 +1920,7 @@ export const softwareApi = {
     return unwrapOpenApiResponse<components['schemas']['SoftwareGuestAccessRequest']>(data, error, response)
   },
   async listAdminApps(params: {
+    appId?: number
     keyword?: string
     status?: string
     page?: number
@@ -1932,13 +1933,20 @@ export const softwareApi = {
     const { data, error, response } = await client.POST('/api/v1/admin/software/apps', { body: request, headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }) })
     return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
   },
-  async updateApp(id: number, request: SoftwareAppUpdate): Promise<SoftwareAppAdminSummary> {
+  async updateApp(id: number, request: SoftwareAppUpdate): Promise<SoftwareAppSummary> {
     const { data, error, response } = await client.PUT('/api/v1/admin/software/apps/{id}', {
       params: { path: { id } },
       body: request,
       headers: await ensureCsrfHeaders({ 'Content-Type': 'application/json' }),
     })
-    return unwrapOpenApiResponse<SoftwareAppAdminSummary>(data, error, response)
+    return unwrapOpenApiResponse<SoftwareAppSummary>(data, error, response)
+  },
+  async deleteSoftwareApp(id: number, confirmSlug: string): Promise<void> {
+    const { data, error, response } = await client.DELETE('/api/v1/admin/software/apps/{id}', {
+      params: { path: { id }, query: { confirmSlug } },
+      headers: await ensureCsrfHeaders(),
+    })
+    unwrapOpenApiResponse(data, error, response)
   },
   async setAppStatus(appId: number, action: 'publish' | 'takedown' | 'restore'): Promise<void> {
     const { data, error, response } = await client.POST(`/api/v1/admin/software/apps/{id}/${action}`, { params: { path: { id: appId } }, headers: await ensureCsrfHeaders() })

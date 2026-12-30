@@ -27,7 +27,7 @@ public interface SoftwareCatalogQueryRepository {
     SoftwareAppAdminSummaryResponse getAdminSummary(Long applicationId);
 
     /** Admin variant: includes draft and taken-down applications. */
-    Page<SoftwareAppAdminSummaryResponse> searchAppsForAdmin(String keyword,
+    Page<SoftwareAppAdminSummaryResponse> searchAppsForAdmin(Long appId, String keyword,
                                                              String categoryCode,
                                                              SoftwareApplicationStatus status,
                                                              Pageable pageable);

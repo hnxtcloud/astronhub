@@ -26,17 +26,20 @@ public class SoftwareUploadSessionService {
     private final SoftwareUploadSessionRepository sessionRepository;
     private final SoftwareUploadChunkRepository chunkRepository;
     private final SoftwareReleaseRepository releaseRepository;
+    private final SoftwareApplicationRepository applications;
     private final SoftwarePolicyService policyService;
     private final SoftwareQuotaService quotaService;
 
     public SoftwareUploadSessionService(SoftwareUploadSessionRepository sessionRepository,
                                         SoftwareUploadChunkRepository chunkRepository,
                                         SoftwareReleaseRepository releaseRepository,
+                                        SoftwareApplicationRepository applications,
                                         SoftwarePolicyService policyService,
                                         SoftwareQuotaService quotaService) {
         this.sessionRepository = sessionRepository;
         this.chunkRepository = chunkRepository;
         this.releaseRepository = releaseRepository;
+        this.applications = applications;
         this.policyService = policyService;
         this.quotaService = quotaService;
     }
@@ -64,9 +67,10 @@ public class SoftwareUploadSessionService {
                                         long expectedByteSize,
                                         String objectKey,
                                         Instant now) {
-        if (releaseRepository.findById(releaseId).isEmpty()) {
-            throw new DomainNotFoundException("error.software.release.notFound", releaseId);
-        }
+        Long applicationId = releaseApplicationId(releaseId);
+        // Serialize upload admission with application deletion, including uploads to old release IDs.
+        applications.findLockedById(applicationId).orElseThrow(() ->
+                new DomainNotFoundException("error.software.app.notFound", applicationId));
         if (fileName == null || fileName.isBlank() || fileName.length() > 255) {
             throw new DomainBadRequestException("error.software.upload.fileNameInvalid");
         }
@@ -90,7 +94,7 @@ public class SoftwareUploadSessionService {
         // pessimistic account lock serializes concurrent admissions.
         quotaService.reserve(expectedByteSize, policy.config().totalQuotaBytes());
         SoftwareUploadSession session = new SoftwareUploadSession(
-                releaseId, releaseApplicationId(releaseId), ownerUserId, fileName, format,
+                releaseId, applicationId, ownerUserId, fileName, format,
                 targetOs, targetArch, targetDistro, applicabilityNote, originalFullVersion,
                 expectedByteSize, policy.config().chunkSizeBytes(), policy.revision(),
                 (int) policy.config().uploadIdleTimeoutMinutes(), expectedByteSize, objectKey, now);

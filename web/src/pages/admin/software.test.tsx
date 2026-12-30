@@ -1,10 +1,26 @@
 // @vitest-environment jsdom
 vi.mock('@/features/software/management-controls', () => ({ SoftwareDeletionControl: () => null, SoftwareInspectorHealth: () => null }))
 
-import { cleanup, render, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+
+const hasRole = vi.hoisted(() => vi.fn())
+vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => ({ hasRole }) }))
+
+vi.mock('@tanstack/react-router', async () => {
+  const { useState } = await import('react')
+  let navigate: (options: { search: Record<string, unknown> }) => void
+  return {
+    useSearch: () => {
+      const [search, setSearch] = useState({})
+      navigate = options => setSearch(options.search)
+      return search
+    },
+    useNavigate: () => navigate,
+  }
+})
 
 vi.mock('@/features/software/software-update-manager', () => ({ SoftwareUpdateManager: () => null, SoftwareUpdateSourceManager: () => null }))
 vi.mock('@/features/software/software-publisher-manager', () => ({ SoftwarePublisherManager: () => null }))
@@ -79,7 +95,7 @@ vi.mock('@/shared/ui/table', () => ({
 vi.mock('@/shared/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: ReactNode; open?: boolean }) => open === false ? null : children,
   DialogTrigger: ({ children }: { children: ReactNode }) => children,
-  DialogContent: ({ children }: { children: ReactNode }) => children,
+  DialogContent: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
   DialogDescription: ({ children }: { children: ReactNode }) => children,
   DialogFooter: ({ children }: { children: ReactNode }) => children,
   DialogHeader: ({ children }: { children: ReactNode }) => children,
@@ -95,6 +111,7 @@ const hooks = vi.hoisted(() => ({
   useSoftwareCategories: vi.fn(),
   useCreateSoftwareApp: vi.fn(),
   useUpdateSoftwareApp: vi.fn(),
+  useDeleteSoftwareApp: vi.fn(),
   useSetSoftwareAppStatus: vi.fn(),
   useSetSoftwareGuestAccess: vi.fn(),
   useSetSoftwareCliCommand: vi.fn(),
@@ -112,6 +129,7 @@ vi.mock('@/features/software/use-software-queries', () => ({
   useSoftwareCategories: hooks.useSoftwareCategories,
   useCreateSoftwareApp: hooks.useCreateSoftwareApp,
   useUpdateSoftwareApp: hooks.useUpdateSoftwareApp,
+  useDeleteSoftwareApp: hooks.useDeleteSoftwareApp,
   useSetSoftwareAppStatus: hooks.useSetSoftwareAppStatus,
   useSetSoftwareGuestAccess: hooks.useSetSoftwareGuestAccess,
   useSetSoftwareIcon: () => ({ isPending: false }),
@@ -161,6 +179,7 @@ const draftPackage = {
 }
 
 function mockDefaults() {
+  hasRole.mockReturnValue(false)
   hooks.usePackageMetadataPreview.mockReturnValue({ data: { ProductVersion: '2.4.1', Architecture: 'AMD64' } })
   hooks.useConfirmPackageMetadata.mockReturnValue({ mutate: vi.fn(), isPending: false })
   hooks.useAdminSoftwareApps.mockReturnValue({
@@ -231,6 +250,33 @@ describe('AdminSoftwarePage', () => {
     // unconfirmed draft offers confirm; confirmed draft offers publish
     expect(view.container.textContent).toContain('softwareAdmin.confirmPackage')
     expect(view.container.textContent).toContain('softwareAdmin.publish')
+  })
+
+  it('requests just the selected ID and hides deletion without super admin access', () => {
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
+    expect(hooks.useAdminSoftwareApps).toHaveBeenLastCalledWith({ appId: 1, page: 0, size: 1 })
+    expect(view.queryByRole('button', { name: 'softwareAdmin.deleteApp' })).toBeNull()
+    expect(view.queryByPlaceholderText('softwareAdmin.searchPlaceholder')).toBeNull()
+  })
+
+  it('requires the exact slug and deletes only the selected software', () => {
+    const mutate = vi.fn()
+    hasRole.mockImplementation(role => role === 'SUPER_ADMIN')
+    hooks.useDeleteSoftwareApp.mockReturnValue({ mutate })
+    hooks.useAdminSoftwareApps.mockReturnValue({ data: { items: [
+      { ...draftApp, slug: 'baize' },
+      { ...draftApp, id: 2, slug: 'baize-harness', status: 'TAKEN_DOWN' },
+    ], total: 2 } })
+    const view = render(<AdminSoftwarePage />)
+    fireEvent.click(view.getAllByRole('button', { name: 'softwareAdmin.deleteApp' })[1])
+    const input = view.getByLabelText('softwareAdmin.confirmAppSlug')
+    const confirm = view.getByRole('button', { name: 'softwareAdmin.confirmDeleteApp' })
+    fireEvent.change(input, { target: { value: 'baize' } })
+    expect(confirm).toHaveProperty('disabled', true)
+    fireEvent.change(input, { target: { value: 'baize-harness' } })
+    fireEvent.click(confirm)
+    expect(mutate).toHaveBeenCalledWith({ id: 2, slug: 'baize-harness' }, expect.any(Object))
   })
 
   it('refreshes the managed application icon when the catalog query changes', async () => {
@@ -312,22 +358,28 @@ describe('AdminSoftwarePage', () => {
     )
   })
 
-  it('edits the software description from the selected application', () => {
+  it('edits the display name and description without changing the slug or category', () => {
     const updateApp = vi.fn()
     hooks.useUpdateSoftwareApp.mockReturnValue({ mutate: updateApp, isPending: false, error: null })
 
     const view = render(<AdminSoftwarePage />)
     fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.manage' }))
-    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.editDescription' }))
+    fireEvent.click(view.getByRole('button', { name: 'softwareAdmin.editProfile' }))
 
+    const name = view.getByLabelText('softwareAdmin.name')
+    expect(name).toHaveProperty('value', 'Demo App')
+    fireEvent.change(name, { target: { value: '   ' } })
+    const save = within(view.getByRole('dialog')).getByRole('button', { name: 'common.save' })
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.change(name, { target: { value: '  Demo  ' } })
     const description = view.getByLabelText('softwareAdmin.description')
     fireEvent.change(description, { target: { value: '用于演示桌面应用。' } })
-    fireEvent.click(view.getAllByRole('button', { name: 'common.save' })[0])
+    fireEvent.click(save)
 
     expect(updateApp).toHaveBeenCalledWith({
       appId: 1,
       request: {
-        name: 'Demo App',
+        name: 'Demo',
         description: '用于演示桌面应用。',
         iconObjectKey: undefined,
         categoryCode: 'dev',
@@ -357,7 +409,7 @@ describe('AdminSoftwarePage', () => {
     const checkbox = view.getByRole('checkbox', { name: 'softwareAdmin.guestAccess' })
     expect(checkbox).toHaveProperty('checked', false)
     fireEvent.click(checkbox)
-    expect(mutate).toHaveBeenCalledWith({ appId: 1, enabled: true }, expect.any(Object))
+    expect(mutate).toHaveBeenCalledWith({ appId: 1, enabled: true })
   })
 
   it('offers confirm only for unconfirmed drafts and publish for confirmed ones', () => {

@@ -80,7 +80,7 @@ public final class McpManagementDtos {
     public record McpRevisionView(
             Long id, int revisionNumber, String status, String description,
             String sourceKind, String localCuration, Instant createdAt, Instant publishedAt,
-            List<McpProfileView> profiles, List<McpReviewDecisionView> reviews) {}
+            List<McpProfileView> profiles, List<McpReviewDecisionView> reviews, McpLocalPackage localPackage) {}
 
     public record McpEntryView(
             Long id, Long namespaceId, String namespace, String slug, String displayName, String summary,

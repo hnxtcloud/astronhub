@@ -89,7 +89,7 @@ test.describe('Software manual ZIP management (Real API)', () => {
     await packageRow.getByRole('button', { name: 'Publish' }).click()
     await expect(packageRow.getByText(/Published/i).first()).toBeVisible({ timeout: 30_000 })
 
-    const appRowAgain = page.locator('tr', { hasText: APP_SLUG }).first()
+    const appRowAgain = page.getByRole('region', { name: APP_SLUG, exact: true })
     await appRowAgain.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(appRowAgain.getByRole('button', { name: 'Take down' })).toBeVisible({ timeout: 30_000 })
 

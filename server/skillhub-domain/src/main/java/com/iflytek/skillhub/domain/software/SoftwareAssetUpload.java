@@ -30,8 +30,8 @@ public class SoftwareAssetUpload {
     public void complete() { state = "COMPLETED"; }
     public void requireCleanup() { state = "CLEANUP"; expiresAt = Instant.now(); }
     public void deleteUsedObject() { state = "DELETE_USED"; expiresAt = Instant.now(); }
-    /** Cleanup and accounting must survive draft deletion, including previously failed aborts. */
-    public void detachFromDeletedDraft() {
+    /** Cleanup and accounting must survive release deletion, including previously failed aborts. */
+    public void detachFromDeletedRelease() {
         if ("RESERVED".equals(state)) throw new DomainConflictException("error.software.update.deleteUploadPending");
         if ("COMPLETED".equals(state)) deleteUsedObject();
         releaseId = null;

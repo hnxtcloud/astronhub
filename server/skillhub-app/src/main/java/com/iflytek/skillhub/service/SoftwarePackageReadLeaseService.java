@@ -47,7 +47,9 @@ public class SoftwarePackageReadLeaseService {
             InputStream stream = transactions.execute(tx -> {
                 var applicationId = packages.findApplicationIdById(packageId).orElseThrow();
                 // Governance and stream admission share the application -> package lock order.
-                var application = applications.findLockedById(applicationId).orElseThrow();
+                var application = applications.findLockedById(applicationId).orElseThrow(() ->
+                        new com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException(
+                                "error.software.package.notFound", packageId));
                 var revision = packages.findLockedById(packageId).orElseThrow();
                 if (!inspection && !application.isVisibleInCatalog(authenticated)) {
                     if (!authenticated) {

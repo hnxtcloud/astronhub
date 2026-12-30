@@ -34,6 +34,7 @@ import { projectCommand } from './astronhub/project'
 import { modelCommand } from './astronhub/model'
 import { knowledgeCommand } from './astronhub/knowledge'
 import { definitionCommand, type DefinitionOptions } from './astronhub/definitions'
+import { serveInstallBridge } from './astronhub/mcp-bridge'
 import { serveMcp } from './astronhub/mcp-server'
 import { environmentCommand, type EnvironmentOptions } from './astronhub/environment'
 import { offlineCommand, type OfflineOptions } from './astronhub/offline'
@@ -361,7 +362,7 @@ for (const kind of ['runtime', 'tool'] as const) {
 
 for (const kind of ['plugin', 'mcp'] as const) {
   const cmd = cli.command(kind === 'plugin' ? 'plugin <action> <coordinate>' : 'mcp <action> [coordinate]', kind === 'plugin'
-    ? 'Manage plugins on codex, claude-code or pi' : 'Configure MCP or serve tools over stdio with mcp serve')
+    ? 'Manage plugins on codex, claude-code or pi' : 'Configure MCP, enable one web install with mcp bridge or serve tools with mcp serve')
     .option('-a, --agent <host>', 'Select the host')
     .option('--registry <url>', 'xthub server')
     .option('--check', 'Check availability only')
@@ -375,6 +376,21 @@ for (const kind of ['plugin', 'mcp'] as const) {
     .option('--set <binding>', 'Non-secret NAME=value, repeatable')
     .option('--bearer-env <name>', 'Bearer token environment variable name')
   cmd.action((action: string, coordinate: string | undefined, options: ResourceOptions & { allowApply?: boolean; allowRequest?: boolean }) => run(async () => {
+    if (kind === 'mcp' && action === 'bridge') {
+      if (options.dryRun || options.check || options.allowApply || options.allowRequest || options.set || options.profile ||
+          options.bearerEnv || options.expectPlanSha256 || (!options.yes && (coordinate || options.agent))) {
+        throw new CliError('Use xthub mcp bridge [--registry <url>]', EXIT.usage)
+      }
+      if (options.yes) {
+        const pinned = parseResource('mcp:' + coordinate)
+        if (!pinned.version || !/^[1-9][0-9]*$/.test(pinned.version) ||
+            typeof options.agent !== 'string' || !['codex', 'claude-code', 'generic'].includes(options.agent)) {
+          throw new CliError('Specify @namespace/slug@revision and --agent with --yes', EXIT.usage)
+        }
+        return serveInstallBridge(await Catalog.connect(options), { coordinate: pinned.coordinate + '@' + pinned.version, agent: options.agent })
+      }
+      return serveInstallBridge(await Catalog.connect(options))
+    }
     if (kind === 'mcp' && action === 'serve') {
       if (coordinate || options.agent || options.yes || options.dryRun || options.check || options.set || options.profile || options.bearerEnv || options.expectPlanSha256 !== undefined) {
         throw new CliError('Use mcp serve [--registry <url>] [--allow-apply] [--allow-request]', EXIT.usage)
@@ -658,7 +674,7 @@ else {
     const localOnly = parsed.options.offline || (command === 'doctor' && parsed.options.project)
       || command === 'hosts' || command === 'nvm' || command === 'dependency'
       || (command === 'offline' && !['export', 'refill'].includes(firstArgument))
-      || (command === 'mcp' && firstArgument === 'serve')
+      || (command === 'mcp' && ['serve', 'bridge'].includes(firstArgument))
       || usesInstalledProgram
     checkForUpdates &&= !localOnly && command !== 'self-update'
     const installsNodeDependencies = command === 'node' || command === 'npm' ||

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SoftwareApplicationJpaRepository
         extends JpaRepository<SoftwareApplication, Long>, SoftwareApplicationRepository {
-    @Query(value = "SELECT * FROM software_application WHERE id = :id FOR UPDATE", nativeQuery = true)
+    @Query(value = "SELECT * FROM software_application WHERE id = :id AND deleted_at IS NULL FOR UPDATE", nativeQuery = true)
     java.util.Optional<SoftwareApplication> findLockedById(@Param("id") Long id);
 
     // A download changes neither the catalog's update order nor the profile's edit version.
